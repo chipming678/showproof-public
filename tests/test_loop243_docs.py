@@ -21,7 +21,7 @@ loop236 entry. Self-proof stale flag verified only, bundle
 NOT regenerated (coordinator, quiesced).
 
 Counts below are derived from code, then checked against
-what the docs claim. Anchors exact. OWNER 16.
+what the docs claim. Anchors exact. OWNER 13.
 
 Run: pytest tests/test_loop243_docs.py
 """
@@ -200,7 +200,7 @@ def test_launch_checklist_owner_audit_exact():
     lines = sum(1 for r in shipped
                 for line in _read(r).splitlines()
                 if re.search(r"\bOWNER\b", line))
-    assert occurrences == 16
+    assert occurrences == 13
     assert lines == 14
     checklist = _flat("research/launch-checklist.md")
     _checklist_pin(

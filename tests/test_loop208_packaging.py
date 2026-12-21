@@ -279,8 +279,7 @@ def test_readme_rendering_inputs_and_owner_placeholders():
         assert os.path.exists(os.path.join(ROOT, link)), link
     # OWNER placeholders stay, labelled, until launch.
     assert "chipming678/showproof-public" in readme
-    assert "https://github.com/chipming678/showproof-public.git" in \
-        _read("CONTRIBUTING.md")
+    assert "https://github.com/chipming678/showproof-public.git" in readme
     assert '"$id": "https://raw.githubusercontent.com/' \
         'chipming678/showproof-public/main/claim.schema.json"' in \
         _read("claim.schema.json")

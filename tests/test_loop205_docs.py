@@ -302,7 +302,7 @@ def test_owner_placeholders_and_no_publish_claims():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    assert count == 16  # launch-day substitution is the owner's
+    assert count == 13  # launch-day substitution is the owner's
     for rel in DOCS:
         text = _read(rel)
         assert "showproof.io" not in text, rel

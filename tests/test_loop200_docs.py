@@ -245,7 +245,7 @@ def test_owner_placeholders_and_links():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    assert count == 16  # launch-day substitution is the owner's
+    assert count == 13  # launch-day substitution is the owner's
 
     def slug(head):
         head = re.sub(r"[^\w\- ]", "", head.strip().lower())

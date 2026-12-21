@@ -18,7 +18,7 @@ errors named no fix (now: check path / init, bundle/receipt).
 
 Counts: 15 types, 6 templates, 5 MCP tools, 15 subcommands,
 gate check/verify-dir/lint/fix/badge/watch, MCP min_strength
-check/fix/lint. Anchors exact. OWNER 16. Self-proof stale note
+check/fix/lint. Anchors exact. OWNER 13. Self-proof stale note
 verified only, bundle NOT regenerated (quiesced-load item).
 
 Run: pytest tests/test_loop213_docs.py
@@ -250,7 +250,7 @@ def test_anchors_owner_and_self_proof_stale_note():
                "docs/integrations.md", ".pre-commit-hooks.yaml",
                "claim.schema.json"]
     assert sum(len(re.findall(r"\bOWNER\b", _read(r)))
-               for r in shipped) == 16
+               for r in shipped) == 13
     # Stale note accurate; bundle deliberately not regenerated.
     receipt = json.loads(_read("examples/self-proof/receipt.json"))
     assert receipt["proof_strength"]["score"] == 90

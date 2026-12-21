@@ -27,7 +27,7 @@ examples/*/.showproof/badge.svg stays excluded).
 
 Known, pinned not fixed: /home/user paths only inside the
 stale self-proof bundle (receipt.json/index.html, regen owed
-at quiesce) and the test that pins that staleness; OWNER 16,
+at quiesce) and the test that pins that staleness; OWNER 13,
 version 0.3.0, PEP 639 license form untouched.
 
 Plain-assert test_* functions; run with pytest or directly:
@@ -228,7 +228,7 @@ def test_metadata_entry_points_license_readme():
                    "docs/integrations.md",
                    ".pre-commit-hooks.yaml", "claim.schema.json")
     assert sum(_read(f).count("OWNER")
-               for f in owner_files) == 16
+               for f in owner_files) == 13
 
 
 def test_python_floor_and_optional_deps_honesty():

@@ -17,7 +17,7 @@ Self-proof stale flag verified only, bundle NOT
 regenerated (coordinator, quiesced).
 
 Counts below are derived from code, then checked against
-what the docs claim. Anchors exact. OWNER 16.
+what the docs claim. Anchors exact. OWNER 13.
 
 Run: pytest tests/test_loop278_docs.py
 """
@@ -188,7 +188,7 @@ def test_anchors_examples_demo_owner_self_proof():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     occurrences = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                       for r in shipped)
-    assert occurrences == 16
+    assert occurrences == 13
     # research/ is pruned from the sdist; pin only in a checkout.
     if os.path.exists(os.path.join(
             ROOT, "research/launch-checklist.md")):

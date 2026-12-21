@@ -12,15 +12,17 @@ rechecks. No PASS receipt, not done.
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Status: pre-release, not yet on PyPI](https://img.shields.io/badge/status-pre--release%20%C2%B7%20not%20yet%20on%20PyPI-orange)](#install)
+[![Status: public beta, not yet on PyPI](https://img.shields.io/badge/status-public%20beta%20%C2%B7%20not%20yet%20on%20PyPI-orange)](#install)
 
-<!-- No badge here claims a number we have not earned. -->
+<!-- Add live CI / PyPI badges when they exist.
+     No badge here claims a number we have not earned. -->
 
 [Quickstart](#quickstart-60-seconds) · [Demo](#demo-catch-the-lie) ·
 [Before / after](#before--after) · [Install](#install) ·
 [The claim](#the-claim) · [Check types](#check-types) · [Use](#use) ·
 [Badge + history](#badge--history) · [Honest limits](#honest-limits) ·
 [FAQ](#faq) · [Docs](#docs)
+
 
 Docs: [Install guide](docs/install.md) · [Recipes](docs/recipes.md) ·
 [Claim format](docs/claim-format.md) · [Scaffold](docs/scaffold.md) ·
@@ -42,13 +44,13 @@ fix, re-verify — the receipt covers both sides.
 
 ## Quickstart (60 seconds)
 
-From a checkout of this repo (pre-release: not yet on PyPI, so there
+From a checkout of this repo (public beta, not yet on PyPI, so there
 is no `pip install showproof` yet — install from source):
 
 POSIX (macOS/Linux):
 
 ```bash
-git clone https://github.com/chipming678/showproof-public.git   
+git clone https://github.com/chipming678/showproof-public.git
 cd showproof-public
 python3 --version   # must be 3.10+; older? make the venv with e.g. python3.11
 python3 -m venv .venv && source .venv/bin/activate
@@ -616,270 +618,318 @@ showproof watch claim.json --min-strength 80       # weak PASS reports FAIL
                                                    # still exits 0
 ```
 
-`explain` reads a claim and says, per check, what will be verified and
-how it could fail — before anything runs. `lint` catches proof that
-would pass even if the work were fake: a visual task with no visual
-evidence, an echo-only command (`echo done` proves nothing), a
-too-short `contains` needle, no freshness limit (`max_age_seconds`),
-existence-only file checks, leftover `REPLACE_ME` placeholders,
-dangerous commands (`rm -rf`, `curl | sh`), and a claim-supplied
-`chromium_path`. Both take `--json`, and both redact labelled
-credentials (URL `?api_key=...`, `Bearer ...`, `API_KEY=...`),
-known-token-shaped secrets and PII shapes (SSN/card/email/IBAN)
-— adjacent/glued, split or respelled spellings included — and
-known credential values in encoded/partial/split form or quoted
-bare from their output so it can be pasted into an issue. Every recorded string
-in a receipt/report (check name, detail, evidence
-path/command/url/needle, task) is likewise bounded at 4096
-chars with a `[truncated, N chars total, sha256:…]` marker: the
-claim is judged in full and its hash covers the real claim,
-only the echo is cut, including forged/old receipts re-emitted
-by `compare`/`log`/trend. Lint judges the claim, not the work: lint-clean can
-still FAIL, warned can still PASS. Leftover `REPLACE_ME`
-placeholders are lint *errors* (the claim cannot prove anything
-yet), still exit 1 — lint runs nothing, so it is advice, not a
-verdict; `check` decides. `interrogate` goes further: it copies the
-claim directory to a temp sandbox (originals never modified),
-requires a baseline PASS there, then attacks each evidence file —
-remove, empty, same-size filler swap, stale mtime, number flip —
-re-running only the checks that reference it. A check that still
-PASSes after its evidence was destroyed is a false-PASS risk
-(exit 1), alongside deterministic fake-runner analysis (echo/true/
-self-printed summaries, `expect_runner: custom`), weak-bound lint
-warnings, and `--receipt` stale/forged-receipt detection
-(claim-hash and freshness). `--json` gives the machine-readable
-report, `--receipt FILE` adds the receipt check, `--no-commands`
-blocks command execution (baseline then cannot PASS with command
-checks), and `--max-attacks N` caps mutated check-runs. No LLM
-judge: every risk is a mutated re-run or a named static pattern.
+`explain` reads a claim and tells you, check by check, what will be
+verified and how each check could fail. It runs nothing, so it is safe
+to use on a claim someone else sent you.
+
+`lint` looks for proof that is too weak. It flags checks that would
+still pass if the work were fake. Examples: a visual task with no
+visual evidence, a command that only echoes text (`echo done` proves
+nothing), a `contains` needle that is too short to mean anything, no
+freshness limit (`max_age_seconds`), a file check that only proves the
+file exists, leftover `REPLACE_ME` placeholders, dangerous commands
+(`rm -rf`, `curl | sh`), and a `chromium_path` supplied by the claim
+itself.
+
+Both commands take `--json`. Both hide secrets in their output:
+labelled credentials (URL `?api_key=...`, `Bearer ...`, `API_KEY=...`),
+known-token-shaped secrets and PII shapes (SSN/card/email/IBAN). That
+includes adjacent/glued, encoded, and partial forms, with
+split or respelled spellings included, so
+the output is safe to paste into an issue. Receipts and reports also
+cut every recorded string (check name, detail, evidence
+path/command/url/needle, task) at 4096 chars, with a
+`[truncated, N chars total, sha256:…]` marker. The claim itself is
+still judged in full, and its hash covers the real claim. Only the
+printed copy is cut. That also applies to old or forged receipts
+re-emitted by `compare`, `log`, and trend.
+
+Lint judges the claim, not the work. A lint-clean claim can still FAIL
+`check`, and a warned claim can still PASS. Leftover `REPLACE_ME`
+placeholders are lint *errors*, because the claim cannot prove
+anything yet. They still exit 1. Lint runs nothing, so it is advice,
+not a verdict. `check` decides.
+
+`interrogate` goes further. It copies the claim folder into a temp
+sandbox. Your originals are never changed. First it requires a
+baseline PASS in the sandbox. Then it attacks each evidence file:
+remove it, empty it, swap in same-size filler, make its timestamp
+stale, or flip a number in it. After each attack it re-runs only the
+checks that use that file. If a check still PASSes after its evidence
+was destroyed, that is a false-PASS risk, and `interrogate` exits 1.
+It also checks for fake test runners (echo/true commands, self-printed
+summaries, `expect_runner: custom`), weak-bound lint warnings, and,
+with `--receipt`, a stale or forged receipt (claim hash and
+freshness). `--json` gives the machine-readable report. `--receipt
+FILE` adds the receipt check. `--no-commands` blocks command
+execution, so a baseline with command checks cannot PASS.
+`--max-attacks N` caps how many mutated check-runs it does. There is
+no LLM judge. Every risk it reports comes from a mutated re-run or a
+named static pattern.
 
 ### Proof strength (0-100)
 
-Every verdict and lint run also scores how hard the claim is to fake:
-coverage (check count + type diversity, 25), specificity (specific
-needles, hashes, exact values, real sizes, 30), visual evidence (15),
-freshness (`max_age_seconds`, 10), and command meaningfulness (a real
-test/build command, not `echo`, 20). Under 50 is **weak** and warned
-everywhere, even on a PASS — "file exists" passing proves almost
-nothing. 50-74 moderate, 75-89 strong, 90+ excellent. The score and
-per-component breakdown land in `--json` output and the evidence
-bundle's `receipt.json` as `proof_strength`, with concrete suggestions
-for raising it. It is static analysis of the claim: it runs nothing.
-When strength is under 80 — or one component is weak (under 40% of
-its max) even above 80 — the receipt also carries one compact
-next-best-check token from the silent strength coach, e.g.
-`next:add-command-test~+15` (also `proof_strength.next_best` in JSON,
-`next_best` in the compact receipt): the single check estimated to
-raise strength most, gain calibrated conservatively so it does not
-overpromise. At 80+ with no weak component the coach stays silent.
+Every verdict and lint run scores how hard the claim is to fake, from
+0 to 100. The score has five parts:
 
-Every receipt also states what it does **not** prove (`non_claims` in
-`receipt.json`/`--json`, a "Does not prove:" list on the terminal,
-in `receipt.md`, the bundle page and the GitHub summary). The lines
-are derived from the claim shape: check types present and absent,
-fields asserted, the strength band, and claim provenance when the
-claim carries any. Test counts without a verified runner do not
-prove the tests are meaningful; a video score judges technical
-quality, not content accuracy or speech intelligibility; a fetched
-URL proves the page responded, not that it is correct or will stay
-up; file existence does not prove contents. A FAIL receipt carries
-the short version: it does not prove the work is wrong everywhere,
-only that the checks did not pass as written.
-Padding does not raise it: coverage is weighted by each check's
-substance (existence-only checks count a fraction), re-running the
-same test runner under different flags is one check, specificity
-decays across many small pins, visual credit scales with the
-dimensions asserted, and a claim still carrying `REPLACE_ME`
-placeholders is capped weak. Listing/dry-run commands (`pytest
---collect-only`, `make -n`), inline print snippets however they
-exit, self-comparisons (a baseline that is the screenshot itself),
-alternation regexes (scored by their weakest branch), unbounded
-duration windows, and `data:` URL needles earn nothing, and one
-artifact split across content check types caps its specificity.
-Explicit opt-outs bind too (`not_blank: false`, `not_static:
-false`, `not_silent: false` with no loudness floor cap their
-credit however large the dimensions), size/shape-only checks
-(`min_bytes`/`min_length`/pages/rows/member counts with no
-content assertion) cap at 2 specificity and half coverage
-weight, archive glob members and generic data column names
-earn discounted credit by literal anchor, exclusion filter
-flags (`--ignore-glob`, `-k 'not ...'`, ...), subset modes
-(changed-only, last-failed, one shard), failure-ignore flags
+- coverage, 25 points: how many checks there are, and how many
+  different types
+- specificity, 30 points: exact needles, hashes, exact values, real
+  file sizes
+- visual evidence, 15 points: screenshots, images, video frames
+- freshness, 10 points: a `max_age_seconds` limit, so old evidence
+  does not count as new work
+- command meaningfulness, 20 points: a real test or build command,
+  not `echo`
+
+Under 50 is **weak**. Weak proof is warned about everywhere, even on a
+PASS, because "the file exists" proves almost nothing. 50-74 is
+moderate, 75-89 is strong, and 90+ is excellent. The score and the
+per-part breakdown are in `--json` output and in the bundle's
+`receipt.json` as `proof_strength`, with concrete suggestions for
+raising it. Scoring is static analysis of the claim. It runs nothing.
+
+When the score is under 80, the receipt also suggests the single
+next check that would raise it most, for example
+`next:add-command-test~+15`. It does the same when one part is weak
+(under 40% of its max) even if the total is above 80. The estimate is
+kept conservative, so it does not overpromise. The suggestion is also
+in JSON as `proof_strength.next_best`, and in the compact receipt as
+`next_best`. At 80+ with no weak part, it stays silent.
+
+Every receipt also says what it does **not** prove. Look for
+`non_claims` in `receipt.json` and `--json`, or the "Does not prove:"
+list on the terminal, in `receipt.md`, in the bundle page, and in the
+GitHub summary. The lines come from the shape of the claim: which
+check types are present or missing, which fields were asserted, the
+strength band, and where the claim came from, if it says. For
+example: test counts without a verified runner do not prove the tests
+are meaningful. A video score judges technical quality, not whether
+the content is accurate or the speech is clear. A fetched URL proves
+the page responded, not that it is correct or will stay up. A file
+existing does not prove what is inside it. A FAIL receipt says the
+short version: it does not prove the work is wrong everywhere, only
+that the checks did not pass as written.
+
+Padding does not raise the score. Coverage is weighted by how much
+substance each check has, so existence-only checks count for a
+fraction. Re-running the same test runner with different flags counts
+as one check. Specificity decays across many small pins. Visual
+credit scales with the dimensions asserted. A claim still carrying
+`REPLACE_ME` placeholders is capped weak. Some things earn nothing:
+listing or dry-run commands (`pytest --collect-only`, `make -n`),
+inline print snippets however they exit, self-comparisons (a baseline
+that is the screenshot itself), alternation regexes (scored by their
+weakest branch), unbounded duration windows, and `data:` URL needles.
+One artifact split across content check types caps its specificity.
+Explicit opt-outs bind too: `not_blank: false`, `not_static: false`,
+and `not_silent: false` with no loudness floor cap their credit,
+however large the dimensions are. Size-and-shape-only checks
+(`min_bytes`, `min_length`, pages, rows, member counts, with no
+content assertion) cap at 2 specificity points and half coverage
+weight. Archive glob members and generic data column names earn
+discounted credit. Exclusion filter flags (`--ignore-glob`,
+`-k 'not ...'`, and similar), subset modes (changed-only,
+last-failed, one shard), failure-ignore flags
 (`-DtestFailureIgnore`), and injection env (`LD_PRELOAD`,
-`NODE_OPTIONS=--require ...`) deduct like retry modes, and stock page-furniture needles / generic success
-`equals` pins earn boilerplate credit. `lint` names each.
+`NODE_OPTIONS=--require ...`) deduct like retry modes. Stock
+page-furniture needles and generic success `equals` pins earn only
+boilerplate credit. `lint` names each of these.
 
-By default the score is advisory: a weak claim that passes still
-exits 0. `--min-strength N` (0-100) makes it a gate on `check`,
-`verify-dir` (every claim must clear it; the aggregate strength is
-the weakest claim's, and 0 if any claim errored or was not
-verified as the directory stands), `lint` (still runs nothing), `fix`
-(before/after verdicts), `badge`
-(below the bar the badge is red FAIL, never green), and `watch`
-(a weak PASS reports FAIL on every re-run and in history, but
-watching continues and Ctrl-C still exits 0 — gate your loop on
-a real `check`): below N the
-verdict is FAIL (exit code 1, except `watch` above) even when
-every check passed,
-and every receipt format says so — terminal, `--json`
+By default the score is advisory. A weak claim that passes still
+exits 0. `--min-strength N` (0-100) turns the score into a gate.
+Below N, the verdict is FAIL with exit code 1, even when every check
+passed. The gate works on `check`, `verify-dir`, `lint`, `fix`,
+`badge`, and `watch`:
+
+- `verify-dir`: every claim must clear the bar. The aggregate
+  strength is the weakest claim's, and 0 if any claim errored or was
+  not verified as the directory stands.
+- `lint`: still runs nothing.
+- `fix`: applies to the before and after verdicts.
+- `badge`: below the bar, the badge is red FAIL, never green.
+- `watch`: a weak PASS reports FAIL on every re-run and in history,
+  but watching continues and Ctrl-C still exits 0. Gate your loop on
+  a real `check`.
+
+Every receipt format says when the gate fails: terminal, `--json`
 (`strength_gate: {min_strength, score, grade, passed}`), markdown,
-GitHub summary, bundle HTML/`receipt.json`, JUnit (an extra
-`showproof.strength` testcase), SARIF (a `strength-gate` result),
-and history. `passed/total` still count checks only, so
+GitHub summary, bundle HTML and `receipt.json`, JUnit (an extra
+`showproof.strength` testcase), SARIF (a `strength-gate` result), and
+history. `passed/total` still counts checks only, so
 "FAIL (3/3 checks passed)" plus the gate line is the honest shape.
-The gate is set by whoever runs the verifier — flag, MCP
+
+Whoever runs the verifier sets the gate: the flag, MCP
 `min_strength`, the Action's `min-strength` input, or pre-commit
-`args` — never by the claim itself, so the agent that wrote a weak
-claim cannot lower its own bar. Score equal to N passes; a bad
+`args`. The claim itself never sets it, so an agent that wrote a weak
+claim cannot lower its own bar. A score equal to N passes. A bad
 value (`101`, `75.5`, `-1`) is a usage error (exit 2), never a
-silently weaker gate. `--dry-run --min-strength N` previews the
-gate outcome without a verdict. Pick N from the grades: 50 keeps
-out weak proof, 75 demands strong.
-Piles of similar content checks decay from the third artifact,
-vendored/dependency paths (`node_modules`, `vendor`, `.venv`)
-earn quarter credit, a command echoing its own expected output
-earns no needle credit, and archive member names cap at 4
-specificity points; the score does not depend on check order.
+silently weaker gate. `--dry-run --min-strength N` previews the gate
+outcome without a verdict. Pick N from the grades: 50 keeps out weak
+proof, 75 demands strong.
 
-Inspecting someone else's claim? `--dry-run` prints every check that
-would run and exits 0 without executing anything, fetching anything,
-writing a bundle/history, or reaching a verdict — it is not a PASS.
-`--no-commands` goes one step further: the other checks really
-run, but each `command` check FAILs as `blocked by --no-commands`
-without executing — and so does screenshot `url` capture
-(Chromium's subresource/redirect/`file://` fetches cannot be
-confined), while `url` checks may fetch only public addresses
-(loopback/private/link-local/cloud-metadata targets, including
-via DNS or redirects, FAIL blocked). Blocked is a failure, not a
-skip, so a claim with command checks can never PASS in safe mode.
-The same flag works on every command that runs a claim — `check`,
+A few more scoring rules. Piles of similar content checks decay from
+the third artifact. Vendored and dependency paths (`node_modules`,
+`vendor`, `.venv`) earn quarter credit. A command echoing its own
+expected output earns no needle credit. Archive member names cap at
+4 specificity points. The score does not depend on check order.
+
+Inspecting someone else's claim? Start with `--dry-run`. It prints
+every check that would run and exits 0. It executes nothing, fetches
+nothing, writes no bundle or history, and reaches no verdict. A
+dry-run listing is not a PASS.
+
+`--no-commands` is the next step. The other checks really run, but
+each `command` check FAILs as `blocked by --no-commands` without
+executing. Screenshot `url` capture is blocked the same way, because
+Chromium's subresource, redirect, and `file://` fetches cannot be
+confined. `url` checks may fetch only public addresses. Loopback,
+private, link-local, and cloud-metadata targets FAIL as blocked,
+including when they are reached through DNS or redirects. Blocked is
+a failure, not a skip, so a claim with command checks can never PASS
+in safe mode.
+
+The same flag works on every command that runs a claim: `check`,
 `fix`, `verify-dir` (every claim in the directory; exit 1 if any is
-blocked), `badge` (a blocked check makes the badge FAIL, never
-PASS), and `watch` (blocked checks report FAIL on each re-run and
-watching continues) — so an untrusted claims directory or a badge
-for someone else's claim never needs plain execution. It is not a sandbox:
-`url` checks still fetch public URLs and file checks still read
-what they name, so read the claim (or `explain`/`--dry-run` it)
-first.
+blocked), `badge` (a blocked check makes the badge FAIL, never PASS),
+and `watch` (blocked checks report FAIL on each re-run, and watching
+continues). So an untrusted claims directory, or a badge for someone
+else's claim, never needs plain execution. Safe mode is not a
+sandbox, though. `url` checks still fetch public URLs, and file
+checks still read the files they name. Read the claim first, or
+`explain` / `--dry-run` it.
 
-Report outputs cannot overwrite the proof: `--junit`/`--sarif`/
-badge `-o`/`--history-file`/`$GITHUB_STEP_SUMMARY` aimed at the
-claim, its evidence, each other, or inside the `--bundle`
-directory (only the canonical `junit.xml`/`showproof.sarif`
-bundle-root slots are allowed) are refused with exit 2 before
-any check runs — put reports beside the bundle.
+Report outputs cannot overwrite the proof. If `--junit`, `--sarif`,
+badge `-o`, `--history-file`, or `$GITHUB_STEP_SUMMARY` points at the
+claim, its evidence, another report, or inside the `--bundle`
+directory, showproof refuses with exit 2 before any check runs. The
+only exceptions are the canonical `junit.xml` and `showproof.sarif`
+slots at the bundle root. Put reports beside the bundle.
 
-Exit codes: `0` PASS (or a `--dry-run` listing, which is not a
-verdict), `1` FAIL (claim not proven), `2` usage or claim error.
-Piping output into a closed pipe (`showproof check claim.json | head`)
-exits `141` (128+SIGPIPE) quietly, with no traceback — that is the
-pipe closing, not a verdict. Gate
-CI or your agent loop on a real `check` exit 0. Output is never
-coloured, on a TTY or a pipe, so there is no colour to disable
-(`NO_COLOR` is honoured trivially) and receipts paste cleanly.
-Long flags may be abbreviated to any unambiguous prefix
-(`--bund evidence/` for `--bundle`), which also means a typo that
-happens to be a prefix runs instead of erroring — spell flags out
-in scripts and CI, where a future flag could make today's prefix
+Exit codes are simple. `0` means PASS, or a `--dry-run` listing,
+which is not a verdict. `1` means FAIL: the claim was not proven.
+`2` means a usage or claim error. Piping into a closed pipe
+(`showproof check claim.json | head`) exits `141` (128+SIGPIPE)
+quietly, with no traceback. That is the pipe closing, not a verdict.
+Gate CI, or your agent loop, on a real `check` exit 0.
+
+Output is never coloured, on a TTY or a pipe, so there is no colour
+to disable. `NO_COLOR` is honoured trivially, and receipts paste
+cleanly. Long flags may be abbreviated to any unambiguous prefix
+(`--bund evidence/` for `--bundle`). That also means a typo that
+happens to be a prefix runs instead of erroring. Spell flags out in
+scripts and CI, where a future flag could make today's prefix
 ambiguous. `--min-strength` exists on every verdict command:
 `check`, `verify-dir`, `lint`, `fix`, `badge`, and `watch`.
-`log --trend` and
-`compare` flag a bar lowered or removed between runs when the
-new proof would have failed the old one (`strength_gate_lowered`,
-a `--fail-on-regression` failure), and a gate-failed run reads
-FAIL in history/trend even at n/n checks passed.
+`log --trend` and `compare` flag a bar that was lowered or removed
+between runs when the new proof would have failed the old one
+(`strength_gate_lowered`, a `--fail-on-regression` failure). A
+gate-failed run reads FAIL in history and trend, even at n/n checks
+passed.
 
 ### Fix loop (video)
 
-`showproof fix claim.json` is for claims with `video`, `video-score`,
-or `audio` checks. The fix engine is vendored into showproof, so it
-works from a plain install; a real slopgone install (importable or on
-PATH) is optional and preferred when present. It runs the claim first. Already PASS: it says so
-and changes nothing — unless a claimed video carries dead air no
-check caught, which it still cuts. FAIL on a measurable video problem — dead air,
-loudness off target, captions outside the safe zone, wrong framing —
-it fixes it (via the slopgone engine), writes `<name>.fixed.mp4`
-beside the original, rewrites the claim to point at the fixed file
-(`<claim>.fixed.json`), re-runs the checks, and reports before/after
-verdict and score. The original file is never overwritten, so the
-before receipt stays honest — which also means re-checking the
-original `claim.json` still FAILs after a successful fix; verify
-the fixed work with `showproof check claim.fixed.json` from then on
-(the fix output says so). On a multi-track file every leg judges
-one track — the explicit `audio_stream` (on an `audio` or
-`video-score` check), else the disposition-default track players
-play — and fix loudnorms/cuts that track, carries the others, and
-preserves which track is default in the fixed file (an audio-only
-fix keeps only the selected track, remapping its ordinal to 0 in
-the fixed claim and reporting the dropped tracks).
+`showproof fix claim.json` is for claims with `video`,
+`video-score`, or `audio` checks. The fix engine is vendored into
+showproof, so it works from a plain install. A real slopgone install
+(importable, or on PATH) is optional, and preferred when present.
 
-What it cannot fix, it says so: non-video failures, missing tools,
-and anything that is taste rather than measurement. It will not
-tell you a sound effect is forced, a cut feels wrong, or a hook is
-weak. It fixes numbers; ears and eyes are still yours. A fix that
-still FAILs is reported as a FAIL, not dressed up as progress:
-the report only prints `[FIXED]` when the recheck passes, and
-`[RE-ENCODED]` when the encode succeeded but checks judging that
-file still fail. Cap legs a re-encode cannot lift — letterbox/
-pillarbox bars baked into the canvas (`picture-area`), corrupt
-source frames (`decode-errors`), fake motion over a still
-(`structural-change`), picture/audio not covering the container
-(`stream-coverage`) — and taste bounds loudnorm cannot reshape
-(a forced finale/charge-up spike, flat-topped clipping) are
-named not auto-fixable with the human redo (crop/re-export,
-re-export from source, animate the subject, re-mix the ending);
-loudness and true-peak level remain auto-fixable. The JSON
-report records each entry's `still_failing` and failing score
-legs before/after.
-Fix runs the claim's command checks before and after; for an
-untrusted claim use `showproof fix claim.json --no-commands`
-(MCP: `no_commands: true`) — blocked checks FAIL in both verdicts
-without executing, while media repair still writes new `.fixed`
-files.
-`showproof fix --min-strength N` (MCP: `min_strength`) applies
-the same proof-strength gate as `check` to the before/after
-verdicts: below N the verdict is FAIL even when every check
-passes, and since fix repairs media rather than claim strength,
-an unclearable gate stays FAIL after an otherwise successful
-fix. A check failing only on stale/future-dated evidence is not
-repaired by re-encoding (that would just refresh the timestamp);
-fix reports it unfixable until fresh evidence exists.
+Fix runs the claim first. If it already PASSes, fix says so and
+changes nothing, unless a claimed video carries dead air that no
+check caught. That dead air is still cut. If the claim FAILs on a
+measurable video problem, such as dead air, loudness off target,
+captions outside the safe zone, or wrong framing, fix repairs it
+through the slopgone engine. It writes `<name>.fixed.mp4` beside the
+original, rewrites the claim to point at the fixed file
+(`<claim>.fixed.json`), re-runs the checks, and reports the
+before/after verdict and score.
+
+The original file is never overwritten, so the before receipt stays
+honest. That also means re-checking the original `claim.json` still
+FAILs after a successful fix. From then on, verify the fixed work
+with `showproof check claim.fixed.json`. The fix output says so.
+
+On a multi-track file, every leg judges one track: the explicit
+`audio_stream` on an `audio` or `video-score` check, or else the
+disposition-default track that players play. Fix loudnorms and cuts
+that track, carries the other tracks across, and preserves which
+track is default in the fixed file. An audio-only fix keeps only the
+selected track. It remaps that track's ordinal to 0 in the fixed
+claim and reports the tracks it dropped.
+
+What fix cannot fix, it says so: non-video failures, missing tools,
+and anything that is taste rather than measurement. It will not tell
+you a sound effect is forced, a cut feels wrong, or a hook is weak.
+It fixes numbers. Ears and eyes are still yours.
+
+A fix that still FAILs is reported as a FAIL, not dressed up as
+progress. The report prints `[FIXED]` only when the recheck passes.
+It prints `[RE-ENCODED]` when the encode succeeded but checks judging
+that file still fail. Some caps a re-encode cannot lift: letterbox or
+pillarbox bars baked into the canvas (`picture-area`), corrupt source
+frames (`decode-errors`), fake motion over a still
+(`structural-change`), and picture or audio not covering the
+container (`stream-coverage`). Taste bounds that loudnorm cannot
+reshape, such as a forced finale or charge-up spike, or flat-topped
+clipping, are also named not auto-fixable. Each one names the human
+redo: crop or re-export, re-export from source, animate the subject,
+or re-mix the ending. Loudness and true-peak level stay
+auto-fixable. The JSON report records each entry's `still_failing`
+and the failing score legs, before and after.
+
+Fix runs the claim's command checks before and after. For an
+untrusted claim, use `showproof fix claim.json --no-commands` (MCP:
+`no_commands: true`). Blocked checks FAIL in both verdicts without
+executing, while media repair still writes new `.fixed` files.
+
+`showproof fix --min-strength N` (MCP: `min_strength`) applies the
+same proof-strength gate as `check` to the before and after verdicts.
+Below N, the verdict is FAIL even when every check passes. Fix
+repairs media, not claim strength, so a gate the claim cannot clear
+stays FAIL after an otherwise successful fix. A check failing only
+on stale or future-dated evidence is not repaired by re-encoding,
+because that would just refresh the timestamp. Fix reports it
+unfixable until fresh evidence exists.
 
 ### Parallel checks + timing
 
-Checks run sequentially by default. `--jobs N` (on `check`, `fix`,
-`verify-dir`, `watch`, and `badge`; `jobs` in the MCP tools;
-`run_checks(claim, jobs=N)`
-in Python) runs up to N checks at once. Checks are subprocess/IO-bound
-(ffmpeg, test commands, HTTP), so parallel runs are much faster on
-claims with several slow checks. Results always come back **in claim
-order**, whatever order they finish in. With more than one check, each
-check writes bundle evidence into its own `check-<index>/` subdir —
-sequential mode too, so same-basename evidence can't overwrite itself
-and evidence paths don't change when `--jobs` does (`verify-dir` adds a
-per-claim subdir above that). Generated evidence without a bundle
-(video frames, screenshot captures) is likewise named per check index.
-Ctrl-C during a parallel run terminates the running command checks
-instead of waiting out their timeouts.
+Checks run one at a time by default. `--jobs N` runs up to N checks
+at once. It works on `check`, `fix`, `verify-dir`, `watch`, and
+`badge`. In MCP it is `jobs`, and in Python it is
+`run_checks(claim, jobs=N)`. Checks spend most of their time waiting
+on subprocesses and IO (ffmpeg, test commands, HTTP), so parallel
+runs are much faster when a claim has several slow checks. Results
+always come back **in claim order**, whatever order they finish in.
+
+With more than one check, each check writes its bundle evidence into
+its own `check-<index>/` subdir. That happens in sequential mode too,
+so evidence with the same basename cannot overwrite itself, and
+evidence paths do not change when `--jobs` does. `verify-dir` adds a
+per-claim subdir above that. Generated evidence without a bundle,
+such as video frames and screenshot captures, is also named per
+check index. Ctrl-C during a parallel run terminates the running
+command checks instead of waiting out their timeouts.
 
 Only parallelize **independent** checks. If one check produces a file
-another check reads (a render command, then a video check on its
-output), keep the default sequential run — parallel checks may read
-the file before it exists. A file-backed check whose evidence changes
-identity mid-check (a sibling command swapping it between hash, probe
-and bundle copy) FAILs as "evidence changed during the check" rather
-than composing a verdict from two versions. Two runs of the same claim
-at once (parallel MCP calls) keep separate generated evidence: the
-second live writer to a capture/frame/bundle path gets a `-r2` sibling
-instead of overwriting the first run's pixels. `--jobs` takes plain
-digits 1-64 (`--jobs 1_0` is a usage error, not 10).
+that another check reads, for example a render command and then a
+video check on its output, keep the default sequential run. In
+parallel, the second check may read the file before it exists. A
+file-backed check whose evidence changes identity mid-check, for
+example because a sibling command swapped the file between hash,
+probe, and bundle copy, FAILs as "evidence changed during the check".
+Showproof would rather fail than compose a verdict from two versions
+of the evidence. Two runs of the same claim at once, such as parallel
+MCP calls, keep separate generated evidence. The second live writer
+to a capture, frame, or bundle path gets a `-r2` sibling instead of
+overwriting the first run's pixels. `--jobs` takes plain digits from
+1 to 64. `--jobs 1_0` is a usage error, not 10.
 
-Every check is timed. `duration_seconds` appears on each result and in
-its evidence, the terminal verdict shows per-check times plus total
-check time, and the JSON/HTML/markdown/JUnit reports carry the same
-numbers (JUnit as the standard `time` attribute). Total check time is
-the sum of per-check times, so with `--jobs` it can exceed wall-clock
-time — that gap is your speedup.
+Every check is timed. `duration_seconds` appears on each result and
+in its evidence. The terminal verdict shows per-check times plus
+total check time. The JSON, HTML, markdown, and JUnit reports carry
+the same numbers, with JUnit using the standard `time` attribute.
+Total check time is the sum of the per-check times. With `--jobs` it
+can exceed wall-clock time. That gap is your speedup.
 
 ### Watch mode
 
@@ -1122,27 +1172,31 @@ addresses only. See [SECURITY.md](SECURITY.md).
 
 ## Honest limits
 
-- showproof verifies the checks you wrote. Weak checks, weak proof: a
-  file-exists check on an empty stub passes. Write checks that would
-  fail if the work were fake (`contains`, `min_bytes`, real commands,
-  not-blank images).
-- It proves the artifact matches the claim at check time. It does not
-  judge taste, correctness beyond your checks, or whether the agent
-  wrote the checks honestly. Read the claim.
+- showproof verifies the checks you wrote. Weak checks mean weak
+  proof. A file-exists check on an empty stub passes. Write checks
+  that would fail if the work were fake: `contains`, `min_bytes`,
+  real commands, not-blank images.
+- It proves the artifact matched the claim at check time. It does
+  not judge taste, correctness beyond your checks, or whether the
+  agent wrote the checks honestly. Read the claim.
 - `fix` only touches measurable video problems: silence, loudness,
-  caption placement, framing, score checks. SFX choice and timing
-  taste, pacing feel, hook strength — not measurable, not fixed,
-  not claimed. The fixed file is a new file; compare before/after
-  yourself before shipping it.
-- Blank detection is pixel statistics (stdev, contrast-weighted
-  coverage), not understanding. A screenshot of
-  the wrong page passes the image check; look at the bundle.
-- YAML support is a practical subset (maps, lists, inline values, block
-  scalars), not full YAML: anchors/aliases, tags, merge keys and
-  multiple documents are an error naming the line, never silently
-  read as literal text. JSON always works.
-- Video checks need `ffprobe`; without it they FAIL rather than guess.
-- Document checks read extracted text, not layout: a scanned-image PDF with no text layer FAILS the contains test, and page counts are only proven when known (PDF page tree, DOCX metadata) — unknown pages FAIL instead of guessing.
+  caption placement, framing, and score checks. SFX choice and
+  timing taste, pacing feel, and hook strength are not measurable,
+  so they are not fixed and not claimed. The fixed file is a new
+  file. Compare before and after yourself before shipping it.
+- Blank detection is pixel statistics (stdev and contrast-weighted
+  coverage), not understanding. A screenshot of the wrong page can
+  pass the image check. Look at the bundle.
+- YAML support is a practical subset: maps, lists, inline values,
+  and block scalars. It is not full YAML. Anchors and aliases, tags,
+  merge keys, and multiple documents are an error naming the line,
+  never silently read as literal text. JSON always works.
+- Video checks need `ffprobe`. Without it they FAIL rather than
+  guess.
+- Document checks read extracted text, not layout. A scanned-image
+  PDF with no text layer FAILS the contains test. Page counts are
+  only proven when they are known, from the PDF page tree or DOCX
+  metadata. Unknown pages FAIL instead of guessing.
 
 ## Rules the skill enforces
 
@@ -1155,27 +1209,28 @@ addresses only. See [SECURITY.md](SECURITY.md).
 
 ## FAQ
 
-**Is it on PyPI?** Not yet. This is a pre-release; install from a
-checkout (see [Install](#install)), and don't expect
-`pip install showproof` to give you this project today.
+**Is it on PyPI?** Not yet. The repo is public, but the package is
+not on PyPI. Install from a checkout (see [Install](#install)).
+`pip install showproof` will not give you this project today.
 
 **If the agent writes its own checks, can't it write weak ones?**
-Yes — that is the biggest hole, and no tool fully closes it.
-showproof pushes back with `lint` (flags proof that would pass on
-fake work), a proof-strength score on every verdict, and a skill
-that forbids weakening checks to pass. Strongest setup: you write
-or review the claim, the agent only runs it.
+Yes. That is the biggest hole, and no tool fully closes it.
+showproof pushes back in three ways: `lint` flags proof that would
+pass on fake work, every verdict carries a proof-strength score, and
+the skill forbids weakening checks to pass. The strongest setup is
+simple: you write or review the claim, and the agent only runs it.
 
-**Isn't this just tests?** Tests prove code behaves; showproof
-proves the claimed artifact exists and is real — the screenshot is
+**Isn't this just tests?** Tests prove code behaves. showproof
+proves the claimed artifact exists and is real: the screenshot is
 not blank, the video has audio, the file contains what was claimed,
-the evidence is fresh. It runs your tests too, as a `command` check.
+and the evidence is fresh. It runs your tests too, as a `command`
+check.
 
 **PASS means the work is good, right?** PASS means the evidence
 matches the checks you wrote, at check time. It does not judge
 taste or correctness beyond those checks. Weak checks, weak proof.
 
-**Is it safe to run a claim someone sent me?** No — a claim file is
+**Is it safe to run a claim someone sent me?** No. A claim file is
 code (see [Security warning](#security-warning)). Inspect first
 with `explain` / `--dry-run`, which run nothing.
 

@@ -2152,6 +2152,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   `blocked_by_no_commands` up front.
 
 ### Changed
+- README bottom sections rewritten in plainer, more detailed
+  language (explain/lint/interrogate, proof strength, safe mode
+  and exit codes, fix loop, parallel checks, honest limits, FAQ);
+  clone URL now chipming678/showproof-public, status wording
+  public beta, not yet on PyPI.
+
 - Public surface cleanup: internal research logs and test-scrap
   index removed; other-agent test history and home-path
   assertions generalized.
