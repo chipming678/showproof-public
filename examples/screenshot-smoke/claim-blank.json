@@ -1,0 +1,11 @@
+{
+  "task": "Blank page claimed done (must FAIL)",
+  "checks": [
+    {
+      "type": "screenshot",
+      "path": "blank.png",
+      "min_width": 800,
+      "not_blank": true
+    }
+  ]
+}

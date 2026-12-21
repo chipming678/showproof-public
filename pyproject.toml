@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "showproof"
+version = "0.3.0"
+description = "Done isn't done until there's a receipt. Visual proof-of-done verification for AI agents: claims checked against real evidence, PASS/FAIL verdict, HTML evidence bundle."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["ai-agents", "verification", "proof", "evidence", "agent-skill", "ci"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=6"]
+
+[project.scripts]
+showproof = "showproof.cli:main"
+showproof-precommit = "showproof.precommit:main"
+showproof-precommit-lint = "showproof.precommit:main_lint"
+showproof-mcp = "showproof.mcp:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# PEP 561: the inline annotations ship as typed. This is the only
+# package data; everything else the runtime needs is code.
+[tool.setuptools.package-data]
+showproof = ["py.typed"]
+
+[tool.ruff.lint]
+# Start strict on real bugs only (syntax, useless f-strings, unused imports).
+# Full default rule set reports 2324 style errors on this codebase; widen later.
+select = ["E9", "F541", "F401"]

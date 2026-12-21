@@ -1,0 +1,6 @@
+Receipt for: Post-ready vertical short: no dead air, loudness -14 LUFS, captions in safe zone
+  [PASS] video: bad-short.fixed.mp4: evidence verified (4.04s)
+  [PASS] audio: bad-short.fixed.mp4: evidence verified (1.18s)
+  [PASS] video-score: bad-short.fixed.mp4: evidence verified (4.22s)
+Verdict: PASS (3/3 checks passed, 9.43s check time)
+Proof strength: 60/100 (moderate)

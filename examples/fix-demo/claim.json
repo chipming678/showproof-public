@@ -1,0 +1,11 @@
+{
+  "task": "Post-ready vertical short: no dead air, loudness -14 LUFS, captions in safe zone",
+  "max_age_seconds": 604800,
+  "checks": [
+    {"type": "video", "path": "bad-short.mp4", "width": 720, "height": 1280,
+     "min_duration": 4, "max_duration": 60, "has_audio": true, "frame_at": 4},
+    {"type": "audio", "path": "bad-short.mp4", "not_silent": true,
+     "min_lufs": -16, "max_lufs": -12},
+    {"type": "video-score", "path": "bad-short.mp4", "min_score": 75}
+  ]
+}

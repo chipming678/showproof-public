@@ -1,0 +1,7 @@
+shared proof suite artifact
+suite: shared-proof-suite
+version: 1.0.0
+purpose: reusable base evidence that other claims include instead of
+copying the same checks into every claim file.
+invariant: manifest row_count and total_value must match metrics.csv,
+and verify_suite.py recomputes both from the data before printing.

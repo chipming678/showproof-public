@@ -1,0 +1,62 @@
+{
+  "$schema": "../claim.schema.json",
+  "task": "Build the landing page with hero and CTA",
+  "claim": "Page renders the hero line and Get started CTA in a real screenshot, serves over HTTP, and status file says ok with hero present",
+  "max_age_seconds": 604800,
+  "checks": [
+    {
+      "type": "file",
+      "name": "page source pinned to the screenshot version",
+      "path": "web-task/index.html",
+      "min_bytes": 150,
+      "contains": [
+        "Done isn't done until there's a receipt.",
+        "Get started"
+      ],
+      "sha256": "dfa61ccfc713ba874ec3cd1c725057b567559caffad37874286f88998a7fac9a"
+    },
+    {
+      "type": "text",
+      "name": "hero is the page heading, title set",
+      "path": "web-task/index.html",
+      "contains": "<title>Receipts demo</title>",
+      "regex": "<h1>Done isn't done until there's a receipt\\.</h1>"
+    },
+    {
+      "type": "json",
+      "name": "status file reports ok",
+      "path": "web-task/status.json",
+      "key": "status",
+      "equals": "ok"
+    },
+    {
+      "type": "json",
+      "name": "status file confirms hero present",
+      "path": "web-task/status.json",
+      "key": "hero",
+      "equals": true
+    },
+    {
+      "type": "screenshot",
+      "name": "rendered page screenshot, full-size, not blank",
+      "path": "web-task/landing.png",
+      "min_width": 1280,
+      "min_height": 800,
+      "not_blank": true
+    },
+    {
+      "type": "command",
+      "name": "page actually serves over HTTP with hero and CTA",
+      "command": [
+        "python3",
+        "-c",
+        "import functools, http.server, threading, urllib.request\nhandler = functools.partial(http.server.SimpleHTTPRequestHandler, directory='web-task')\nserver = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)  # port 0: OS picks a free one\nthreading.Thread(target=server.serve_forever, daemon=True).start()\nprint(urllib.request.urlopen(f'http://127.0.0.1:{server.server_port}/', timeout=10).read().decode())\nserver.shutdown()\n"
+      ],
+      "expect_exit": 0,
+      "stdout_contains": [
+        "Done isn't done until there's a receipt.",
+        "Get started"
+      ]
+    }
+  ]
+}

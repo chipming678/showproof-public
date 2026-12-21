@@ -1,0 +1,55 @@
+{
+  "$schema": "../claim.schema.json",
+  "task": "Polish the jellyfish short into a post-ready vertical video",
+  "claim": "Output video is the pinned 1080x1920 render, 4-6 seconds, with audible voice near feed loudness and a non-blank frame",
+  "max_age_seconds": 604800,
+  "checks": [
+    {
+      "type": "video",
+      "name": "vertical render with audio and a real frame",
+      "path": "video-task/final.mp4",
+      "width": 1080,
+      "height": 1920,
+      "min_duration": 4,
+      "max_duration": 6,
+      "has_audio": true,
+      "frame_at": 2
+    },
+    {
+      "type": "file",
+      "name": "exact render pinned by hash",
+      "path": "video-task/final.mp4",
+      "min_bytes": 200000,
+      "sha256": "45f680ff835e198b90f3450337a53e527feb017df218f1688472bb7ac369f1fb"
+    },
+    {
+      "type": "audio",
+      "name": "voice track audible near -14 LUFS",
+      "path": "video-task/final.mp4",
+      "min_duration": 4,
+      "not_silent": true,
+      "min_lufs": -20,
+      "max_lufs": -10
+    },
+    {
+      "type": "image",
+      "name": "extracted frame is full-size and not blank",
+      "path": "video-task/frame.png",
+      "min_width": 1080,
+      "min_height": 1920,
+      "not_blank": true
+    },
+    {
+      "type": "command",
+      "name": "ffprobe independently confirms codecs and size",
+      "command": "ffprobe -v error -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 video-task/final.mp4",
+      "expect_exit": 0,
+      "stdout_contains": [
+        "codec_name=h264",
+        "width=1080",
+        "height=1920",
+        "codec_name=aac"
+      ]
+    }
+  ]
+}

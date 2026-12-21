@@ -1,0 +1,161 @@
+# Release: tag vX.Y.Z -> build -> PyPI (trusted publishing, no stored token)
+# -> GitHub release with notes from CHANGELOG.md.
+#
+# One-time setup before first release:
+#   1. PyPI: project "showproof" -> Publishing -> add GitHub trusted publisher
+#      (owner/repo, workflow release.yml, environment "pypi").
+#   2. GitHub: repo Settings -> Environments -> create "pypi".
+#   3. Bump the version on every surface (CONTRIBUTING.md Releases;
+#      tests/test_loop10_version.py guards the sync), commit, then:
+#        git tag v0.3.0 && git push origin v0.3.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Same-tag runs queue instead of racing the PyPI publish and the
+# release asset upload; different tags still run in parallel.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build sdist + wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # No pip cache in the release path: the build job's
+      # downloaded build/twine wheels feed the published
+      # artifacts, and a poisoned cache entry must not get a
+      # say in them. Releases are rare; download fresh.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag must match pyproject and plugin versions
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VER=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          # plugin.json is not in the wheel, so neither the
+          # pyproject comparison nor the installed --version
+          # assert below can see it drift: a tag whose plugin
+          # manifest names another release would ship that
+          # mismatch to every plugin consumer. (CI's version
+          # test guards the sync, but a tag can point at a
+          # commit CI never ran.)
+          PLUGIN=$(python -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          echo "tag=$TAG pyproject=$VER plugin=$PLUGIN"
+          test "$TAG" = "$VER"
+          test "$TAG" = "$PLUGIN"
+      - name: CHANGELOG has a section for this version
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VER" '
+            index($0, "## [" ver "]") == 1 {found=1}
+            END {exit !found}
+          ' CHANGELOG.md
+      - name: Build + check
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          python -m twine check dist/*
+      # A tag can point at a commit CI never packaged; never publish
+      # a wheel that has not been installed and run once.
+      - name: Installed wheel runs before anything is published
+        run: |
+          python -m venv /tmp/release-venv
+          /tmp/release-venv/bin/pip install dist/*.whl
+          cd /tmp
+          # The tag step compared the tag to pyproject (wheel
+          # metadata) only: a drifted __version__ would publish
+          # a wheel whose --version (and SARIF tool version)
+          # names a different release than its metadata.
+          test "$(/tmp/release-venv/bin/showproof --version)" = \
+            "showproof ${GITHUB_REF_NAME#v}"
+          # Every shipped entry point answers with the same
+          # version: a drifted MCP/pre-commit entry (broken
+          # import, renamed main) must not publish behind a
+          # working `showproof` alone.
+          test "$(/tmp/release-venv/bin/showproof-mcp \
+            --version)" = "showproof-mcp ${GITHUB_REF_NAME#v}"
+          for entry in showproof-precommit \
+              showproof-precommit-lint; do
+            test "$(/tmp/release-venv/bin/$entry --version)" = \
+              "showproof ${GITHUB_REF_NAME#v}"
+          done
+          /tmp/release-venv/bin/showproof check \
+            "$GITHUB_WORKSPACE/examples/01-code-task.claim.json" \
+            --no-history
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    name: publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write   # trusted publishing (OIDC); no API token stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      # skip-existing: re-running the workflow after a later job
+      # failed must not die here on files PyPI already has, or the
+      # GitHub release below can never be created by a re-run.
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  github-release:
+    name: GitHub release
+    needs: [build, publish-pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Notes from CHANGELOG
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VER" '
+            index($0, "## [" ver "]") == 1 {flag=1; next}
+            flag && /^## \[/ {exit}
+            flag {print}
+          ' CHANGELOG.md > release-notes.md
+          # -s is not enough: an empty section still yields blank
+          # lines, and the release would ship blank notes.
+          grep -q '[^[:space:]]' release-notes.md || \
+            echo "showproof $VER" > release-notes.md
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "showproof $GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "showproof $GITHUB_REF_NAME" \
+              --notes-file release-notes.md
+          fi

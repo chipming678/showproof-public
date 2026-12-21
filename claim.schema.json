@@ -1,0 +1,2558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chipming678/showproof-public/main/claim.schema.json",
+  "title": "showproof claim",
+  "description": "What an agent says it did, plus machine-checkable checks. Done isn't done until there's a receipt. Forbidden field combinations the runtime rejects are encoded as allOf conditionals where JSON Schema can express them; cross-field numeric comparisons (min <= max pairs), data column-subset rules, archive pattern normalize/fold contradictions, and required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization) cannot be expressed in standard JSON Schema and stay runtime-enforced (noted on the affected checks). Integer fields must be spelled as integers: JSON Schema 'integer' also admits 100.0, but the runtime rejects the float spelling (write 100).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Point your editor here for autocomplete: ../claim.schema.json (adjust path).",
+      "type": ["string", "null"],
+      "maxLength": 4096,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+    },
+    "task": {
+      "description": "Short title shown in the verdict. Falls back to claim.",
+      "type": ["string", "null"],
+      "maxLength": 4096,
+      "pattern": "^$|^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+    },
+    "claim": {
+      "description": "The agent's statement of what it did.",
+      "type": ["string", "null"],
+      "maxLength": 4096,
+      "pattern": "^$|^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+    },
+    "id": {
+      "type": ["string", "null"],
+      "maxLength": 4096,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+    },
+    "agent": {
+      "description": "Which agent made the claim.",
+      "type": ["string", "null"],
+      "maxLength": 4096,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+    },
+    "include": {
+      "description": "Claim file(s) whose checks merge into this claim.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+          },
+          "minItems": 1,
+          "maxItems": 10000
+        }
+      ]
+    },
+    "max_age_seconds": {
+      "description": "Freshness limit: evidence older than this many seconds fails. Omit instead of null: a null gate is rejected so it cannot silently drop freshness.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+    },
+    "fixed_from": {
+      "description": "Provenance only, written by `showproof fix` into <claim>.fixed.json: the claim file this one was fixed from. Carries no proof semantics.",
+      "type": ["string", "null"],
+      "maxLength": 4096,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+    },
+    "checks": {
+      "description": "Checks proving the claim. May be empty/omitted only when include supplies checks.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "description": "A file exists with the claimed size, content, hash, freshness. Runtime also rejects min_bytes > max_bytes (cross-field comparison JSON Schema cannot express). Runtime also rejects required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization; a substring relation between two fields JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "file"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "exists": {
+                "description": "false proves absence only: it cannot combine with min_bytes/max_bytes/sha256/contains/not_contains or a per-check max_age_seconds (a claim-level max_age_seconds is fine).",
+                "type": "boolean"
+              },
+              "min_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "contains": {
+                "description": "Text that must be present: one string or a list of strings.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "not_contains": {
+                "description": "Text that must NOT be present: one string or a list.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "sha256": {
+                "description": "Expected SHA-256 hex digest.",
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{64}(?![\\s\\S])"
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {"exists": {"const": false}},
+                  "required": ["exists"]
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {"required": ["min_bytes"]},
+                      {"required": ["max_bytes"]},
+                      {"required": ["sha256"]},
+                      {"required": ["contains"]},
+                      {"required": ["not_contains"]},
+                      {"required": ["max_age_seconds"]}
+                    ]
+                  }
+                },
+                "description": "exists: false cannot combine with min_bytes/max_bytes/sha256/contains/not_contains/max_age_seconds (an absent file has no size, hash, content, or age to prove)"
+              }
+            ]
+          },
+          {
+            "description": "Run a command; exit code and output must match. WARNING: claim files can run commands - only run claims you trust. Runtime also rejects required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization; a substring relation between two fields JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "command"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "command": {
+                "description": "Shell string (run via the shell) or argv list (exec, no shell; only the program name must be non-empty, empty arguments are allowed). Stdin is /dev/null. Background processes left running are terminated when the check ends.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  }
+                ]
+              },
+              "cwd": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "timeout": {
+                "description": "Seconds before the check times out (must be > 0).",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "expect_exit": {
+                "description": "Exact exit code required (0-255; signal deaths are negative, to -64).",
+                "type": "integer",
+                "minimum": -64,
+                "maximum": 255
+              },
+              "stdout_contains": {
+                "description": "Text that must be present: one string or a list of strings.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "stderr_contains": {
+                "description": "Text that must be present: one string or a list of strings.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "stdout_not_contains": {
+                "description": "Text that must be absent from stdout: one string or a list of strings. Fails as unverifiable when stdout exceeds the searched capture cap.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "stderr_not_contains": {
+                "description": "Text that must be absent from stderr: one string or a list of strings. Fails as unverifiable when stderr exceeds the searched capture cap.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "min_tests_passed": {
+                "description": "At least this many tests must pass, counted from the runner summary (pytest, unittest, jest, vitest, cargo, mocha). Exit 0 with zero tests run fails. Unparseable summary fails.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_tests_skipped": {
+                "description": "At most this many tests may be skipped (xfailed/todo count as skipped), counted from the runner summary.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "expect_runner": {
+                "description": "Runner provenance declaration beside min_tests_passed/max_tests_skipped: a runner name the wrapper/tool invokes live (verified), or custom for declared trust in an unidentifiable runner (bounds checked, strength capped). Only meaningful with test-count bounds.",
+                "enum": ["custom", "pytest", "unittest", "jest", "vitest", "cargo", "nextest", "cargo-nextest", "mocha", "dotnet", "vstest", "phpunit", "rspec", "node", "deno", "bun", "surefire", "mvn", "mvnw", "gradle", "gradlew", "playwright", "exunit", "minitest", "crystal", "flutter", "testthat", "scalatest", "junit-platform", "pest", "go", "gotestsum", "gtest", "catch2", "doctest", "cucumber", "behat", "busted", "testng", "jasmine", "robot", "meson", "autotools", "ginkgo", "trial", "behave", "forge", "ctest", "bazel", "bazelisk", "tap", "ava", "tox", "nox", "swift", "mix", "make", "npm", "yarn", "pnpm", "just"]
+              },
+              "env": {
+                "description": "Extra environment variables merged over the current environment; a null value unsets the variable. Only the variable names are recorded in evidence, never the values.",
+                "type": "object",
+                "additionalProperties": {
+                  "type": ["string", "null"]
+                },
+                "propertyNames": {
+                  "pattern": "^[^=\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]+$"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "command"
+            ]
+          },
+          {
+            "description": "Git repo state: clean tree, branch, commit present, changed-file cap. clean: false with changed_files_max: 0 is contradictory (dirty means at least one changed file) and is rejected here and at runtime.",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "git"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "clean": {
+                "type": "boolean"
+              },
+              "branch": {
+                "description": "Exact current branch name. Names git forbids (leading '-', '..', '@{', '~^:?*[\\', '//', components starting with '.' or ending '.lock', a lone '@') are rejected here and at runtime.",
+                "type": "string",
+                "pattern": "^(?![-/.])(?!@(?![\\s\\S]))(?!.*(?:\\.\\.|//|@\\{|[~^:?*\\[\\\\]))(?!.*/\\.)(?!.*\\.lock(?:/|(?![\\s\\S])))(?!.*[/.](?![\\s\\S]))[^\\u0000-\\u0020\\u007f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+(?![\\s\\S])"
+              },
+              "contains_commit": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u0020\\u007f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000-][^\\u0000-\\u0020\\u007f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*(?![\\s\\S])"
+              },
+              "changed_files_max": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "test_guard": {
+                "description": "Opt-in test-weakening guard: true (zero allowances) or an object {base, allow_test_deletions, allow_assertion_drop_pct, allow_skips_added, allow_test_count_drop, reason}. Compares test files at base (default contains_commit, else HEAD) against the working tree. Allowances past the zero defaults require a reason at runtime (recorded in the receipt); false/absent disables the guard entirely.",
+                "anyOf": [
+                  {"type": "boolean"},
+                  {
+                    "type": "object",
+                    "properties": {
+                      "base": {"type": "string", "pattern": "^(?![-])[^\\u0000-\\u0020\\u007f]+(?![\\s\\S])"},
+                      "allow_test_deletions": {"type": "boolean"},
+                      "allow_assertion_drop_pct": {"type": "number", "minimum": 0, "maximum": 100},
+                      "allow_skips_added": {"type": "integer", "minimum": 0, "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791},
+                      "allow_test_count_drop": {"type": "integer", "minimum": 0, "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791},
+                      "reason": {"type": "string", "minLength": 1, "maxLength": 500, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "clean": {
+                      "const": false
+                    },
+                    "changed_files_max": {
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "clean",
+                    "changed_files_max"
+                  ]
+                },
+                "then": false
+              }
+            ]
+          },
+          {
+            "description": "Image exists, claimed dimensions, not blank. Runtime also rejects contradictory dimension bounds (min_width > max_width / min_height > max_height, exact width/height outside min/max; cross-field comparisons JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "image"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "not_blank": {
+                "description": "Blank evidence cannot pass; false is rejected.",
+                "const": true
+              },
+              "min_stdev": {
+                "description": "Minimum luma stdev; below 2.0 weakens the blank gate and is rejected.",
+                "type": "number",
+                "minimum": 2,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "no_edge_clipping": {
+                "description": "Fail when label-sized foreground components touch the image edge (possible clipped label/content). Full-bleed bars/photos are excluded.",
+                "const": true
+              },
+              "no_label_collisions": {
+                "description": "Fail on possible label collisions: label components intersecting, stacked closer than a line height, touching, merged, or overlapping a subject/figure (colour-segmented proxy, not OCR).",
+                "const": true
+              },
+              "no_subtitle_intrusion": {
+                "description": "Fail when a label component crosses into the bottom 12% subtitle safe zone from above.",
+                "const": true
+              },
+              "safe_margin_px": {
+                "description": "Minimum original-pixel margin between non-full-bleed foreground content and every image edge.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "min_contrast_ratio": {
+                "description": "Minimum local edge contrast ratio (90th percentile of visible neighbour edges), 1.5-21.",
+                "type": "number",
+                "minimum": 1.5,
+                "maximum": 21
+              },
+              "min_color_diversity": {
+                "description": "Minimum effective colour count (exp of quantized-colour entropy), 1.1-4096.",
+                "type": "number",
+                "minimum": 1.1,
+                "maximum": 4096
+              },
+              "max_blank_region_ratio": {
+                "description": "Maximum fraction of pixels matching the dominant background within 16 levels, 0-0.99.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.99
+              },
+              "max_empty_band_ratio": {
+                "description": "Maximum empty band on any side, as a fraction of width (left/right) or height (top/bottom), measured from the edge to the significant-content bounding box.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_top_ratio": {
+                "description": "Maximum empty top band as a fraction of height.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_bottom_ratio": {
+                "description": "Maximum empty bottom band as a fraction of height; fit viewport height/crop to content instead of shipping dead space.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_left_ratio": {
+                "description": "Maximum empty left band as a fraction of width.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_right_ratio": {
+                "description": "Maximum empty right band as a fraction of width.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "min_palette_hues": {
+                "description": "Minimum effective saturated hue families (entropy of 12 hue sectors), 1.1-12. Plain/monochrome palettes score near 0-1; deliberate multi-hue schemes score higher.",
+                "type": "number",
+                "minimum": 1.1,
+                "maximum": 12
+              },
+              "min_palette_harmony": {
+                "description": "Minimum palette harmony proxy 0.05-1: saturated hues fitted to analogous/complementary/split/triadic/tetradic templates, normalized so uniform-random hues score near 0 (garish).",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_subject_coverage": {
+                "description": "Minimum largest foreground component coverage of the frame, 0.001-0.95. Tiny subjects fail.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 0.95
+              },
+              "min_composition_balance": {
+                "description": "Minimum composition balance proxy 0.05-1: foreground mass centroid near centre/rule-of-thirds plus quadrant spread.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_hierarchy_layers": {
+                "description": "Minimum significant separated colour/visual layers (background/panel/subject/accent/text), integer 2-8.",
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 8
+              },
+              "min_gradient_texture": {
+                "description": "Minimum smooth gradient/texture neighbour-transition share 0.001-1. Flat shapes score near 0; gradients/shading score higher; random noise mostly jumps too far to count.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 1
+              },
+              "max_interior_empty_region_ratio": {
+                "description": "Maximum largest interior empty panel region as a fraction of the content bounding box (0-0.95): a framed, background-like quiet rectangle inside the composition, e.g. a fact panel with text at the top and a large empty bottom. Saturated hero/brand blocks do not count.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "chart": {
+                "description": "Bar-chart/data-visual proof: measured bar length ratios must match the claimed series (inline) or data file values within tolerance, linear from baseline or log from a positive baseline; values spanning 20x or more must declare scale, log scale must be disclosed via scale_label in spec, labels/title/axis labels/value labels verified against spec/source text (no OCR), non-zero linear baseline warns as truncated axis, tiny bars warn without value labels; multi-colour/gradient bars are auto-detected per colour cluster when no bar_color/per-bar color is named (rich palettes need not flatten to one colour), per-bar detected colours and plot margins are recorded, and a claimed title/axis label with no plot margin for it fails as a spacing collision. Runtime also rejects series+data together, title/axis/scale labels without spec, duplicate labels, log baseline at/above smallest value, and claimed order the series does not follow.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "bar"
+                  },
+                  "series": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                        },
+                        "value": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+                        },
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "label",
+                        "value"
+                      ]
+                    }
+                  },
+                  "data": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "label_column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "value_column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "spec": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "x_label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "y_label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "baseline": {
+                    "type": "number",
+                    "minimum": -179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                    "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+                  },
+                  "tolerance": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 0.5
+                  },
+                  "orientation": {
+                    "enum": [
+                      "vertical",
+                      "horizontal"
+                    ]
+                  },
+                  "bar_color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "scale": {
+                    "description": "Axis scale. Required when max/min positive values span 20x or more.",
+                    "enum": [
+                      "linear",
+                      "log"
+                    ]
+                  },
+                  "scale_label": {
+                    "description": "Scale disclosure words shown on chart, verified in spec; required for log and must contain 'log'.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  "value_labels": {
+                    "description": "Every value label verified in spec text; required guidance for tiny bars.",
+                    "const": true
+                  },
+                  "min_bar_px": {
+                    "description": "Minimum measured length in pixels for every visible bar.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "min_label_px": {
+                    "description": "Minimum label font size declared in spec, 6-72px.",
+                    "type": "integer",
+                    "minimum": 6,
+                    "maximum": 72
+                  },
+                  "order": {
+                    "description": "Claimed bar order; descending/ascending are verified against series values.",
+                    "enum": [
+                      "as-listed",
+                      "descending",
+                      "ascending"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ]
+          },
+          {
+            "description": "Screenshot file, or capture url now via headless Chromium (path+url captures to path). No OCR. Runtime also rejects contradictory dimension bounds (min_width > max_width / min_height > max_height, exact width/height outside min/max) and, for a url capture, dimension bounds contradicting the capture viewport (default 1280x800; a capture is exactly viewport-sized).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "screenshot"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "url": {
+                "description": "Page to capture: http(s):// or file:. Runtime also requires a host and a valid non-zero port on http(s) urls and rejects whitespace/control characters and backslashes (parser rules JSON Schema cannot express).",
+                "type": "string",
+                "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ff][Ii][Ll][Ee]:)"
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "not_blank": {
+                "const": true
+              },
+              "min_stdev": {
+                "type": "number",
+                "minimum": 2,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "no_edge_clipping": {
+                "description": "Fail when label-sized foreground components touch the image edge (possible clipped label/content). Full-bleed bars/photos are excluded.",
+                "const": true
+              },
+              "no_label_collisions": {
+                "description": "Fail on possible label collisions: label components intersecting, stacked closer than a line height, touching, merged, or overlapping a subject/figure (colour-segmented proxy, not OCR).",
+                "const": true
+              },
+              "no_subtitle_intrusion": {
+                "description": "Fail when a label component crosses into the bottom 12% subtitle safe zone from above.",
+                "const": true
+              },
+              "safe_margin_px": {
+                "description": "Minimum original-pixel margin between non-full-bleed foreground content and every image edge.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "min_contrast_ratio": {
+                "description": "Minimum local edge contrast ratio (90th percentile of visible neighbour edges), 1.5-21.",
+                "type": "number",
+                "minimum": 1.5,
+                "maximum": 21
+              },
+              "min_color_diversity": {
+                "description": "Minimum effective colour count (exp of quantized-colour entropy), 1.1-4096.",
+                "type": "number",
+                "minimum": 1.1,
+                "maximum": 4096
+              },
+              "max_blank_region_ratio": {
+                "description": "Maximum fraction of pixels matching the dominant background within 16 levels, 0-0.99.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.99
+              },
+              "max_empty_band_ratio": {
+                "description": "Maximum empty band on any side, as a fraction of width (left/right) or height (top/bottom), measured from the edge to the significant-content bounding box.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_top_ratio": {
+                "description": "Maximum empty top band as a fraction of height.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_bottom_ratio": {
+                "description": "Maximum empty bottom band as a fraction of height; fit viewport height/crop to content instead of shipping dead space.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_left_ratio": {
+                "description": "Maximum empty left band as a fraction of width.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "max_empty_right_ratio": {
+                "description": "Maximum empty right band as a fraction of width.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "min_palette_hues": {
+                "description": "Minimum effective saturated hue families (entropy of 12 hue sectors), 1.1-12. Plain/monochrome palettes score near 0-1; deliberate multi-hue schemes score higher.",
+                "type": "number",
+                "minimum": 1.1,
+                "maximum": 12
+              },
+              "min_palette_harmony": {
+                "description": "Minimum palette harmony proxy 0.05-1: saturated hues fitted to analogous/complementary/split/triadic/tetradic templates, normalized so uniform-random hues score near 0 (garish).",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_subject_coverage": {
+                "description": "Minimum largest foreground component coverage of the frame, 0.001-0.95. Tiny subjects fail.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 0.95
+              },
+              "min_composition_balance": {
+                "description": "Minimum composition balance proxy 0.05-1: foreground mass centroid near centre/rule-of-thirds plus quadrant spread.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_hierarchy_layers": {
+                "description": "Minimum significant separated colour/visual layers (background/panel/subject/accent/text), integer 2-8.",
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 8
+              },
+              "min_gradient_texture": {
+                "description": "Minimum smooth gradient/texture neighbour-transition share 0.001-1. Flat shapes score near 0; gradients/shading score higher; random noise mostly jumps too far to count.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 1
+              },
+              "max_interior_empty_region_ratio": {
+                "description": "Maximum largest interior empty panel region as a fraction of the content bounding box (0-0.95): a framed, background-like quiet rectangle inside the composition, e.g. a fact panel with text at the top and a large empty bottom. Saturated hero/brand blocks do not count.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "viewport_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16384
+              },
+              "viewport_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16384
+              },
+              "timeout": {
+                "description": "Seconds before the check times out (must be > 0).",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "wait_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600000
+              },
+              "chromium_path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "expect_status": {
+                "description": "HTTP status the url must return (probed before capture, http(s) only). Default: any 2xx; an error page or unfollowed redirect screenshot fails.",
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "baseline": {
+                "description": "Known-good image the screenshot must still look like (same dimensions, mean diff (luma + colour) bounded by max_mean_diff).",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "max_mean_diff": {
+                "description": "Baseline bound: mean per-pixel difference 0-255, max of luma and mean channel diff (default 2.0). Requires baseline; 255 is trivial and rejected.",
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 255
+              },
+              "max_changed_fraction": {
+                "description": "Baseline bound: share of pixels (0-1) allowed to differ visibly (>16 levels) from the baseline; catches a small region (modal/banner) changing completely, which barely moves the mean. Requires baseline; 1 is trivial and rejected.",
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 1
+              },
+              "viewports": {
+                "description": "UI probe viewports (url capture via CDP, max 4): first is the primary capture, extras land beside it as stem.name.png. Each is judged not-blank at exact size; baseline per viewport optional.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "width", "height"],
+                  "properties": {
+                    "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$"},
+                    "width": {"type": "integer", "minimum": 1, "maximum": 16384},
+                    "height": {"type": "integer", "minimum": 1, "maximum": 16384},
+                    "baseline": {"type": "string", "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+                  }
+                }
+              },
+              "require_text": {
+                "description": "Text that must visibly render in the page DOM (innerText, not OCR) at every viewport.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {"type": "string", "minLength": 1, "maxLength": 500, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+              },
+              "no_console_errors": {
+                "description": "Fail on console.error/assert, uncaught exceptions, or browser log errors at any viewport.",
+                "const": true
+              },
+              "no_horizontal_overflow": {
+                "description": "Fail when page content is wider than the viewport at any viewport.",
+                "const": true
+              },
+              "no_clipped_elements": {
+                "description": "Fail on visible text or interactive elements clipped by overflow hidden/clip ancestors, extending past the viewport, or partially below/above the fold (a control sliced by the viewport bottom). Fully below-fold scroll content is not clipped.",
+                "const": true
+              },
+              "no_overlap": {
+                "description": "Fail when interactive elements overlap each other materially (ancestor nesting excluded).",
+                "const": true
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "path"
+                ]
+              },
+              {
+                "required": [
+                  "url"
+                ]
+              }
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "expect_status"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "url"
+                  ]
+                },
+                "description": "expect_status needs a url to probe"
+              },
+              {
+                "if": {
+                  "required": [
+                    "max_mean_diff"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "baseline"
+                  ]
+                },
+                "description": "max_mean_diff needs a baseline image"
+              },
+              {
+                "if": {"required": ["max_changed_fraction"]},
+                "then": {"required": ["baseline"]},
+                "description": "max_changed_fraction needs a baseline image"
+              },
+              {
+                "if": {"anyOf": [{"required": ["viewport_width"]}, {"required": ["viewport_height"]}, {"required": ["wait_ms"]}, {"required": ["timeout"]}, {"required": ["chromium_path"]}, {"required": ["viewports"]}, {"required": ["require_text"]}, {"required": ["no_console_errors"]}, {"required": ["no_horizontal_overflow"]}, {"required": ["no_clipped_elements"]}, {"required": ["no_overlap"]}]},
+                "then": {"required": ["url"]},
+                "description": "capture-only fields (viewport/wait_ms/timeout/chromium_path and UI-probe fields) need a url; on an existing file they assert nothing"
+              },
+              {
+                "if": {"required": ["expect_status"]},
+                "then": {
+                  "properties": {
+                    "url": {"pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"}
+                  }
+                },
+                "description": "expect_status cannot be verified for a file: url (no HTTP status to probe)"
+              }
+            ]
+          },
+          {
+            "description": "Video probe: duration, dimensions, aspect ratio, fps, codecs, audio, non-blank frame evidence. Runtime also rejects min_duration > max_duration, min_fps > max_fps, contradictory dimension bounds (min_width > max_width / min_height > max_height, exact width/height outside min/max), frame_at > max_duration, and an aspect_ratio no dimensions inside the width/height bounds can have (1% tolerance; cross-field comparisons JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "video"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "min_duration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_duration": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "has_audio": {
+                "type": "boolean"
+              },
+              "not_static": {
+                "description": "Sampled frames must actually change (max mean diff >= 0.5/255); one frozen frame looped fails.",
+                "type": "boolean"
+              },
+              "aspect_ratio": {
+                "description": "Displayed aspect ratio, rotation-aware: \"9:16\" (ASCII digits, both components > 0) or width/height number > 0. 1% tolerance. Runtime also rejects a component or ratio outside float range.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]*[1-9][0-9]*(?:\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)[\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*:[\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*(?:[0-9]*[1-9][0-9]*(?:\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)(?![\\s\\S])"
+                  },
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+                  }
+                ]
+              },
+              "min_fps": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "description": "Minimum frame rate (avg_frame_rate; 1% slack so 29.97 satisfies 30)."
+              },
+              "max_fps": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "description": "Maximum frame rate (1% slack)."
+              },
+              "video_codec": {
+                "description": "Allowed video codec name(s), e.g. \"h264\" or [\"h264\",\"hevc\"]. Case-insensitive.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?![\\s\\S])"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?![\\s\\S])"
+                    }
+                  }
+                ]
+              },
+              "audio_codec": {
+                "description": "Allowed audio codec name(s), e.g. \"aac\". Case-insensitive; fails if no audio stream.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?![\\s\\S])"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?![\\s\\S])"
+                    }
+                  }
+                ]
+              },
+              "min_palette_hues": {
+                "description": "Minimum effective saturated hue families (entropy of 12 hue sectors), 1.1-12. Plain/monochrome palettes score near 0-1; deliberate multi-hue schemes score higher.",
+                "type": "number",
+                "minimum": 1.1,
+                "maximum": 12
+              },
+              "min_palette_harmony": {
+                "description": "Minimum palette harmony proxy 0.05-1: saturated hues fitted to analogous/complementary/split/triadic/tetradic templates, normalized so uniform-random hues score near 0 (garish).",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_subject_coverage": {
+                "description": "Minimum largest foreground component coverage of the frame, 0.001-0.95. Tiny subjects fail.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 0.95
+              },
+              "min_composition_balance": {
+                "description": "Minimum composition balance proxy 0.05-1: foreground mass centroid near centre/rule-of-thirds plus quadrant spread.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_hierarchy_layers": {
+                "description": "Minimum significant separated colour/visual layers (background/panel/subject/accent/text), integer 2-8.",
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 8
+              },
+              "min_gradient_texture": {
+                "description": "Minimum smooth gradient/texture neighbour-transition share 0.001-1. Flat shapes score near 0; gradients/shading score higher; random noise mostly jumps too far to count.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 1
+              },
+              "frame_at": {
+                "description": "Seconds to extract the evidence frame at.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {"has_audio": {"const": false}},
+                  "required": ["has_audio", "audio_codec"]
+                },
+                "then": false,
+                "description": "has_audio: false contradicts audio_codec (a codec claim needs an audio stream to judge); drop one of them"
+              }
+            ]
+          },
+          {
+            "description": "slopgone polish score must reach min_score. profile sfx cannot combine with captions_burned: true (no speech to caption).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "video-score"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "min_score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "captions_burned": {
+                "type": "boolean"
+              },
+              "audio_stream": {
+                "description": "Which audio stream the silence/loudness legs judge, 0-based among audio streams; default is the disposition-default stream players play, else the first.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "profile": {
+                "description": "speech (default): narrated-short calibration. sfx: declared SFX-only/restrained work; speech-timing and caption checks skipped, sparse-SFX loudness window. Pair with an audio check bounding silence/event density.",
+                "type": "string",
+                "enum": [
+                  "speech",
+                  "sfx"
+                ]
+              },
+              "min_palette_hues": {
+                "description": "Minimum effective saturated hue families (entropy of 12 hue sectors), 1.1-12. Plain/monochrome palettes score near 0-1; deliberate multi-hue schemes score higher.",
+                "type": "number",
+                "minimum": 1.1,
+                "maximum": 12
+              },
+              "min_palette_harmony": {
+                "description": "Minimum palette harmony proxy 0.05-1: saturated hues fitted to analogous/complementary/split/triadic/tetradic templates, normalized so uniform-random hues score near 0 (garish).",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_subject_coverage": {
+                "description": "Minimum largest foreground component coverage of the frame, 0.001-0.95. Tiny subjects fail.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 0.95
+              },
+              "min_composition_balance": {
+                "description": "Minimum composition balance proxy 0.05-1: foreground mass centroid near centre/rule-of-thirds plus quadrant spread.",
+                "type": "number",
+                "minimum": 0.05,
+                "maximum": 1
+              },
+              "min_hierarchy_layers": {
+                "description": "Minimum significant separated colour/visual layers (background/panel/subject/accent/text), integer 2-8.",
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 8
+              },
+              "min_gradient_texture": {
+                "description": "Minimum smooth gradient/texture neighbour-transition share 0.001-1. Flat shapes score near 0; gradients/shading score higher; random noise mostly jumps too far to count.",
+                "type": "number",
+                "minimum": 0.001,
+                "maximum": 1
+              },
+              "timeout": {
+                "description": "Seconds before the check times out (must be > 0).",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path",
+              "min_score"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {"profile": {"const": "sfx"}},
+                  "required": ["profile"]
+                },
+                "then": {
+                  "not": {
+                    "properties": {"captions_burned": {"const": true}},
+                    "required": ["captions_burned"]
+                  }
+                },
+                "description": "captions_burned: true has no meaning with profile sfx (no speech to caption); drop one of them"
+              }
+            ]
+          },
+          {
+            "description": "Two images match (max_mean_diff) or changed (min_mean_diff). Mean per-pixel diff 0-255 (max of luma and mean channel diff, alpha-aware). Runtime also rejects min_mean_diff > max_mean_diff and min_changed_fraction > max_changed_fraction (cross-field comparisons JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "diff"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "before": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "after": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "max_mean_diff": {
+                "description": "255 alone is trivial and rejected; pair it with a positive min bound (prove a change), a real max_changed_fraction, or same_dimensions.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "min_mean_diff": {
+                "description": "Prove a change: fail below this mean diff. 0 is trivial and rejected.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 255
+              },
+              "max_changed_fraction": {
+                "description": "Fail if more than this fraction (0-1) of pixels differ visibly (>16 levels); catches a small region changing completely. 1 alone is trivial and rejected; pair it like max_mean_diff 255.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "min_changed_fraction": {
+                "description": "Prove a change: fail if fewer than this fraction (0-1) of pixels differ visibly. 0 is trivial and rejected.",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              },
+              "same_dimensions": {
+                "description": "true fails if dimensions differ; false fails if they are the same.",
+                "type": "boolean"
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "before",
+              "after"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "anyOf": [
+                    {
+                      "properties": {"max_mean_diff": {"const": 255}},
+                      "required": ["max_mean_diff"]
+                    },
+                    {
+                      "properties": {"max_changed_fraction": {"const": 1}},
+                      "required": ["max_changed_fraction"]
+                    }
+                  ]
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "max_mean_diff": {"exclusiveMaximum": 255}
+                      },
+                      "required": ["max_mean_diff"]
+                    },
+                    {
+                      "properties": {
+                        "max_changed_fraction": {"exclusiveMaximum": 1}
+                      },
+                      "required": ["max_changed_fraction"]
+                    },
+                    {"required": ["min_mean_diff"]},
+                    {"required": ["min_changed_fraction"]},
+                    {"required": ["same_dimensions"]}
+                  ]
+                },
+                "description": "trivial max bounds (max_mean_diff 255 / max_changed_fraction 1) pass any two images alone; pair with a real bound, a positive min bound, or same_dimensions"
+              }
+            ]
+          },
+          {
+            "description": "Audio/video has real audible sound: decoded duration, loudness (LUFS), true peak, DC offset, clipping. Runtime also rejects min_duration > max_duration, min_lufs > max_lufs, and min_silence_ratio > max_silence_ratio (cross-field comparisons JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "audio"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "min_duration": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_duration": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "not_silent": {
+                "type": "boolean"
+              },
+              "min_lufs": {
+                "type": "number",
+                "minimum": -179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_lufs": {
+                "type": "number",
+                "minimum": -179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_true_peak_db": {
+                "description": "True-peak ceiling in dBTP (inter-sample overs included; try -1).",
+                "type": "number",
+                "minimum": -179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_dc_offset": {
+                "description": "Max per-channel DC offset, 0..1 of full scale (clean audio ~0; try 0.01).",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_clipped_ratio": {
+                "description": "Max fraction of samples in the top 1 dB bucket, or the peak-bucket excess over a pure sine's ~0.30 share (hard clipping ~0.7-1.0 at any level, pure sine ~0, normal master ~0).",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "audio_stream": {
+                "description": "Which audio stream to check, 0-based among audio streams; default is the disposition-default stream players play, else the first. An explicit value, including 0, wins over that default.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "audio_codec": {
+                "description": "Allowed audio codec name(s), e.g. \"opus\" or [\"mp3\", \"aac\"]. Case-insensitive.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?![\\s\\S])"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(?![\\s\\S])"
+                    },
+                    "minItems": 1
+                  }
+                ]
+              },
+              "channels": {
+                "description": "Exact channel count (1 mono, 2 stereo, 6 for 5.1).",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "sample_rate": {
+                "description": "Exact sample rate in Hz (Opus always probes as 48000).",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_events_per_second": {
+                "description": "Opt-in forced-SFX proxy: max sound onsets/sec (calm SFX-only ~<=2).",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_silence_ratio": {
+                "description": "Opt-in: fraction of 50ms windows below -45 dBFS must be at least this (breathing room).",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "max_silence_ratio": {
+                "description": "Opt-in: silence fraction must be at most this (claimed sound actually present).",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "max_end_spike_db": {
+                "description": "Opt-in: ending energy (last ~1/7) at most this many dB above body median; catches forced finales (calm ~2, charge-up ~30).",
+                "type": "number",
+                "minimum": -179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_tail_slope_db_per_second": {
+                "description": "Opt-in: loudness rise over last quarter at most this dB/s; catches charge-up swells.",
+                "type": "number",
+                "minimum": -179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_motion_correlation": {
+                "description": "Opt-in, video only: Pearson correlation of loudness arc vs frame-diff motion arc at least this (-1..1).",
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "timeout": {
+                "description": "Seconds before the check times out (must be > 0).",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ]
+          },
+          {
+            "description": "HTTP endpoint returns claimed status and body text. Runtime also rejects required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization; a substring relation between two fields JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "url"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "url": {
+                "description": "http(s) URL to fetch. Runtime also requires a host and a valid non-zero port and rejects whitespace/control characters and backslashes (parser rules JSON Schema cannot express).",
+                "type": "string",
+                "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+              },
+              "expect_status": {
+                "description": "Exact status, a status class like \"2xx\", or a list of distinct exact statuses.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 599
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[1-5][xX][xX]$"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 599
+                    },
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "expect_headers": {
+                "description": "Final-response headers that must be present with exact values (names case-insensitive; duplicate-name and present-and-absent contradictions are runtime-checked).",
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u0008\\u000a-\\u001f\\u007f]*$"
+                },
+                "propertyNames": {
+                  "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+                }
+              },
+              "not_expect_headers": {
+                "description": "Final-response header names that must be absent (distinct; case-insensitive duplicates are runtime-checked).",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "contains": {
+                "description": "Text that must be present: one string or a list of strings.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "not_contains": {
+                "description": "Text that must NOT be present: one string or a list.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "timeout": {
+                "description": "Seconds before the check times out (must be > 0).",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "headers": {
+                "description": "Extra request headers. Content-Length/Transfer-Encoding are transport framing and rejected; duplicate names differing only by case are runtime-rejected (JSON Schema cannot express that).",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u0008\\u000a-\\u001f\\u007f]*$"
+                },
+                "propertyNames": {
+                  "pattern": "^(?!(?:[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Ll][Ee][Nn][Gg][Tt][Hh]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg])$)[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+                }
+              },
+              "method": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9-]*$"
+              },
+              "follow_redirects": {
+                "type": "boolean"
+              },
+              "json_assertions": {
+                "description": "Assertions over the JSON response body: each entry names a dot path (items.0.id; empty string is the whole document) and at least one of equals/contains/type/exists. Runtime also rejects exists:false combined with a value assertion and unknown entry fields.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "maxLength": 1024
+                    },
+                    "equals": true,
+                    "contains": true,
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "string",
+                        "number",
+                        "integer",
+                        "boolean",
+                        "object",
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "exists": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "path"
+                  ],
+                  "anyOf": [
+                    {
+                      "required": [
+                        "equals"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "contains"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "exists"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "headers_from_env": {
+                "description": "Request headers whose values come from environment variables: map of header name to ENV_VAR_NAME. The secret never appears in the claim or receipt; an unset variable fails the check before fetching. A header also set in headers is runtime-rejected.",
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "propertyNames": {
+                  "pattern": "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "url"
+            ]
+          },
+          {
+            "description": "JSON file: key path equals/contains/exists. Inline data is not evidence; use path. Runtime also rejects required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization; a substring relation between two fields JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "json"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "data": {
+                "description": "Inline data (rejected by engine as non-evidence; kept for schema parity). Ignored legacy field: inline evidence is not proof; the check reads `path`."
+              },
+              "key": {
+                "description": "Dot path, e.g. status or items.0.name.",
+                "type": "string"
+              },
+              "equals": {
+                "description": "Expected value, any JSON."
+              },
+              "contains": {
+                "description": "Expected substring/member."
+              },
+              "exists": {
+                "description": "Requires key. false cannot combine with equals/contains; not_contains stays allowed.",
+                "type": "boolean"
+              },
+              "not_contains": {
+                "description": "Forbidden raw-text substring(s) over the whole file (and parsed string values, so unicode escapes cannot hide them).",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ],
+            "allOf": [
+              {
+                "if": {"required": ["exists"]},
+                "then": {"required": ["key"]},
+                "description": "exists is about a key; without one it asserts nothing"
+              },
+              {
+                "if": {
+                  "properties": {"exists": {"const": false}},
+                  "required": ["exists"]
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {"required": ["equals"]},
+                      {"required": ["contains"]}
+                    ]
+                  }
+                },
+                "description": "exists: false cannot combine with equals/contains (an absent value cannot equal or contain anything); not_contains stays allowed"
+              }
+            ]
+          },
+          {
+            "description": "Text file contains/regex/length. Inline text is not evidence; use path. Runtime also rejects required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization; a substring relation between two fields JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "text": {
+                "type": "string",
+                "description": "Ignored legacy field: inline evidence is not proof; the check reads `path`."
+              },
+              "contains": {
+                "description": "Text that must be present: one string or a list of strings.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "not_contains": {
+                "description": "Text that must NOT be present: one string or a list.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "regex": {
+                "description": "Must not match (almost) any text.",
+                "type": "string",
+                "format": "regex"
+              },
+              "min_length": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "citations": {
+                "description": "Citation proof: true, or {min, timeout, expect_status, quotes}. Every unique http(s) URL cited in the document (markdown links, reference definitions, hrefs, bare URLs; image embeds and code spans/fences excluded, max 50) must resolve with expect_status (default 2xx) after redirects, fetched through the url check (SSRF safe-mode, body cap, per-URL timeout). min (default 1) is the fewest citations allowed. Each quotes entry {url, quote} asserts quote text appears on that cited page; the url must be cited in the document. Runtime rejects citations:false, unknown fields, and citations on inline text.",
+                "anyOf": [
+                  {"const": true},
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {"type": "integer", "minimum": 1, "maximum": 50},
+                      "timeout": {"type": "number", "exclusiveMinimum": 0, "maximum": 300},
+                      "expect_status": {
+                        "anyOf": [
+                          {"type": "integer", "minimum": 100, "maximum": 599},
+                          {"type": "string", "pattern": "^[1-5][xX][xX]$"},
+                          {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 100, "maximum": 599}}
+                        ]
+                      },
+                      "quotes": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "url": {"type": "string", "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^\\u0000-\\u0020\\u007f\\\\]+$"},
+                            "quote": {"type": "string", "minLength": 1, "maxLength": 2000, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+                          },
+                          "additionalProperties": false,
+                          "required": ["url", "quote"]
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "sections": {
+                "description": "Required section headings, in order (markdown ATX/setext or standalone heading lines; numbering/case presentation ignored).",
+                "type": "array",
+                "items": {"type": "string", "minLength": 1, "maxLength": 500, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                "minItems": 1,
+                "maxItems": 100
+              },
+              "title": {
+                "description": "Exact document title: first title-level heading, else first heading/opening line.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "require_title": {
+                "description": "A real title heading/opening line must be present. Only true asserts anything.",
+                "const": true
+              },
+              "min_words": {
+                "description": "Minimum visible words outside fenced code blocks.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "no_placeholders": {
+                "description": "No TODO/TBD/FIXME/REPLACE_ME/lorem ipsum/XXX/[insert ...] placeholders remain. Only true asserts anything.",
+                "const": true
+              },
+              "allow_placeholders_in_code": {
+                "description": "Exempt placeholders inside fenced code blocks/inline code spans (quoted examples). Requires no_placeholders. Only applies where source text marks code (markdown/text); extracted PDF/DOCX text has no fence markers and is never guessed.",
+                "type": "boolean"
+              },
+              "min_tables": {
+                "description": "Minimum tables (markdown pipe tables or tab-separated blocks).",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "tables_non_empty": {
+                "description": "At least one table, and every table has a data row with a non-empty cell. Only true asserts anything.",
+                "const": true
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ]
+          },
+          {
+            "description": "PDF/DOCX/XLSX/MD/TXT text and page proof. Runtime also rejects min_pages > max_pages and an exact pages count outside min/max_pages (cross-field comparisons JSON Schema cannot express). Runtime also rejects required-and-forbidden needle contradictions (contains text that necessarily trips not_contains under the search normalization; a substring relation between two fields JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "document"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "contains": {
+                "description": "Text that must be present: one string or a list of strings.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "not_contains": {
+                "description": "Text that must NOT be present: one string or a list.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "regex": {
+                "type": "string",
+                "format": "regex"
+              },
+              "min_pages": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_pages": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "min_length": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "citations": {
+                "description": "Citation proof: true, or {min, timeout, expect_status, quotes}. Every unique http(s) URL cited in the document (markdown links, reference definitions, hrefs, bare URLs; image embeds and code spans/fences excluded, max 50) must resolve with expect_status (default 2xx) after redirects, fetched through the url check (SSRF safe-mode, body cap, per-URL timeout). min (default 1) is the fewest citations allowed. Each quotes entry {url, quote} asserts quote text appears on that cited page; the url must be cited in the document. Runtime rejects citations:false, unknown fields, and citations on inline text.",
+                "anyOf": [
+                  {"const": true},
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {"type": "integer", "minimum": 1, "maximum": 50},
+                      "timeout": {"type": "number", "exclusiveMinimum": 0, "maximum": 300},
+                      "expect_status": {
+                        "anyOf": [
+                          {"type": "integer", "minimum": 100, "maximum": 599},
+                          {"type": "string", "pattern": "^[1-5][xX][xX]$"},
+                          {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 100, "maximum": 599}}
+                        ]
+                      },
+                      "quotes": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "url": {"type": "string", "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^\\u0000-\\u0020\\u007f\\\\]+$"},
+                            "quote": {"type": "string", "minLength": 1, "maxLength": 2000, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+                          },
+                          "additionalProperties": false,
+                          "required": ["url", "quote"]
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "consistent_values": {
+                "description": "Same named value must agree across this document and the listed files: a list (max 50) of {label, files, pattern?, value?}. Without pattern, the labelled number is extracted (Price: $1,000); pattern is a regex with exactly one capture group for the value (dates, versions). value pins the expected figure. Formatting variants ($1,000 vs 1000 vs 1000.00) agree; a missing label, two values in one file, or a mismatch FAILs with each file's value as evidence. Runtime also rejects duplicate labels/files and a non-numeric value without a pattern.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "files": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                      }
+                    },
+                    "pattern": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "value": {
+                      "anyOf": [
+                        {"type": "string", "minLength": 1, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                        {"type": "number"}
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["label", "files"]
+                }
+              },
+              "table_data": {
+                "description": "Table-data consistency: a list (max 20) of {data, key_column?, table_key?, columns?, ignore_columns?, tolerance?, relative_tolerance?, decimals?, allow_subset?, format?}. Every numeric cell of the matching markdown pipe table must agree with the csv/json/jsonl data file row (matched by key_column, default first data column; table key is table_key or the first table column) and column (columns maps table headers to data columns; unmapped headers auto-match by normalized name, units ignored) within tolerance (absolute, default 0 exact) plus relative_tolerance, or decimals rounding (tolerance = half a unit in the last place; not both). A numeric table column matching no data column, a table row not in the data, an omitted data row (unless allow_subset), duplicate keys, or a cell beyond tolerance FAILs naming row, column and both values. Runtime also rejects duplicate mapped data columns and ignore/mapped overlap.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "data": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                    "key_column": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                    "table_key": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                    "columns": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 100,
+                      "propertyNames": {"minLength": 1, "maxLength": 200, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                      "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+                    },
+                    "ignore_columns": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 100,
+                      "items": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"}
+                    },
+                    "tolerance": {"type": "number", "minimum": 0, "maximum": 1000000000000},
+                    "relative_tolerance": {"type": "number", "minimum": 0, "maximum": 1},
+                    "decimals": {"type": "integer", "minimum": 0, "maximum": 12},
+                    "allow_subset": {"const": true},
+                    "format": {"type": "string", "pattern": "^\\s*([Cc][Ss][Vv]|[Jj][Ss][Oo][Nn]|[Jj][Ss][Oo][Nn][Ll]|[Nn][Dd][Jj][Ss][Oo][Nn])\\s*$"}
+                  },
+                  "additionalProperties": false,
+                  "required": ["data"]
+                }
+              },
+              "sections": {
+                "description": "Required section headings, in order (markdown ATX/setext or standalone heading lines; numbering/case presentation ignored).",
+                "type": "array",
+                "items": {"type": "string", "minLength": 1, "maxLength": 500, "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"},
+                "minItems": 1,
+                "maxItems": 100
+              },
+              "title": {
+                "description": "Exact document title: first title-level heading, else first heading/opening line.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "require_title": {
+                "description": "A real title heading/opening line must be present. Only true asserts anything.",
+                "const": true
+              },
+              "min_words": {
+                "description": "Minimum visible words outside fenced code blocks.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "no_placeholders": {
+                "description": "No TODO/TBD/FIXME/REPLACE_ME/lorem ipsum/XXX/[insert ...] placeholders remain. Only true asserts anything.",
+                "const": true
+              },
+              "allow_placeholders_in_code": {
+                "description": "Exempt placeholders inside fenced code blocks/inline code spans (quoted examples). Requires no_placeholders. Only applies where source text marks code (markdown/text); extracted PDF/DOCX text has no fence markers and is never guessed.",
+                "type": "boolean"
+              },
+              "min_tables": {
+                "description": "Minimum tables (markdown pipe tables or tab-separated blocks).",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "tables_non_empty": {
+                "description": "At least one table, and every table has a data row with a non-empty cell. Only true asserts anything.",
+                "const": true
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ]
+          },
+          {
+            "description": "Tabular dataset proof: rows, columns, no nulls. Format inferred from extension unless given. When columns is given, runtime requires no_nulls_in and column_types keys to be subsets of it (a subset rule JSON Schema cannot express).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "data"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "format": {
+                "type": "string",
+                "pattern": "^[\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*([Cc][Ss][Vv]|[Jj][Ss][Oo][Nn]|[Jj][Ss][Oo][Nn][Ll]|[Nn][Dd][Jj][Ss][Oo][Nn]|[Ss][Qq][Ll][Ii][Tt][Ee])[\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*$",
+                "description": "csv, json, jsonl, or sqlite (case/space-insensitive; ndjson counts as jsonl; .db/.sqlite/.sqlite3 infer sqlite), matching the runtime normalization."
+              },
+              "min_rows": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "no_nulls_in": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Must be a subset of `columns` when both are given (runtime-enforced)."
+              },
+              "column_types": {
+                "description": "Per-column type assertions over non-null values. CSV values are parse-checked; JSON/JSONL values must be natively typed. A column with no non-null values fails as unproven. Keys must be a subset of `columns` when both are given (runtime-enforced).",
+                "type": "object",
+                "additionalProperties": {
+                  "enum": [
+                    "int",
+                    "number",
+                    "bool",
+                    "string",
+                    "date"
+                  ]
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                }
+              },
+              "not_contains": {
+                "description": "Forbidden substring(s) in the raw file text or any parsed cell value/key (unicode escapes cannot hide them).",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                ]
+              },
+              "max_rows": {
+                "description": "Maximum rows (sqlite query result; sqlite only, runtime-enforced).",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "query": {
+                "description": "sqlite only: one read-only SELECT/WITH statement with FROM; writes denied by authorizer.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000,
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "params": {
+                "description": "Bound parameters for ? placeholders (scalars, max 100).",
+                "type": "array",
+                "maxItems": 100,
+                "items": {"type": ["string", "number", "boolean", "null"]}
+              },
+              "equals": {
+                "description": "sqlite only: expected first cell of the first row."
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ]
+          },
+          {
+            "description": "Packaged-artifact proof: zip/tar members, contents verified, nothing extracted. Unsafe members (traversal, absolute, backslash, link, device/fifo, duplicate, encrypted) always fail; contains/not_contains are member-path globs. Cross-field min_members <= max_members is runtime-enforced, as are duplicate/contradictory patterns under member-name normalization and case/lookalike folding (contains ['a.txt'] with not_contains ['./a.txt'] or ['A.txt'] is one gate required and forbidden).",
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "archive"
+              },
+              "name": {
+                "description": "Human label shown in the verdict.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb][^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
+              },
+              "path": {
+                "description": "Path, resolved relative to the claim file.",
+                "type": "string",
+                "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+              },
+              "format": {
+                "type": "string",
+                "pattern": "^[\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*([Zz][Ii][Pp]|[Tt][Aa][Rr])[\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]*$",
+                "description": "zip or tar (case/space-insensitive), matching the runtime normalization; detected from the bytes when omitted."
+              },
+              "contains": {
+                "description": "Member-path glob(s) that must match at least one member (* crosses /; a bare directory pattern matches members under it).",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "not_contains": {
+                "description": "Member-path glob(s) that must match no member (e.g. '*.env', '*.pem').",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "[^\\t\\n\\u000b\\u000c\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]"
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "min_members": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "description": "Minimum file members (default 1; an empty archive is not proof)."
+              },
+              "max_members": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              },
+              "max_total_bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+                "description": "Maximum total uncompressed member bytes."
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{64}(?![\\s\\S])"
+              },
+              "max_age_seconds": {
+                "description": "Freshness limit: evidence older than this many seconds fails.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "path"
+            ]
+          }
+        ]
+      },
+      "maxItems": 10000
+    }
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "checks": {
+          "minItems": 1
+        }
+      },
+      "required": [
+        "checks"
+      ]
+    },
+    {
+      "properties": {
+        "include": {
+          "not": {
+            "type": "null"
+          }
+        }
+      },
+      "required": [
+        "include"
+      ],
+      "description": "include: null supplies no checks, so it cannot stand in for a non-empty checks list"
+    }
+  ]
+}

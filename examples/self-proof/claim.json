@@ -1,0 +1,90 @@
+{
+  "agent": "showproof QA (self-proof)",
+  "checks": [
+    {
+      "command": "python3 scripts/run_tests_sharded.py . --shards 16 --state-dir \"${SHOWPROOF_SHARD_STATE:-$HOME/.cache/showproof-self-proof-shards}\" --pytest \"python3 -m pytest\"",
+      "cwd": "../..",
+      "expect_exit": 0,
+      "expect_runner": "pytest",
+      "min_tests_passed": 8000,
+      "name": "full test suite passes (16 sequential resumable shards)",
+      "stdout_contains": [
+        "ALL SHARDS PASSED",
+        " passed"
+      ],
+      "timeout": 14400,
+      "type": "command"
+    },
+    {
+      "command": "SHOWPROOF=\"python3 -m showproof\" PYTHONPATH=\"$PWD/src\" sh examples/demo/demo.sh",
+      "cwd": "../..",
+      "expect_exit": 0,
+      "name": "demo catches the lie: fake claim FAILs, real claim PASSes",
+      "stdout_contains": [
+        "Verdict: FAIL (0/5 checks passed",
+        "Verdict: PASS (5/5 checks passed",
+        "Demo verdict: the lie was caught, the truth passed."
+      ],
+      "timeout": 300,
+      "type": "command"
+    },
+    {
+      "command": [
+        "python3",
+        "-m",
+        "showproof",
+        "--version"
+      ],
+      "cwd": "../..",
+      "env": {
+        "PYTHONPATH": "src"
+      },
+      "expect_exit": 0,
+      "name": "CLI runs from this checkout and reports its version",
+      "stdout_contains": "showproof 0.3.0",
+      "timeout": 60,
+      "type": "command"
+    },
+    {
+      "contains": [
+        "name: showproof",
+        "Never claim a task is done",
+        "Done isn't done until there's a receipt"
+      ],
+      "min_bytes": 1000,
+      "name": "agent skill exists with the hard rule",
+      "path": "../../skills/showproof/SKILL.md",
+      "type": "file"
+    },
+    {
+      "contains": [
+        "**Receipt, not promise.** Your AI agent says \"done.\" showproof makes it",
+        "No PASS receipt, not done."
+      ],
+      "min_bytes": 1000,
+      "name": "README carries the promise",
+      "path": "../../README.md",
+      "type": "file"
+    },
+    {
+      "min_height": 1920,
+      "min_width": 1080,
+      "name": "demo visual evidence is real, not blank",
+      "not_blank": true,
+      "path": "../demo/real/frame.png",
+      "type": "image"
+    },
+    {
+      "has_audio": true,
+      "min_duration": 4,
+      "min_height": 1920,
+      "min_width": 1080,
+      "name": "demo real video is vertical with audio and a non-blank frame",
+      "path": "../demo/real/final.mp4",
+      "type": "video"
+    }
+  ],
+  "claim": "showproof works: its full test suite passes, its demo catches a lying agent (fake FAILs) and passes honest evidence (real PASSes), the agent skill exists with the hard rule, and the README carries the promise. Done isn't done until there's a receipt \u2014 including for showproof itself.",
+  "id": "showproof-self-proof",
+  "task": "showproof proves itself"
+}

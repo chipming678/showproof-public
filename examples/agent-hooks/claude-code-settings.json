@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "SHOWPROOF_MODE=receipt $CLAUDE_PROJECT_DIR/.claude/hooks/claude-code-stop-hook.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
