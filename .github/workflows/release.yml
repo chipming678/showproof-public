@@ -29,14 +29,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # No pip cache in the release path: the build job's
       # downloaded build/twine wheels feed the published
       # artifacts, and a poisoned cache entry must not get a
       # say in them. Releases are rare; download fresh.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Tag must match pyproject and plugin versions
@@ -93,7 +93,7 @@ jobs:
           /tmp/release-venv/bin/showproof check \
             "$GITHUB_WORKSPACE/examples/01-code-task.claim.json" \
             --no-history
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -107,7 +107,7 @@ jobs:
     permissions:
       id-token: write   # trusted publishing (OIDC); no API token stored
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -126,10 +126,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
