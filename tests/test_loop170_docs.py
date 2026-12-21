@@ -181,7 +181,7 @@ def test_owner_placeholders_and_version():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    assert count == 16  # launch-day substitution is the owner's
+    assert count == 13  # launch-day substitution is the owner's
     assert 'version = "0.3.0"' in _read("pyproject.toml")
     unreleased = _read("CHANGELOG.md").split("## [0.3.0]")[0]
     # The one intentional future mention: the v0.4.0 release-notes

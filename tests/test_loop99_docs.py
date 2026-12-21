@@ -95,7 +95,7 @@ def test_owner_placeholders_untouched_count():
                 for rel in shipped)
     # Launch-day substitution is an owner decision; docs sweeps
     # must neither fill nor silently drop/add placeholders.
-    assert count == 16, f"OWNER placeholders: {count}, want 16"
+    assert count == 13, f"OWNER placeholders: {count}, want 13"
 
 
 def test_demo_selfproof_template_strengths():

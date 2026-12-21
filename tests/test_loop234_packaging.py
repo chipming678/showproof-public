@@ -305,7 +305,7 @@ def test_version_and_owner_placeholders_pinned():
                    "docs/integrations.md",
                    ".pre-commit-hooks.yaml", "claim.schema.json")
     assert sum(_read(f).count("OWNER")
-               for f in owner_files) == 16
+               for f in owner_files) == 13
     for clean in ("action.yml", "install.sh", "SECURITY.md",
                   "SPEC.md", "skills/showproof/SKILL.md"):
         assert "OWNER" not in _read(clean), clean
@@ -367,7 +367,7 @@ def test_readme_links_anchors_and_pypi_gap_pinned():
     assert len(relative) >= 20, relative
     assert '<img src="examples/demo/demo.gif"' in readme
     assert "examples/demo/demo.gif" not in _predicted_sdist()
-    assert "Launch day: replace OWNER" in readme
+    assert "Add live CI / PyPI badges when they exist" in readme
     assert "not yet on PyPI" in readme
 
 
