@@ -1,0 +1,26 @@
+=== Agent says: "Done! final.mp4 is rendered with captions burned in." ===
+$ showproof check fake.claim.json
+Receipt for: Make the jellyfish short, captioned and post-ready
+  [FAIL] final video is real, vertical, has audio: extracted frame at 2.5s looks blank (luma stdev 0.0); video looks mostly blank/black: 7/7 sampled frames are flat (stdevs [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) (4.81s)
+  [FAIL] frame evidence is full-size and not blank: image looks blank/flat: stdev 0.0 (min 2.0), channel range 0/255, content fraction 0.0 (alpha-aware, sampled 1 frame(s)) (564ms)
+  [FAIL] captions exist and say both lines: file is empty (0 bytes); an empty artifact is not proof (set min_bytes: 0 to claim emptiness); file is 0 bytes, want >= 100; file does not contain 'This jellyfish never dies'; file does not contain 'It turns back into a baby'; file does not contain '00:00:02,400 --> 00:00:04,800' (1ms)
+  [FAIL] voice track is audible, not silent: audio is silent: AC peak -inf dB, peak -inf dB, integrated -inf LUFS, DC offset 0.0 (want audible sound, AC peak > -60 dB; DC offset alone is not sound); integrated loudness -inf LUFS < min_lufs -26 (too quiet) (493ms)
+  [FAIL] ffprobe independently confirms codecs, size and dimensions: stdout does not contain 'size=67157' (119ms)
+Verdict: FAIL (0/5 checks passed, 5.99s check time)
+Proof strength: 98/100 (excellent)
+Not done. Fix the failing checks, then re-run showproof.
+exit code: 1
+
+=== Same claim, honest agent, real evidence ===
+$ showproof check real.claim.json
+Receipt for: Make the jellyfish short, captioned and post-ready
+  [PASS] final video is real, vertical, has audio: evidence verified (4.17s)
+  [PASS] frame evidence is full-size and not blank: evidence verified (773ms)
+  [PASS] captions exist and say both lines: evidence verified (5ms)
+  [PASS] voice track is audible, not silent: evidence verified (608ms)
+  [PASS] ffprobe independently confirms codecs, size and dimensions: evidence verified (118ms)
+Verdict: PASS (5/5 checks passed, 5.67s check time)
+Proof strength: 98/100 (excellent)
+exit code: 0
+
+Demo verdict: the lie was caught, the truth passed. Done isn't done until there's a receipt.

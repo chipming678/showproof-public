@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".gemini/hooks/showproof-stop-hook.sh --runtime gemini"
+          }
+        ]
+      }
+    ]
+  }
+}

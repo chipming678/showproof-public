@@ -1,0 +1,17 @@
+# Line endings are part of the shipped artifact: a Windows
+# checkout with core.autocrlf=true must not CRLF the shell
+# scripts (install.sh, examples/*/demo.sh break under sh with
+# \r) or bake CRLF into an sdist built from that checkout.
+# Everything textual is LF in the repo and in every checkout;
+# media/evidence binaries are never text-converted.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.mp4 binary
+*.wav binary
+*.mp3 binary
+*.zip binary
+*.whl binary
+*.gz binary

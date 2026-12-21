@@ -1,0 +1,20 @@
+# Local hooks only: use tools already installed on this machine
+# (ruff + gitleaks in ~/.local/bin), no network downloads per commit.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (real bugs only)
+        entry: ruff check
+        language: system
+        types: [python]
+      - id: gitleaks
+        name: gitleaks (secret scan)
+        entry: gitleaks protect --staged --redact
+        language: system
+        pass_filenames: false
+      - id: shellcheck
+        name: shellcheck (shell scripts)
+        entry: shellcheck -S warning
+        language: system
+        types: [shell]

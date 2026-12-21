@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".codex/hooks/showproof-stop-hook.sh --runtime codex"
+          }
+        ]
+      }
+    ]
+  }
+}

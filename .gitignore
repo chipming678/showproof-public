@@ -1,0 +1,82 @@
+__pycache__/
+*.pyc
+dist/
+build/
+*.egg-info/
+*.whl
+.venv/
+.env
+.coverage
+htmlcov/
+# Verdict history and evidence bundles are local run output, at any
+# depth (the old root-only pattern let examples/demo/.showproof/
+# history.jsonl get tracked and dirtied by every demo run). The
+# token-saver cache and its saved receipt land in the same
+# .showproof/ dir (cli.py/saver.py) and dirtied git status the
+# same way; badge.svg beside them stays trackable on purpose --
+# it is meant to be committed for the README badge.
+**/.showproof/history.jsonl
+**/.showproof/cache/
+**/.showproof/receipt.json
+**/.showproof/interrogate.json
+**/.showproof/lint-state.json
+showproof-evidence/
+.showproof-evidence/
+examples/bundle-demo/
+examples/lemo-test/
+examples/fix-demo/evidence-before/
+examples/fix-demo/evidence-after/
+# Numbered fix outputs from running `showproof fix` by hand in the
+# demo (the tracked bad-short.fixed.mp4 is the canonical sample;
+# run-demo.sh clears these before regenerating it).
+examples/fix-demo/bad-short.fixed-[0-9]*.mp4
+# Test-video scraps ("the junks"): local only, tens of MB of renders,
+# never shipped (MANIFEST.in prunes them too). Only the index README
+# is tracked, so the verdicts/provenance survive without the media.
+examples/junks/*
+!examples/junks/README.md
+examples/video-task/.showproof-evidence/
+# Tool caches / test runners (only .pytest_cache was covered, and
+# only by the cache dir's own .gitignore, which a fresh clone lacks
+# until pytest first runs).
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+*.egg
+# Env variants (.env.local etc. carry real secrets as often as .env;
+# a committed template stays trackable).
+.env.*
+!.env.example
+# Editor / OS junk. *.bak/*.orig/*.rej are the backup/patch-reject
+# files MANIFEST.in already global-excludes from the sdist; without
+# them here they were a git leak instead (one `git add -A` away).
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.bak
+*.orig
+*.rej
+# Agent/worker scratch (.tmp-loop55/, .tmp-j24-*.png at the root
+# sat untracked in git status, one `git add -A` from committing
+# tens of MB of test junk). The tmp-*/ worker dirs (tmp-ci10/,
+# tmp-command9/, ...) and leading-dash probe files (-x.json) are
+# the same class: never shipped by MANIFEST.in, but one
+# `git add -A` from committing probe scripts.
+.tmp*
+tmp-*/
+/-*.json
+# An sdist (or a zipped skill/release bundle) dropped in the repo
+# root (dist/ itself is covered). Root-anchored: a nested .zip can
+# be a deliberate fixture.
+/*.tar.gz
+/*.zip
+# setuptools build-isolation cache and parallel-coverage data.
+.eggs/
+.coverage.*

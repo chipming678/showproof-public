@@ -1,0 +1,39 @@
+{
+  "$schema": "../claim.schema.json",
+  "checks": [
+    {
+      "contains": [
+        "`04-composed-task.claim.json`",
+        "showproof verify-dir examples"
+      ],
+      "min_bytes": 1000,
+      "name": "examples README documents the composed claim and verify-dir",
+      "path": "README.md",
+      "type": "file"
+    },
+    {
+      "contains": "a verifier command\n  that recomputes the totals from the fixture files",
+      "name": "README states the shared suite recomputes its totals",
+      "path": "README.md",
+      "regex": "shared suite in `shared/base\\.claim\\.json`",
+      "type": "text"
+    },
+    {
+      "command": [
+        "python3",
+        "-c",
+        "import json; d=json.load(open('04-composed-task.claim.json')); assert d['include']==['shared/base.claim.json'], d['include']; print('include declaration intact:', d['include'][0])"
+      ],
+      "expect_exit": 0,
+      "name": "include declaration parses and names the shared suite",
+      "stdout_contains": "include declaration intact: shared/base.claim.json",
+      "type": "command"
+    }
+  ],
+  "claim": "The shared base suite passes as included, and this claim's own checks prove the examples README documents the composition and the include declaration is intact",
+  "include": [
+    "shared/base.claim.json"
+  ],
+  "max_age_seconds": 604800,
+  "task": "Composed claim: shared suite plus own checks"
+}

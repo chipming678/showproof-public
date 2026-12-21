@@ -1,0 +1,622 @@
+name: showproof check
+description: >-
+  Verify a showproof proof-of-done claim in CI. Fails the job if the
+  claim FAILs, writes the verdict to the job summary, and uploads the
+  HTML evidence bundle as an artifact.
+author: showproof
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  claim:
+    description: Path to the claim file (.claim.json / .claim.yaml)
+    required: false
+    default: claim.json
+  claims-dir:
+    description: >-
+      Directory of claim files to verify instead of a single claim
+      (uses `showproof verify-dir`). Overrides `claim` when set.
+    required: false
+    default: ""
+  bundle-dir:
+    description: >-
+      Directory to write the HTML evidence bundle into. Use a
+      dedicated directory: while upload-bundle is on, the
+      workspace root ("." and spellings that resolve to it) is
+      refused, because the upload would publish the whole
+      workspace. With upload-bundle off, "." is allowed and the
+      bundle files land in the workspace root, but a report
+      output inside the bundle (a custom sarif/junit path, or
+      $GITHUB_STEP_SUMMARY when the bundle contains it) is an
+      exit-2 error; the default junit.xml/showproof.sarif slots
+      at the bundle root are fine, and on hosted runners the
+      job summary lives outside the workspace.
+    required: false
+    default: showproof-evidence
+  max-age-seconds:
+    description: >-
+      Freshness ceiling: file-backed evidence (file, image,
+      screenshot, video, video-score, diff, audio, document, data,
+      text, json, archive) older than this FAILs as stale; tightens the
+      claim's own limits strictest-wins. Empty = claim's own limit.
+    required: false
+    default: ""
+  min-strength:
+    description: >-
+      Proof-strength gate (0-100, CLI --min-strength): the job
+      FAILs if the claim's proof strength scores below this, even
+      when every check passes, so a weak PASS cannot merge.
+      Empty = no gate (strength stays advisory).
+    required: false
+    default: ""
+  no-commands:
+    description: >-
+      Safe mode for untrusted claims (true/false): command checks
+      and screenshot url capture FAIL as blocked without executing,
+      and url checks may fetch only public addresses (loopback/
+      private/link-local/metadata targets FAIL blocked), so the
+      claim cannot PASS. Set this when CI verifies claims it did
+      not author, e.g. from a fork pull request.
+    required: false
+    default: "false"
+  jobs:
+    description: >-
+      Run up to N checks in parallel (1-64, CLI --jobs). Empty = 1
+      (sequential). Only for independent checks.
+    required: false
+    default: ""
+  sarif:
+    description: >-
+      Path for the SARIF 2.1.0 report (GitHub code scanning).
+      Empty = <bundle-dir>/showproof.sarif.
+    required: false
+    default: ""
+  junit:
+    description: >-
+      Path for the JUnit XML report. Empty = <bundle-dir>/junit.xml.
+    required: false
+    default: ""
+  python-version:
+    description: Python version to run showproof with (>= 3.10)
+    required: false
+    default: "3.12"
+  install-ffmpeg:
+    description: >-
+      Install ffmpeg (needed for video checks and blank-image
+      detection), best-effort: if the install fails (no sudo/brew/
+      choco on a self-hosted or container runner) the action warns
+      and continues, and only the checks that need ffmpeg fail.
+      Set to "false" to skip; any other value than "true"
+      (case-insensitive) also skips.
+    required: false
+    default: "true"
+  upload-bundle:
+    description: >-
+      Upload the evidence bundle as a workflow artifact, but only
+      when a verdict was produced (exit-code 0 or 1): on exit 2
+      there is no verdict (a verify-dir aggregate bundle may exist
+      locally as a diagnostic), and uploading whatever sits in
+      bundle-dir could publish a stale receipt. While uploading,
+      bundle-dir must be a dedicated directory, never the
+      workspace root or a .git directory, and must contain no
+      symbolic links or non-regular files (upload-artifact
+      follows links, so a committed link inside the bundle
+      could publish files outside it). Set to "false"
+      to skip; any other value than "true" (case-insensitive)
+      also skips.
+    required: false
+    default: "true"
+  pr-comment:
+    description: >-
+      Post or update one sticky pull-request comment with the
+      compact receipt (verdict, strength, checks, non-claims),
+      updated in place on each run instead of spamming new
+      comments. Runs as a separate step after verification so
+      the token never enters the claim-running step's
+      environment. Needs pull-requests: write permission and a
+      pull_request event (or pr-number). true/false.
+    required: false
+    default: "false"
+  pr-number:
+    description: >-
+      Pull request number for pr-comment when the event does not
+      carry one. Empty = the pull_request event's number.
+    required: false
+    default: ""
+  github-token:
+    description: >-
+      Token for the pr-comment step only (never passed to the
+      verification step). Defaults to the workflow token.
+    required: false
+    default: ${{ github.token }}
+  artifact-name:
+    description: >-
+      Name for the evidence bundle artifact. Give each use of this
+      action a distinct name (including each matrix leg):
+      upload-artifact v4 artifacts are immutable, so a second
+      upload under the same name in one run fails.
+    required: false
+    default: showproof-evidence
+
+outputs:
+  verdict:
+    description: >-
+      PASS or FAIL (empty if an earlier step, e.g. Python setup or
+      install, failed before verification ran)
+    value: ${{ steps.check.outputs.verdict }}
+  exit-code:
+    description: >-
+      showproof exit code: 0 PASS, 1 FAIL, 2 usage/tool error
+      (missing or invalid claim, bad input); empty if an earlier
+      step failed before verification ran, so gate on != '0',
+      not == '1'
+    value: ${{ steps.check.outputs.exit-code }}
+  strength:
+    description: >-
+      Proof-strength score (0-100; for claims-dir, the weakest
+      claim's) from the verdict receipt. Empty when no verdict was
+      produced (exit-code 2, or an earlier step failed) or the
+      receipt could not be read back -- never a guessed score, so
+      gate on min-strength for enforcement and treat empty as
+      unknown, not 0.
+    value: ${{ steps.check.outputs.strength }}
+  strength-gate:
+    description: >-
+      PASS or FAIL for the min-strength gate. Empty when no
+      min-strength input was set (no gate ran), no verdict was
+      produced, or the receipt gate does not match the input --
+      empty is not PASS.
+    value: ${{ steps.check.outputs.strength-gate }}
+  bundle-dir:
+    description: Directory containing the evidence bundle
+    value: ${{ inputs.bundle-dir }}
+  sarif:
+    description: >-
+      Path of the SARIF report (may not exist when exit-code is 2:
+      a missing or invalid claim produces no reports)
+    value: ${{ inputs.sarif || format('{0}/showproof.sarif', inputs.bundle-dir) }}
+  junit:
+    description: >-
+      Path of the JUnit XML report (may not exist when exit-code
+      is 2)
+    value: ${{ inputs.junit || format('{0}/junit.xml', inputs.bundle-dir) }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    # Best-effort on every OS: a runner without sudo/brew/choco
+    # (self-hosted, container) must not kill the whole action
+    # before verification, especially for claims with no video
+    # checks. A missing ffmpeg fails the checks that need it,
+    # with the warning below saying why.
+    - name: Install ffmpeg
+      if: inputs.install-ffmpeg == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        if ! command -v ffmpeg >/dev/null 2>&1; then
+          { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; } || true
+        fi
+        if command -v ffmpeg >/dev/null 2>&1; then
+          ffmpeg -version | head -1 || true
+        else
+          echo "::warning::ffmpeg is not available and could not be installed; video checks and blank-image detection will fail. Preinstall ffmpeg or set install-ffmpeg: \"false\" to silence this."
+        fi
+
+    - name: Install ffmpeg (macOS)
+      if: inputs.install-ffmpeg == 'true' && runner.os == 'macOS'
+      shell: bash
+      run: |
+        if ! command -v ffmpeg >/dev/null 2>&1; then
+          brew install ffmpeg || true
+        fi
+        if command -v ffmpeg >/dev/null 2>&1; then
+          ffmpeg -version | head -1 || true
+        else
+          echo "::warning::ffmpeg is not available and could not be installed; video checks and blank-image detection will fail. Preinstall ffmpeg or set install-ffmpeg: \"false\" to silence this."
+        fi
+
+    - name: Install ffmpeg (Windows)
+      if: inputs.install-ffmpeg == 'true' && runner.os == 'Windows'
+      shell: bash
+      run: |
+        if ! command -v ffmpeg >/dev/null 2>&1; then
+          choco install ffmpeg -y || true
+        fi
+        if command -v ffmpeg >/dev/null 2>&1; then
+          ffmpeg -version | head -1 || true
+        else
+          echo "::warning::ffmpeg is not available and could not be installed (or is not on PATH yet); video checks and blank-image detection will fail. Preinstall ffmpeg or set install-ffmpeg: \"false\" to silence this."
+        fi
+
+    - name: Install showproof
+      shell: bash
+      # Install from the action's own checkout so the action version
+      # and the engine version always match. No PyPI fallback: if the
+      # checkout has no pyproject something is deeply wrong, and
+      # silently installing whatever "showproof" resolves to on PyPI
+      # would run a different (possibly unrelated) package.
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        if [ ! -f "$ACTION_PATH/pyproject.toml" ]; then
+          echo "::error::showproof action checkout has no pyproject.toml at $ACTION_PATH; refusing to install from PyPI instead"
+          exit 1
+        fi
+        python -m pip install --quiet "$ACTION_PATH"
+        showproof --version
+
+    - name: Verify claim
+      id: check
+      shell: bash
+      env:
+        CLAIM: ${{ inputs.claim }}
+        CLAIMS_DIR: ${{ inputs.claims-dir }}
+        BUNDLE_DIR: ${{ inputs.bundle-dir }}
+        MAX_AGE: ${{ inputs.max-age-seconds }}
+        MIN_STRENGTH: ${{ inputs.min-strength }}
+        NO_COMMANDS: ${{ inputs.no-commands }}
+        JOBS: ${{ inputs.jobs }}
+        SARIF: ${{ inputs.sarif }}
+        JUNIT: ${{ inputs.junit }}
+        UPLOAD_BUNDLE: ${{ inputs.upload-bundle }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+      run: |
+        set +e
+        # Tool/usage errors (exit 2: missing or invalid claim, bad
+        # input) may write no bundle, no reports, and no job
+        # summary (a verify-dir run with a broken claim is the
+        # exception: it writes an aggregate bundle/summary with an
+        # error row, still exit 2, still not uploaded below), so
+        # without this the summary stays silent exactly when the
+        # user needs the explanation. Generic text only: input paths
+        # are attacker-controlled on fork PRs and must not inject
+        # markdown into the summary; the log has the detail.
+        summary_before=0
+        if [ -n "$GITHUB_STEP_SUMMARY" ] && [ -f "$GITHUB_STEP_SUMMARY" ]; then
+          summary_before=$(wc -c < "$GITHUB_STEP_SUMMARY")
+        fi
+        note_error() {
+          echo "::error::$1"
+          # Respect the same 950KB summary budget the engine caps
+          # itself to: appending past GitHub's 1MB limit loses the
+          # whole summary, note included. The ::error:: above and
+          # the outputs below still carry the failure.
+          if [ -n "$GITHUB_STEP_SUMMARY" ] && [ "$summary_before" -lt 949000 ]; then
+            printf '## showproof: ERROR\n\n%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Fail closed if the outputs cannot be written (a
+          # command check replaced $GITHUB_OUTPUT, runner fault):
+          # empty outputs read as "setup failed" to the final
+          # step, which would let a FAIL claim pass the job green.
+          echo "verdict=FAIL" >> "$GITHUB_OUTPUT" || exit 1
+          echo "exit-code=2" >> "$GITHUB_OUTPUT" || exit 1
+          exit 0
+        }
+        if [ -z "$BUNDLE_DIR" ]; then
+          note_error "showproof bundle-dir input must not be empty"
+        fi
+        if [ -z "$CLAIMS_DIR" ] && [ -z "$CLAIM" ]; then
+          note_error "showproof claim input must not be empty (or set claims-dir)"
+        fi
+        # Downstream actions read their inputs through
+        # @actions/core getInput, which trims whitespace: a
+        # sarif/junit path with leading/trailing space or tab
+        # would be written under one name here and read (or
+        # uploaded stale) under the trimmed name there.
+        case "$SARIF" in
+          ' '*|*' '|$'\t'*|*$'\t'|*$'\n'*|*$'\r'*)
+            note_error "showproof sarif input must not start or end with whitespace or contain a newline/carriage return (downstream actions trim and line-split their inputs, so the report would be read under a different name); rename the path"
+            ;;
+        esac
+        case "$JUNIT" in
+          ' '*|*' '|$'\t'*|*$'\t'|*$'\n'*|*$'\r'*)
+            note_error "showproof junit input must not start or end with whitespace or contain a newline/carriage return (downstream actions trim and line-split their inputs, so the report would be read under a different name); rename the path"
+            ;;
+        esac
+        # upload-artifact follows symlinks inside the uploaded
+        # directory, and the engine only ever writes regular
+        # files into the bundle: a link inside bundle-dir is
+        # planted (a committed showproof-evidence/link ->
+        # ../../.git/config in a fork PR would publish the
+        # checkout token as "evidence", no-commands or not), and
+        # a FIFO/device entry would hang or break the upload.
+        # Scan before the claim runs (committed links) and again
+        # after (links a claim-shaped subprocess created); the
+        # bundle-dir itself may be a symlink to a dedicated
+        # in-workspace directory, checked below, so only its
+        # contents are judged. One line, like the other -c
+        # programs: multi-line would leave the YAML block scalar.
+        bundle_link_scan() {
+          scan_py=$(command -v python || command -v python3 || true)
+          "$scan_py" -c 'import os, stat, sys; root = os.environ["BUNDLE_DIR"]; bad = []; count = [0]; exec("def link(p):\n return os.path.islink(p) or (hasattr(os.path, \"isjunction\") and os.path.isjunction(p))\nif os.path.isdir(root):\n for dirpath, dirnames, filenames in os.walk(root, onerror=lambda e: bad.append(1)):\n  keep = []\n  for name in dirnames + filenames:\n   count[0] += 1\n   p = os.path.join(dirpath, name)\n   try:\n    st = os.lstat(p)\n   except OSError:\n    bad.append(1); continue\n   if link(p) or not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)):\n    bad.append(1)\n   elif name in dirnames:\n    keep.append(name)\n  dirnames[:] = keep\n  if count[0] > 1000000:\n   bad.append(1); break"); sys.exit(1 if bad else 0)' 2>/dev/null
+        }
+        # upload-artifact treats its path input as glob patterns
+        # (one per line), not a literal directory: a bundle-dir
+        # like "evidence[prod]" would silently upload nothing (or
+        # a different directory), a newline would add extra upload
+        # patterns, and a leading ! or ~ is negation/expansion.
+        # Refuse those up front when the upload will actually run;
+        # with upload-bundle off the same names are fine locally.
+        # Likewise an artifact-name upload-artifact rejects would
+        # otherwise fail the job after a PASS verdict.
+        case "$(printf '%s' "$UPLOAD_BUNDLE" | tr '[:upper:]' '[:lower:]')" in
+          true)
+            # Extglob groups (+(...), @(...), !(...)) contain none
+            # of the single glob characters above yet still match
+            # other directories, a carriage return is trimmed by
+            # upload-artifact's line-splitting input read, and on
+            # Linux/macOS a backslash is a glob escape (evidence\foo
+            # matches evidencefoo), not a separator -- on Windows
+            # it is the separator and stays allowed.
+            case "$BUNDLE_DIR" in
+              *$'\n'*|*$'\r'*|*'*'*|*'?'*|*'['*|*']'*|*'{'*|*'}'*|*'+('*|*'@('*|*'!('*|'!'*|'~'*)
+                note_error "showproof bundle-dir must not contain glob characters (* ? [ ] { } and the extglob groups +( @( !(), a newline/carriage return, or start with ! or ~ when upload-bundle is true (upload-artifact treats the path as a glob pattern); rename the directory or set upload-bundle to false"
+                ;;
+            esac
+            if [ "$RUNNER_OS" != "Windows" ]; then
+              case "$BUNDLE_DIR" in
+                *'\'*)
+                  note_error "showproof bundle-dir must not contain a backslash on Linux/macOS when upload-bundle is true (upload-artifact treats it as a glob escape, so it would upload a different directory than the bundle was written to); use forward slashes, rename the directory, or set upload-bundle to false"
+                  ;;
+              esac
+            fi
+            case "$ARTIFACT_NAME" in
+              ""|.|..|*'"'*|*'*'*|*':'*|*'<'*|*'>'*|*'|'*|*'?'*|*'/'*|*'\'*|*[[:cntrl:]]*)
+                note_error "showproof artifact-name is not a valid artifact name (empty, or contains one of \" * : < > | ? / \\ or a control character); rename it or set upload-bundle to false"
+                ;;
+            esac
+            # upload-artifact reads name/path via getInput, which
+            # trims whitespace: bundle-dir " evidence " would be
+            # written there but uploaded from "evidence" (a
+            # different or missing directory), and artifact-name
+            # " ev " would collide with a matrix leg named "ev"
+            # (all-whitespace trims to empty and fails the upload
+            # after a PASS). Refuse the mismatch up front.
+            case "$BUNDLE_DIR" in
+              ' '*|*' '|$'\t'*|*$'\t')
+                note_error "showproof bundle-dir must not start or end with whitespace when upload-bundle is true (upload-artifact trims its path input, so it would upload a different directory than the bundle was written to); rename the directory or set upload-bundle to false"
+                ;;
+            esac
+            case "$ARTIFACT_NAME" in
+              ' '*|*' '|$'\t'*|*$'\t')
+                note_error "showproof artifact-name must not start or end with whitespace (upload-artifact trims its name input, so it could collide with another artifact or trim to empty); rename it or set upload-bundle to false"
+                ;;
+            esac
+            # bundle-dir must be a dedicated directory: "." (or
+            # "./", "ev/..", a symlink to the workspace root, the
+            # workspace path itself) would upload the whole
+            # workspace, hidden files included -- .git/config can
+            # carry the checkout token. A relative bundle-dir with
+            # no ".." must also resolve inside the workspace: a
+            # committed symlink component (showproof-evidence ->
+            # ../..) must not redirect the bundle write + upload
+            # outside it. An explicitly absolute or ".." bundle-dir
+            # is the workflow author's stated choice and stays
+            # allowed (except the workspace root itself). A bundle
+            # dir that is, or sits inside, a .git directory (".git"
+            # itself, a symlink to it, a submodule's .git) is
+            # refused the same way: the root check alone left
+            # bundle-dir: .git uploading .git/config and its
+            # checkout token as the "evidence bundle".
+            # One line: a multi-line -c program would need its
+            # lines at column 0, outside this YAML block scalar.
+            bundle_py=$(command -v python || command -v python3 || true)
+            bundle_check=$("$bundle_py" -c 'import os; raw = os.environ["BUNDLE_DIR"]; cwd = os.path.realpath(os.getcwd()); resolved = os.path.realpath(raw); print("root" if resolved == cwd else "git" if ".git" in resolved.split(os.sep) else "escape" if not os.path.isabs(raw) and ".." not in raw.replace(chr(92), "/").split("/") and os.path.commonpath([resolved, cwd]) != cwd else "ok")' 2>/dev/null)
+            case "$bundle_check" in
+              root)
+                note_error "showproof bundle-dir must be a dedicated directory, not the workspace root (the upload would publish the whole workspace, hidden files included); point it at a subdirectory or set upload-bundle to false"
+                ;;
+              git)
+                note_error "showproof bundle-dir must be a dedicated directory, not a .git directory or inside one (the upload would publish .git/config, which can carry the checkout token); point it at a subdirectory or set upload-bundle to false"
+                ;;
+              escape)
+                note_error "showproof bundle-dir resolves outside the workspace through a symlink; refusing to write and upload there -- use a real directory inside the workspace, an explicit absolute/.. path, or set upload-bundle to false"
+                ;;
+              ok) ;;
+              *)
+                note_error "showproof could not resolve bundle-dir; refusing to guess where the evidence bundle would be written and uploaded from"
+                ;;
+            esac
+            if ! bundle_link_scan; then
+              note_error "showproof bundle-dir contains a symbolic link or a non-regular file; refusing to upload it (upload-artifact follows symlinks, so a committed link inside the bundle could publish files outside it, e.g. .git/config and its checkout token); remove the link, use a fresh dedicated bundle-dir, or set upload-bundle to false"
+            fi
+            ;;
+        esac
+        # = forms throughout: a bundle/report path starting with "-"
+        # is a value, not a flag. "--" before the claim/dir likewise.
+        args=("--bundle=$BUNDLE_DIR" --github-summary --no-history
+              "--junit=${JUNIT:-$BUNDLE_DIR/junit.xml}"
+              "--sarif=${SARIF:-$BUNDLE_DIR/showproof.sarif}")
+        if [ -n "$MAX_AGE" ]; then
+          args+=("--max-age-seconds=$MAX_AGE")
+        fi
+        if [ -n "$MIN_STRENGTH" ]; then
+          args+=("--min-strength=$MIN_STRENGTH")
+        fi
+        if [ -n "$JOBS" ]; then
+          args+=("--jobs=$JOBS")
+        fi
+        case "$(printf '%s' "$NO_COMMANDS" | tr '[:upper:]' '[:lower:]')" in
+          true) args+=(--no-commands) ;;
+          false|"") ;;
+          *) note_error "showproof no-commands input must be true or false" ;;
+        esac
+        # Snapshot the runner file-command files before the claim
+        # runs. Command checks no longer inherit these variables
+        # (the engine withholds them), but other claim-shaped
+        # subprocesses -- a git fsmonitor hook, a claim-supplied
+        # chromium_path -- still see the step environment, and a
+        # claim could append forged verdict/strength lines to
+        # $GITHUB_OUTPUT (strength/strength-gate are only written
+        # on a trustworthy receipt, so a forged pair would survive
+        # exactly when the real one is withheld), set environment
+        # or PATH for every later step via $GITHUB_ENV /
+        # $GITHUB_PATH, or save state via $GITHUB_STATE. After the
+        # run each file is truncated back to its snapshot (same
+        # inode, never a symlink target; every restorable file is
+        # restored even when another was replaced), so only what
+        # this step writes after verification can reach the
+        # workflow. $GITHUB_STEP_SUMMARY is guarded the same way
+        # inside the engine, around the checks themselves.
+        runner_py=$(command -v python || command -v python3 || true)
+        runner_snap=""
+        if [ -n "$GITHUB_OUTPUT$GITHUB_ENV$GITHUB_PATH$GITHUB_STATE" ]; then
+          if ! runner_snap=$("$runner_py" -c 'import os, stat, sys; names = [n for n in ("GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE") if os.environ.get(n)]; rows = []; [rows.append("%s missing" % n if not os.path.lexists(os.environ[n]) else "%s %d %d %d" % (n, os.lstat(os.environ[n]).st_dev, os.lstat(os.environ[n]).st_ino, os.lstat(os.environ[n]).st_size) if stat.S_ISREG(os.lstat(os.environ[n]).st_mode) else sys.exit(1)) for n in names]; print("\n".join(rows))' 2>/dev/null); then
+            echo "::error::showproof could not snapshot the runner output/environment files before verification; refusing to run a claim whose outputs could be forged"
+            exit 1
+          fi
+        fi
+        if [ -n "$CLAIMS_DIR" ]; then
+          showproof verify-dir "${args[@]}" -- "$CLAIMS_DIR"
+        else
+          showproof check "${args[@]}" -- "$CLAIM"
+        fi
+        code=$?
+        if [ -n "$runner_snap" ]; then
+          if ! RUNNER_SNAP="$runner_snap" "$runner_py" -c 'import os, stat, sys; bad = []; rows = [ln.split() for ln in os.environ["RUNNER_SNAP"].splitlines() if ln.strip()]; exec("for row in rows:\n name, snap = row[0], row[1:]\n p = os.environ.get(name, \"\")\n st = os.lstat(p) if p and os.path.lexists(p) else None\n ok = (st is None and snap == [\"missing\"]) or (st is not None and stat.S_ISREG(st.st_mode) and (snap == [\"missing\"] or (len(snap) == 3 and [str(st.st_dev), str(st.st_ino)] == snap[:2] and st.st_size >= int(snap[2]))))\n if not ok:\n  bad.append(name)\n elif st is not None:\n  fh = open(p, \"r+b\"); fh.truncate(0 if snap == [\"missing\"] else int(snap[2])); fh.close()"); sys.exit(1 if bad else 0)' 2>/dev/null; then
+            echo "::error::showproof a runner output/environment file was replaced or shrank during verification (a claim must not rewrite the step outputs, environment, or PATH); failing closed instead of reporting outputs it cannot trust"
+            exit 1
+          fi
+        fi
+        case "$code" in
+          0|1|2) ;;
+          *)
+            # 127 (showproof not on PATH), signal deaths, etc. are
+            # tool errors; the exit-code output promises 0/1/2 only.
+            echo "::error::showproof exited with unexpected code $code; reporting exit-code 2 (tool error)"
+            code=2
+            ;;
+        esac
+        # Re-scan the bundle before its upload (see
+        # bundle_link_scan above): a link created during
+        # verification must not ride the artifact out. Failing
+        # closed as exit 2 also skips the upload and the
+        # strength readback, so nothing certifies this bundle.
+        if [ "$code" -eq 0 ] || [ "$code" -eq 1 ]; then
+          case "$(printf '%s' "$UPLOAD_BUNDLE" | tr '[:upper:]' '[:lower:]')" in
+            true)
+              if ! bundle_link_scan; then
+                echo "::error::showproof the evidence bundle contains a symbolic link or a non-regular file after verification; refusing to upload it (upload-artifact follows symlinks, so it could publish files outside the bundle); reporting exit-code 2, bundle kept locally only"
+                code=2
+              fi
+              ;;
+          esac
+        fi
+        if [ "$code" -ne 0 ] && [ -n "$GITHUB_STEP_SUMMARY" ]; then
+          summary_after=0
+          if [ -f "$GITHUB_STEP_SUMMARY" ]; then
+            summary_after=$(wc -c < "$GITHUB_STEP_SUMMARY")
+          fi
+          if [ "$summary_after" -le "$summary_before" ]; then
+            if [ "$code" -eq 1 ]; then
+              # A FAIL verdict WAS produced; the summary file was
+              # already at the 950KB budget, so the engine wrote
+              # nothing there. Saying "no verdict" here would be
+              # false, and appending would break the 1MB limit.
+              echo "::warning::showproof verdict FAIL, but the job summary was already full, so no verdict table was appended; see the step log and the evidence bundle artifact."
+            elif [ "$summary_before" -lt 949000 ]; then
+              printf '## showproof: ERROR (exit %s)\n\nNo verdict was produced: the claim is missing or invalid, or an input is bad. See the step log for the exact error.\n' "$code" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::showproof could not verify the claim (exit $code), and the job summary was already full, so no error note was appended; see the step log."
+            fi
+          fi
+        fi
+        # Fail closed on unwritable outputs, as in note_error:
+        # empty verdict/exit-code would skip both the upload and
+        # the final fail step, passing the job on a FAIL claim.
+        if [ "$code" -eq 0 ]; then
+          echo "verdict=PASS" >> "$GITHUB_OUTPUT" || exit 1
+        else
+          echo "verdict=FAIL" >> "$GITHUB_OUTPUT" || exit 1
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT" || exit 1
+        # strength / strength-gate outputs, only on a real verdict
+        # (0/1): on exit 2 there is no receipt to certify (a
+        # verify-dir aggregate may exist locally as a diagnostic,
+        # and its score must not read as this run's strength), so
+        # both stay empty, as they do when an earlier step failed.
+        # The receipt is read back strictly -- score an int
+        # 0-100, a gate present exactly when min-strength was set
+        # and naming that same minimum and score -- and anything
+        # else (missing/oversize/tampered receipt) leaves the
+        # outputs empty with a warning rather than guessing. The
+        # verdict above never comes from the receipt: it is the
+        # exit code, so a command check rewriting receipt.json
+        # cannot flip PASS/FAIL, and min-strength remains the
+        # enforced gate; these outputs are for reporting/trends.
+        if [ "$code" -eq 0 ] || [ "$code" -eq 1 ]; then
+          strength_py=$(command -v python || command -v python3 || true)
+          strength_out=$("$strength_py" -c 'import json, os, sys; path = os.path.join(os.environ["BUNDLE_DIR"], "receipt.json"); raw = open(path, "rb").read(67108865); assert len(raw) <= 67108864; receipt = json.loads(raw); score = receipt["proof_strength"]["score"]; assert type(score) is int and 0 <= score <= 100; minimum = os.environ.get("MIN_STRENGTH", ""); gate = receipt.get("strength_gate"); assert (gate is None) == (not minimum); label = ""; label = ("PASS" if gate["passed"] is True else "FAIL" if gate["passed"] is False else sys.exit(1)) if gate is not None else ""; assert gate is None or (gate["min_strength"] == int(minimum) and gate["score"] == score); print(score, label)' 2>/dev/null)
+          case "$strength_out" in
+            [0-9]*" PASS"|[0-9]*" FAIL"|[0-9]*" ")
+              echo "strength=${strength_out%% *}" >> "$GITHUB_OUTPUT" || exit 1
+              gate_out=${strength_out#* }
+              if [ -n "$gate_out" ]; then
+                echo "strength-gate=$gate_out" >> "$GITHUB_OUTPUT" || exit 1
+              fi
+              ;;
+            *)
+              echo "::warning::showproof could not read a trustworthy proof strength from the evidence bundle receipt; the strength/strength-gate outputs are empty (verdict and exit-code are unaffected)"
+              ;;
+          esac
+        fi
+        # Do not fail here: the bundle upload below must still run.
+        # The final step re-raises the verdict as the job result.
+        exit 0
+
+    # Only on a real verdict (0 PASS / 1 FAIL): on exit 2 there is
+    # no verdict to certify -- for a single claim no new bundle was
+    # written at all, and a verify-dir aggregate bundle with error
+    # rows is a local diagnostic, not this run's receipt -- so
+    # uploading bundle-dir could publish a stale or committed
+    # receipt as if it were this run's; empty
+    # exit-code means an earlier step failed before verification.
+    # include-hidden-files: evidence copies keep their real names,
+    # so a dotfile evidence file (or a hidden bundle-dir) would
+    # otherwise be silently dropped from the artifact, leaving
+    # dead links in the receipt. bundle-dir must therefore be a
+    # dedicated directory, never the workspace root.
+    # Separate step: the token lives only here, never in the
+    # verification step where claim command checks run. Only on a
+    # real verdict (0/1): exit 2 has no receipt to post.
+    - name: Post sticky PR receipt comment
+      if: always() && inputs.pr-comment == 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        BUNDLE_DIR: ${{ inputs.bundle-dir }}
+        PR_NUMBER: ${{ inputs.pr-number || github.event.pull_request.number }}
+      run: |
+        if [ -n "$PR_NUMBER" ]; then
+          showproof pr-comment "$BUNDLE_DIR/receipt.json" --pr "$PR_NUMBER"
+        else
+          showproof pr-comment "$BUNDLE_DIR/receipt.json"
+        fi
+
+    - name: Upload evidence bundle
+      if: always() && inputs.upload-bundle == 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.bundle-dir }}
+        if-no-files-found: warn
+        include-hidden-files: true
+
+    - name: Fail the job on FAIL
+      if: always() && steps.check.outputs.verdict == 'FAIL'
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.check.outputs.exit-code }}
+      run: |
+        if [ "$EXIT_CODE" = "2" ]; then
+          echo "::error::showproof could not verify the claim (exit 2: missing or invalid claim, or bad input). See the job summary and the step log."
+        else
+          echo "::error::showproof verdict FAIL — the claim is not proven. See the job summary and the evidence bundle artifact."
+        fi
+        exit 1

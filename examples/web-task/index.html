@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Receipts demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #17233b;
+         background: #f4f1e8; min-height: 100vh; display: flex;
+         flex-direction: column; }
+  header { display: flex; justify-content: space-between; align-items: center;
+           padding: 28px 56px; border-bottom: 3px solid #17233b; }
+  .brand { font-size: 26px; font-weight: bold; letter-spacing: 1px; }
+  nav span { margin-left: 34px; font-size: 18px; }
+  main { flex: 1; display: flex; flex-direction: column;
+         justify-content: center; padding: 40px 56px; }
+  .kicker { font-size: 17px; letter-spacing: 4px; color: #b3541e;
+            text-transform: uppercase; margin-bottom: 18px; }
+  h1 { font-size: 64px; line-height: 1.12; max-width: 900px; }
+  .sub { font-size: 23px; line-height: 1.5; max-width: 760px;
+         margin: 26px 0 34px; color: #3c4a63; }
+  .cta { display: inline-block; background: #17233b; color: #f4f1e8;
+         font-size: 21px; padding: 16px 38px; border-radius: 8px;
+         text-decoration: none; }
+  .cards { display: flex; gap: 24px; margin-top: 52px; }
+  .card { flex: 1; background: #ffffff; border: 2px solid #17233b;
+          border-radius: 12px; padding: 24px 26px; }
+  .card h2 { font-size: 22px; margin-bottom: 10px; }
+  .card p { font-size: 17px; line-height: 1.45; color: #3c4a63; }
+  footer { display: flex; justify-content: space-between;
+           padding: 24px 56px; border-top: 3px solid #17233b;
+           font-size: 16px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">SHOWPROOF</div>
+    <nav><span>Checks</span><span>Receipts</span><span>Examples</span></nav>
+  </header>
+  <main>
+    <p class="kicker">Proof of done</p>
+    <h1>Done isn't done until there's a receipt.</h1>
+    <p class="sub">Every claim is checked against the real artifact:
+      tests that ran, numbers that agree, screenshots that render.
+      The receipt says what passed and what it does not prove.</p>
+    <p><a class="cta" href="#start">Get started</a></p>
+    <div class="cards">
+      <div class="card"><h2>Claim</h2>
+        <p>Write what done means, in checks a machine can verify.</p></div>
+      <div class="card"><h2>Check</h2>
+        <p>Run the checks against the files, pages and media themselves.</p></div>
+      <div class="card"><h2>Receipt</h2>
+        <p>Keep the verdict, the strength, and the honest limits.</p></div>
+    </div>
+  </main>
+  <footer><span>Deterministic proof, no promises</span>
+          <span>Receipts demo</span></footer>
+</body>
+</html>

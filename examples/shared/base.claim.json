@@ -1,0 +1,63 @@
+{
+  "checks": [
+    {
+      "contains": [
+        "suite: shared-proof-suite",
+        "manifest row_count and total_value must match metrics.csv"
+      ],
+      "min_bytes": 200,
+      "name": "shared artifact pinned with its invariant stated",
+      "path": "artifact.txt",
+      "sha256": "1f350fb7c9ccedc4c4990d646e8ba99bd5f75bb5f576cfccd463b9efb24fcfa7",
+      "type": "file"
+    },
+    {
+      "equals": "shared-proof-suite",
+      "key": "name",
+      "name": "manifest names the shared suite",
+      "path": "manifest.json",
+      "type": "json"
+    },
+    {
+      "equals": 42,
+      "key": "total_value",
+      "name": "manifest total matches the metrics sum",
+      "path": "manifest.json",
+      "type": "json"
+    },
+    {
+      "columns": [
+        "check_name",
+        "value"
+      ],
+      "min_rows": 3,
+      "name": "metrics table has the claimed shape, no nulls",
+      "no_nulls_in": [
+        "check_name",
+        "value"
+      ],
+      "path": "metrics.csv",
+      "type": "data"
+    },
+    {
+      "contains": "assert total == manifest[\"total_value\"]",
+      "name": "verifier asserts cross-file consistency, not presence",
+      "path": "verify_suite.py",
+      "regex": "shared suite verified: \\{len\\(rows\\)\\} rows",
+      "type": "text"
+    },
+    {
+      "command": [
+        "python3",
+        "verify_suite.py"
+      ],
+      "expect_exit": 0,
+      "name": "verifier recomputes totals from the fixture files",
+      "stdout_contains": "shared suite verified: 3 rows, total=42, version=1.0.0",
+      "type": "command"
+    }
+  ],
+  "claim": "The shared suite fixture is internally consistent: artifact, manifest, and metrics agree, and the verifier recomputes the totals from the data",
+  "max_age_seconds": 604800,
+  "task": "Shared base suite (reused via include)"
+}

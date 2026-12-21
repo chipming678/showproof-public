@@ -1,0 +1,71 @@
+{
+  "$schema": "../../claim.schema.json",
+  "task": "Make the jellyfish short, captioned and post-ready",
+  "claim": "Done. final.mp4 is rendered with captions burned in, receipt attached.",
+  "agent": "demo-agent (honest)",
+  "max_age_seconds": 604800,
+  "checks": [
+    {
+      "type": "video",
+      "name": "final video is real, vertical, has audio",
+      "path": "real/final.mp4",
+      "width": 1080,
+      "height": 1920,
+      "min_duration": 4,
+      "max_duration": 6,
+      "has_audio": true,
+      "frame_at": 2.5
+    },
+    {
+      "type": "image",
+      "name": "frame evidence is full-size and not blank",
+      "path": "real/frame.png",
+      "min_width": 1080,
+      "min_height": 1920,
+      "not_blank": true
+    },
+    {
+      "type": "file",
+      "name": "captions exist and say both lines",
+      "path": "real/captions.srt",
+      "min_bytes": 100,
+      "contains": [
+        "This jellyfish never dies",
+        "It turns back into a baby",
+        "00:00:02,400 --> 00:00:04,800"
+      ],
+      "not_contains": "TODO"
+    },
+    {
+      "type": "audio",
+      "name": "voice track is audible, not silent",
+      "path": "real/final.mp4",
+      "min_duration": 4,
+      "not_silent": true,
+      "min_lufs": -26,
+      "max_lufs": -16
+    },
+    {
+      "type": "command",
+      "name": "ffprobe independently confirms codecs, size and dimensions",
+      "command": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=codec_name,width,height:format=size",
+        "-of",
+        "default=noprint_wrappers=1",
+        "real/final.mp4"
+      ],
+      "expect_exit": 0,
+      "stdout_contains": [
+        "codec_name=h264",
+        "width=1080",
+        "height=1920",
+        "codec_name=aac",
+        "size=67157"
+      ]
+    }
+  ]
+}

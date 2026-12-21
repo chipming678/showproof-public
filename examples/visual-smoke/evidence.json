@@ -1,0 +1,165 @@
+{
+  "check_image": {
+    "type": "image-check",
+    "ok": true,
+    "path": "<external>/asr-frame-after.png",
+    "bytes": 112402,
+    "sha256": "08dc9f1ee01fa9c03d8a61a1c73f584e6a55299af8212074b09338765fae7ca5",
+    "width": 1080,
+    "height": 1920,
+    "codec": "png",
+    "luma_mean": 78.89,
+    "luma_min": 16.0,
+    "luma_max": 235.0,
+    "luma_range": 219.0,
+    "saturation_mean": 38.13,
+    "variance_proxy": 0.8588,
+    "blank": false,
+    "checks": {
+      "exists": true,
+      "min_bytes": true,
+      "min_width": true,
+      "min_height": true,
+      "not_blank": true
+    }
+  },
+  "check_video": {
+    "type": "video-check",
+    "ok": true,
+    "path": "<external>/asr-speech-short.slopgone.mp4",
+    "bytes": 233556,
+    "sha256": "45f680ff835e198b90f3450337a53e527feb017df218f1688472bb7ac369f1fb",
+    "duration": 4.583,
+    "width": 1080,
+    "height": 1920,
+    "codec": "h264",
+    "fps": 30.0,
+    "contact_sheet": {
+      "type": "contact-sheet",
+      "ok": true,
+      "path": "<external>/asr-speech-short.slopgone.mp4",
+      "bytes": 233556,
+      "sha256": "45f680ff835e198b90f3450337a53e527feb017df218f1688472bb7ac369f1fb",
+      "sheet": "examples/visual-smoke/asr-speech-short.slopgone-contact.png",
+      "cols": 4,
+      "rows": 3,
+      "frames": 12,
+      "duration": 4.583,
+      "sheet_width": 1100,
+      "sheet_height": 1456,
+      "sheet_blank": false
+    },
+    "frame": {
+      "type": "video-frame",
+      "ok": true,
+      "path": "<external>/asr-speech-short.slopgone.mp4",
+      "bytes": 233556,
+      "sha256": "45f680ff835e198b90f3450337a53e527feb017df218f1688472bb7ac369f1fb",
+      "frame": "examples/visual-smoke/asr-speech-short.slopgone-frame.png",
+      "at_seconds": 2.292,
+      "duration": 4.583,
+      "width": 1080,
+      "height": 1920,
+      "frame_blank": false
+    },
+    "checks": {
+      "exists": true,
+      "min_duration": true,
+      "has_dimensions": true,
+      "contact_sheet_ok": true,
+      "frame_not_blank": true
+    }
+  },
+  "contact_sheet": {
+    "type": "contact-sheet",
+    "ok": true,
+    "path": "<external>/asr-speech-short.slopgone.mp4",
+    "bytes": 233556,
+    "sha256": "45f680ff835e198b90f3450337a53e527feb017df218f1688472bb7ac369f1fb",
+    "sheet": "examples/visual-smoke/contact.png",
+    "cols": 4,
+    "rows": 2,
+    "frames": 8,
+    "duration": 4.583,
+    "sheet_width": 1100,
+    "sheet_height": 972,
+    "sheet_blank": false
+  },
+  "diff_self": {
+    "type": "image-diff",
+    "ok": true,
+    "path": "<external>/asr-frame-after.png",
+    "path_b": "<external>/asr-frame-after.png",
+    "max_mean_diff": 2.0,
+    "dimensions_a": [
+      1080,
+      1920
+    ],
+    "dimensions_b": [
+      1080,
+      1920
+    ],
+    "same_dimensions": true,
+    "mean_diff": 0.0,
+    "max_diff": 0.0,
+    "identical": true,
+    "diff_image": "examples/visual-smoke/diff-self.png"
+  },
+  "diff_other": {
+    "type": "image-diff",
+    "ok": false,
+    "path": "<external>/asr-frame-after.png",
+    "path_b": "<external>/asr-frame-after2.png",
+    "max_mean_diff": 2.0,
+    "dimensions_a": [
+      1080,
+      1920
+    ],
+    "dimensions_b": [
+      1080,
+      1920
+    ],
+    "same_dimensions": true,
+    "mean_diff": 3.041,
+    "max_diff": 255.0,
+    "identical": false,
+    "diff_image": "examples/visual-smoke/diff-other.png"
+  },
+  "stamp_pass": {
+    "type": "stamped-image",
+    "ok": true,
+    "path": "<external>/asr-frame-after.png",
+    "bytes": 112402,
+    "sha256": "08dc9f1ee01fa9c03d8a61a1c73f584e6a55299af8212074b09338765fae7ca5",
+    "verdict": "PASS",
+    "label": "captions burned",
+    "font": "DejaVuSans-Bold.ttf",
+    "stamped": "examples/visual-smoke/stamped-pass.png",
+    "stamped_bytes": 124960
+  },
+  "stamp_fail": {
+    "type": "stamped-image",
+    "ok": true,
+    "path": "<external>/asr-frame-after.png",
+    "bytes": 112402,
+    "sha256": "08dc9f1ee01fa9c03d8a61a1c73f584e6a55299af8212074b09338765fae7ca5",
+    "verdict": "FAIL",
+    "label": "demo",
+    "font": "DejaVuSans-Bold.ttf",
+    "stamped": "examples/visual-smoke/stamped-fail.png",
+    "stamped_bytes": 116565
+  },
+  "missing": {
+    "type": "image-check",
+    "ok": false,
+    "path": "/nope/missing.png",
+    "error": "file not found: /nope/missing.png",
+    "checks": {
+      "exists": false,
+      "min_bytes": false,
+      "min_width": false,
+      "min_height": false,
+      "not_blank": false
+    }
+  }
+}

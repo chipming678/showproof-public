@@ -1,0 +1,49 @@
+{
+  "$schema": "../claim.schema.json",
+  "task": "Add an add() helper with a passing test",
+  "claim": "app.py defines add(a, b) returning a + b, the unit test passes, and calling add(20, 22) really returns 42",
+  "max_age_seconds": 604800,
+  "checks": [
+    {
+      "type": "file",
+      "name": "app.py contains the real implementation",
+      "path": "code-task/app.py",
+      "min_bytes": 60,
+      "contains": [
+        "def add(a, b):",
+        "return a + b"
+      ]
+    },
+    {
+      "type": "command",
+      "name": "unit test suite passes",
+      "command": "python3 -m unittest discover -s code-task -v",
+      "expect_exit": 0,
+      "min_tests_passed": 1,
+      "max_tests_skipped": 0,
+      "stderr_contains": [
+        "test_add (test_app.TestAdd.test_add) ... ok",
+        "Ran 1 test"
+      ]
+    },
+    {
+      "type": "command",
+      "name": "add() executed directly on new inputs",
+      "command": [
+        "python3",
+        "-c",
+        "from app import add; print('add(20, 22) =', add(20, 22))"
+      ],
+      "cwd": "code-task",
+      "expect_exit": 0,
+      "stdout_contains": "add(20, 22) = 42"
+    },
+    {
+      "type": "text",
+      "name": "test asserts the exact expected result",
+      "path": "code-task/test_app.py",
+      "contains": "self.assertEqual(add(2, 3), 5)",
+      "regex": "assertEqual\\(add\\(2, 3\\), 5\\)"
+    }
+  ]
+}

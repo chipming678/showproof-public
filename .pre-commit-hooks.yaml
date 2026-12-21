@@ -1,0 +1,68 @@
+# showproof pre-commit hooks.
+#
+# Usage in a consumer repo's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/chipming678/showproof-public
+#       rev: v0.3.0
+#       hooks:
+#         - id: showproof-check
+#
+# WARNING: claim files can run commands (the `command` check type,
+# plus screenshot capture). Only enable this hook on claims you
+# trust, exactly like a shell script — or pass
+# `args: [--no-commands]`, which FAILs command checks and
+# screenshot url capture as blocked without executing them and
+# lets url checks fetch public addresses only.
+#
+# Hooks run when a claim file changes. If evidence changes without
+# the claim changing, add `always_run: true` to the hook in your
+# config so stale proof cannot ride along on an evidence-only
+# commit: pre-commit then passes no filenames, and the hook
+# discovers the tracked claim files from the git index.
+# Claim naming is claim.json / *.claim.json / *.claim.yaml (.yml
+# too); proof.json or my-claim.json do not match — rename, or
+# override `files:` in your config.
+- id: showproof-check
+  name: showproof check (proof-of-done claims)
+  description: >-
+    Verify showproof claim files against real evidence. Fails the commit
+    if any claim FAILs, so "done" needs a receipt.
+  entry: showproof-precommit
+  language: python
+  # types_or, not types: [file]: a claim committed as a symlink
+  # has type symlink, and the gate must not silently skip it.
+  # (?i): the CLI accepts CLAIM.JSON; the hook must match it too.
+  types_or: [file, symlink]
+  files: '(?i)(^|/)(claim|[^/]*\.claim)\.(json|ya?ml)$'
+  # Serial: command checks and report outputs must not race each
+  # other across parallel batches. (This does NOT stop pre-commit
+  # stashing unstaged changes before the hook: at the pre-commit
+  # stage the hook judges the staged claim/evidence, which is what
+  # the commit will contain; untracked evidence is seen as-is.)
+  require_serial: true
+  # Stage names pre-commit/pre-push need pre-commit >= 3.2.0;
+  # older versions get a clear upgrade message, not a schema error.
+  minimum_pre_commit_version: '3.2.0'
+  stages: [pre-commit, pre-push, manual]
+
+- id: showproof-lint
+  name: showproof lint (weak-check warnings)
+  description: >-
+    Warn on weak claim checks without running them: no visual evidence,
+    echo-only commands, short needles, no freshness limit. Runs nothing,
+    safe on untrusted claims.
+  entry: showproof-precommit-lint
+  language: python
+  # types_or, not types: [file]: a claim committed as a symlink
+  # has type symlink, and the gate must not silently skip it.
+  # (?i): the CLI accepts CLAIM.JSON; the hook must match it too.
+  types_or: [file, symlink]
+  files: '(?i)(^|/)(claim|[^/]*\.claim)\.(json|ya?ml)$'
+  # Serial like the check hook: lint runs nothing, but parallel
+  # filename batches would interleave their output -- with
+  # --json, one batch per claim concatenates into invalid JSON
+  # even though each invocation saw a single claim.
+  require_serial: true
+  minimum_pre_commit_version: '3.2.0'
+  stages: [pre-commit, pre-push, manual]

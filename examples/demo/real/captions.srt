@@ -1,0 +1,7 @@
+1
+00:00:00,200 --> 00:00:02,400
+This jellyfish never dies
+
+2
+00:00:02,400 --> 00:00:04,800
+It turns back into a baby

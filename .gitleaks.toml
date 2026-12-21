@@ -1,0 +1,17 @@
+# Gitleaks config: the test suite and research log deliberately
+# contain fake credential-shaped fixtures (they test that showproof
+# masks secrets). Without this allowlist a scan reports ~36 known
+# fakes and a real leak would hide in the noise. Everything
+# outside tests/ and research/ is scanned normally, including
+# staged files in the pre-commit hook.
+title = "showproof gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credential fixtures in tests and research notes"
+paths = [
+  '''^tests/''',
+  '''^research/''',
+]

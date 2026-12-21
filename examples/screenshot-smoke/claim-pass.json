@@ -1,0 +1,12 @@
+{
+  "task": "Landing page screenshot is real and not blank",
+  "checks": [
+    {
+      "type": "screenshot",
+      "path": "landing.png",
+      "min_width": 1280,
+      "min_height": 800,
+      "not_blank": true
+    }
+  ]
+}

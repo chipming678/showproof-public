@@ -1,0 +1,490 @@
+# Lean CI (applied 2026-12-21; formerly scripts/lean-ci.patch):
+# push to main / pull_request = 2 Ubuntu jobs (Python 3.10 floor
+# + 3.13) only. Manual workflow_dispatch = full 3 OS x 5 Python
+# matrix plus the smoke/action/package jobs. Private-repo billed
+# minutes (Linux 1x, Windows 2x, macOS 10x, each job rounded up
+# to a whole minute): a lean push costs 2 x T, where T is one
+# test job's billed minutes (~10 if T=5; hard cap 30 at the
+# 15-minute timeout). The old every-push shape cost 65 x T plus
+# 3 Ubuntu jobs (~334 if T=5). On a public repo standard runners
+# are free either way; lean is then just faster signal.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Manual run = the full matrix + smoke/action/package jobs.
+  # Push/PR runs stay lean (see the test matrix below) so routine
+  # pushes stop burning Actions minutes on 15 OS/Python combos.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # A newer push supersedes the old run on the same ref, PR or not.
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # Lean on push/PR: Ubuntu x the oldest + a current Python
+      # (3.10 floor, 3.13). Manual workflow_dispatch runs the
+      # full 3 OS x 5 Python matrix. The macOS/Windows ffmpeg
+      # steps below only fire in that manual full run.
+      matrix: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '{"os":["ubuntu-latest","macos-latest","windows-latest"],"python":["3.10","3.11","3.12","3.13","3.14"]}' || '{"os":["ubuntu-latest"],"python":["3.10","3.13"]}') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y
+      - name: Install package + test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[yaml]" pytest
+      - name: Unit tests
+        run: python -m pytest tests/ -q
+      - name: CLI smoke
+        run: |
+          showproof --help
+          showproof --version
+          showproof fix --help
+
+  smoke:
+    name: smoke claim (end to end)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[yaml]"
+      - name: Build a tiny artifact and claim it
+        run: |
+          mkdir -p smoke
+          # testsrc2, not a blinking box: the old fixture's box was
+          # off at the 1.0s evidence frame, so the frame read blank
+          # and the smoke claim could never pass.
+          ffmpeg -hide_banner -loglevel error -y -f lavfi \
+            -i "testsrc2=size=720x1280:rate=30:duration=3" \
+            -f lavfi -i "sine=frequency=440:sample_rate=48000:d=3" \
+            -map 0:v -map 1:a -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest smoke/demo.mp4
+          echo "hello proof" > smoke/note.txt
+          python3 -c "import zipfile; z = zipfile.ZipFile('smoke/pkg.zip', 'w'); z.writestr('note.txt', 'hello proof'); z.close()"
+          cat > smoke/claim.json <<'EOF'
+          {
+            "task": "smoke: demo video, note and package exist",
+            "checks": [
+              {"type": "file", "path": "note.txt", "contains": "hello proof"},
+              {"type": "video", "path": "demo.mp4", "min_duration": 2.0, "width": 720, "height": 1280},
+              {"type": "archive", "path": "pkg.zip", "format": "zip", "contains": ["note.txt"]},
+              {"type": "command", "command": "python3 -c \"print('smoke ok')\"", "stdout_contains": "smoke ok"}
+            ]
+          }
+          EOF
+      # doctor --claim preflight: the smoke claim needs ffmpeg
+      # (video check), so a runner missing it reads not-ready
+      # here instead of FAILing the claim below. Runs no check.
+      - name: Doctor preflights the smoke claim
+        run: showproof doctor --claim smoke/claim.json
+      - name: Verify the claim passes
+        run: showproof check smoke/claim.json
+      - name: Verify a false claim fails (exit 1)
+        run: |
+          cat > smoke/false-claim.json <<'EOF'
+          {
+            "task": "smoke: this file does not exist",
+            "checks": [
+              {"type": "file", "path": "does-not-exist.txt"}
+            ]
+          }
+          EOF
+          set +e
+          showproof check smoke/false-claim.json
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "ERROR: false claim exit $code, want 1 (FAIL)"; exit 1
+          fi
+          echo "false claim correctly rejected (exit 1)"
+          printf '%s' '{"task":"smoke: package lacks the member","checks":[{"type":"archive","path":"pkg.zip","contains":["missing.txt"]}]}' > smoke/false-archive.json
+          set +e
+          showproof check smoke/false-archive.json --no-history
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "ERROR: false archive claim exit $code, want 1 (FAIL)"; exit 1
+          fi
+          echo "false archive claim correctly rejected (exit 1)"
+      - name: verify-dir rejects false (exit 1) and broken (exit 2) claims
+        run: |
+          mkdir -p smoke/false-dir smoke/broken-dir
+          cp smoke/false-claim.json smoke/false-dir/false.claim.json
+          printf '%s' '{broken' > smoke/broken-dir/broken.claim.json
+          set +e
+          showproof verify-dir smoke/false-dir --no-history
+          false_code=$?
+          showproof verify-dir smoke/broken-dir --no-history
+          broken_code=$?
+          set -e
+          if [ "$false_code" -ne 1 ]; then
+            echo "ERROR: verify-dir false claim exit $false_code, want 1"; exit 1
+          fi
+          if [ "$broken_code" -ne 2 ]; then
+            echo "ERROR: verify-dir broken claim exit $broken_code, want 2"; exit 1
+          fi
+          echo "verify-dir correctly rejects false (1) and broken (2) claims"
+      # The shipped examples are promised self-contained in a fresh
+      # checkout (CONTRIBUTING.md); guard that promise here, where
+      # ffmpeg is present and checkout mtimes are inside the
+      # examples' 7-day freshness limit.
+      - name: Shipped examples verify in a fresh checkout
+        run: showproof verify-dir examples --no-history
+      - name: Upload evidence bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-evidence
+          path: smoke/
+          if-no-files-found: ignore
+
+  action:
+    name: composite action (pass and fail)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build a passing and a failing claim
+        run: |
+          # Spaces + unicode in the claim/bundle paths on purpose:
+          # the action must quote them end to end.
+          mkdir -p "action smoke/üñï" action-smoke/claims
+          echo "hello proof" > "action smoke/üñï/note.txt"
+          python3 -c "import zipfile; z = zipfile.ZipFile('action smoke/üñï/pkg.zip', 'w'); z.writestr('note.txt', 'hello proof'); z.close()"
+          cat > "action smoke/üñï/claim.json" <<'EOF'
+          {
+            "task": "action smoke: note and package exist",
+            "checks": [
+              {"type": "file", "path": "note.txt", "contains": "hello proof"},
+              {"type": "archive", "path": "pkg.zip", "format": "zip", "contains": ["note.txt"]}
+            ]
+          }
+          EOF
+          cat > action-smoke/false.claim.json <<'EOF'
+          {
+            "task": "action smoke: missing file",
+            "checks": [
+              {"type": "file", "path": "does-not-exist.txt"}
+            ]
+          }
+          EOF
+          cat > action-smoke/claims/cmd.claim.json <<'EOF'
+          {
+            "task": "action smoke: command claim",
+            "checks": [
+              {"type": "command", "command": "echo hi", "stdout_contains": "hi"}
+            ]
+          }
+          EOF
+      - name: Action passes a true claim
+        id: pass
+        uses: ./
+        with:
+          claim: action smoke/üñï/claim.json
+          bundle-dir: action smoke/evidence pass
+          artifact-name: action-smoke-pass
+          install-ffmpeg: "false"
+          # Freshness ceiling through the action, archive included:
+          # the just-built package must not read as stale.
+          max-age-seconds: "86400"
+      - name: Passing outputs and bundle are real
+        env:
+          VERDICT: ${{ steps.pass.outputs.verdict }}
+          EXIT_CODE: ${{ steps.pass.outputs.exit-code }}
+          STRENGTH: ${{ steps.pass.outputs.strength }}
+          STRENGTH_GATE: ${{ steps.pass.outputs.strength-gate }}
+          SARIF: ${{ steps.pass.outputs.sarif }}
+          JUNIT: ${{ steps.pass.outputs.junit }}
+        run: |
+          test "$VERDICT" = "PASS"
+          test "$EXIT_CODE" = "0"
+          # strength is the receipt score; no gate was set, so
+          # strength-gate is empty (empty is not PASS).
+          case "$STRENGTH" in ''|*[!0-9]*) exit 1 ;; esac
+          test -z "$STRENGTH_GATE"
+          test -f "action smoke/evidence pass/index.html"
+          test -f "$JUNIT"
+          test -f "$SARIF"
+      - name: Action fails a false claim
+        id: fail
+        continue-on-error: true
+        uses: ./
+        with:
+          claim: action-smoke/false.claim.json
+          bundle-dir: action-smoke/evidence-fail
+          artifact-name: action-smoke-fail
+          install-ffmpeg: "false"
+      - name: Failing outputs are real and the step really failed
+        env:
+          OUTCOME: ${{ steps.fail.outcome }}
+          VERDICT: ${{ steps.fail.outputs.verdict }}
+          EXIT_CODE: ${{ steps.fail.outputs.exit-code }}
+        run: |
+          test "$OUTCOME" = "failure"
+          test "$VERDICT" = "FAIL"
+          test "$EXIT_CODE" = "1"
+          test -f action-smoke/evidence-fail/index.html
+          test -f action-smoke/evidence-fail/showproof.sarif
+      - name: Action reports a missing claim as exit 2, not FAIL-1
+        id: missing
+        continue-on-error: true
+        uses: ./
+        with:
+          claim: action-smoke/no-such.claim.json
+          bundle-dir: action-smoke/evidence-missing
+          artifact-name: action-smoke-missing
+          install-ffmpeg: "false"
+          upload-bundle: "false"
+      - name: Missing-claim outputs are real
+        env:
+          OUTCOME: ${{ steps.missing.outcome }}
+          VERDICT: ${{ steps.missing.outputs.verdict }}
+          EXIT_CODE: ${{ steps.missing.outputs.exit-code }}
+        run: |
+          test "$OUTCOME" = "failure"
+          test "$VERDICT" = "FAIL"
+          test "$EXIT_CODE" = "2"
+      - name: claims-dir with no-commands blocks the command claim
+        id: nocmd
+        continue-on-error: true
+        uses: ./
+        with:
+          claims-dir: action-smoke/claims
+          bundle-dir: action-smoke/evidence-nocmd
+          artifact-name: action-smoke-nocmd
+          install-ffmpeg: "false"
+          no-commands: "true"
+          jobs: "2"
+      - name: no-commands outputs are real
+        env:
+          OUTCOME: ${{ steps.nocmd.outcome }}
+          VERDICT: ${{ steps.nocmd.outputs.verdict }}
+          EXIT_CODE: ${{ steps.nocmd.outputs.exit-code }}
+        run: |
+          test "$OUTCOME" = "failure"
+          test "$VERDICT" = "FAIL"
+          test "$EXIT_CODE" = "1"
+          test -f action-smoke/evidence-nocmd/index.html
+      # The min-strength input end to end: every check in the
+      # passing claim passes, so only the gate can fail it --
+      # exit 1 (a verdict, bundle uploaded), never 0 or 2. A bad
+      # gate value is the opposite shape: exit 2, no verdict.
+      - name: Action min-strength gate fails a weak PASS
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          claim: action smoke/üñï/claim.json
+          bundle-dir: action-smoke/evidence-gate
+          artifact-name: action-smoke-gate
+          install-ffmpeg: "false"
+          min-strength: "100"
+      - name: Gate-fail outputs are real
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          VERDICT: ${{ steps.gate.outputs.verdict }}
+          EXIT_CODE: ${{ steps.gate.outputs.exit-code }}
+          STRENGTH: ${{ steps.gate.outputs.strength }}
+          STRENGTH_GATE: ${{ steps.gate.outputs.strength-gate }}
+        run: |
+          test "$OUTCOME" = "failure"
+          test "$VERDICT" = "FAIL"
+          test "$EXIT_CODE" = "1"
+          test "$STRENGTH_GATE" = "FAIL"
+          test "$STRENGTH" -lt 100
+          test -f action-smoke/evidence-gate/index.html
+          test -f action-smoke/evidence-gate/showproof.sarif
+          grep -q "Strength gate: FAIL" \
+            action-smoke/evidence-gate/receipt.md
+      - name: Action bad min-strength is exit 2, not a weak gate
+        id: badgate
+        continue-on-error: true
+        uses: ./
+        with:
+          claim: action smoke/üñï/claim.json
+          bundle-dir: action-smoke/evidence-badgate
+          artifact-name: action-smoke-badgate
+          install-ffmpeg: "false"
+          upload-bundle: "false"
+          min-strength: "101"
+      - name: Bad-gate outputs are real
+        env:
+          OUTCOME: ${{ steps.badgate.outcome }}
+          VERDICT: ${{ steps.badgate.outputs.verdict }}
+          EXIT_CODE: ${{ steps.badgate.outputs.exit-code }}
+          STRENGTH: ${{ steps.badgate.outputs.strength }}
+          STRENGTH_GATE: ${{ steps.badgate.outputs.strength-gate }}
+        run: |
+          test "$OUTCOME" = "failure"
+          test "$VERDICT" = "FAIL"
+          test "$EXIT_CODE" = "2"
+          # No verdict on exit 2: no strength score is certified.
+          test -z "$STRENGTH"
+          test -z "$STRENGTH_GATE"
+
+      # compare/badge/fix --min-strength in CI shape, against the
+      # bundles above: the gate-failed bundle regressed vs the
+      # passing one (same claim, new verdict FAIL), a bundle
+      # compared with itself is clean, badge --exit-zero still
+      # renders the red gate FAIL, and fix cannot repair claim
+      # strength (exit 1, no .fixed claim written).
+      - name: compare, badge and fix honour the strength gate
+        run: |
+          set +e
+          showproof compare "action smoke/evidence pass" \
+            action-smoke/evidence-gate --fail-on-regression
+          compare_code=$?
+          showproof badge "action smoke/üñï/claim.json" \
+            --min-strength 100 --no-history \
+            -o action-smoke/badge-gate.svg
+          badge_code=$?
+          showproof fix "action smoke/üñï/claim.json" \
+            --min-strength 100 --no-history
+          fix_code=$?
+          set -e
+          test "$compare_code" -eq 1
+          test "$badge_code" -eq 1
+          test "$fix_code" -eq 1
+          showproof compare "action smoke/evidence pass" \
+            "action smoke/evidence pass" --fail-on-regression
+          showproof badge "action smoke/üñï/claim.json" \
+            --min-strength 100 --exit-zero --no-history \
+            -o action-smoke/badge-gate.svg
+          grep -q "strength gate FAILED" action-smoke/badge-gate.svg
+          test ! -e "action smoke/üñï/claim.fixed.json"
+
+  # The test job installs editable from the checkout, so a broken
+  # wheel/sdist (missing module, leaked junk, bad metadata) would
+  # only surface on release day. Build both artifacts here, install
+  # the wheel into a clean venv, and run it from another directory.
+  package:
+    name: package (wheel + sdist, clean install)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Build sdist + wheel and check metadata
+        run: |
+          python -m pip install --upgrade pip build twine pre-commit
+          python -m build
+          python -m twine check dist/*
+      # The hook manifest is only shape-checked by unit tests; run
+      # pre-commit's own schema validation so a bad key/stage/type
+      # cannot ship to consumers.
+      - name: pre-commit hook manifest is valid
+        run: pre-commit validate-manifest .pre-commit-hooks.yaml
+      - name: sdist ships tests/examples/docs, no local junk
+        run: |
+          tar tzf dist/*.tar.gz > sdist-list.txt
+          grep -q 'tests/test_showproof.py' sdist-list.txt
+          grep -q 'examples/01-code-task.claim.json' sdist-list.txt
+          grep -q 'claim.schema.json' sdist-list.txt
+          grep -q 'skills/showproof/SKILL.md' sdist-list.txt
+          grep -q '/.gitignore' sdist-list.txt
+          grep -q 'assets/banner.png' sdist-list.txt
+          grep -q 'assets/icon.png' sdist-list.txt
+          grep -q 'examples/self-proof/receipt.json' sdist-list.txt
+          grep -q 'examples/self-proof/index.html' sdist-list.txt
+          ! grep -E 'examples/junks/|examples/bundle-demo/|examples/visual-smoke/|examples/lemo-test/|research/|history\.jsonl|\.showproof-evidence/' sdist-list.txt
+      - name: Install the wheel clean and run it from elsewhere
+        run: |
+          python -m venv /tmp/showproof-venv
+          /tmp/showproof-venv/bin/pip install dist/*.whl
+          test -x /tmp/showproof-venv/bin/showproof-mcp
+          test -x /tmp/showproof-venv/bin/showproof-precommit
+          test -x /tmp/showproof-venv/bin/showproof-precommit-lint
+          mkdir -p /tmp/sp-smoke
+          echo "hello proof" > /tmp/sp-smoke/note.txt
+          printf '%s' '{"task":"wheel smoke","checks":[{"type":"file","path":"note.txt","contains":"hello proof"}]}' > /tmp/sp-smoke/claim.json
+          cd /tmp
+          /tmp/showproof-venv/bin/showproof --version
+          /tmp/showproof-venv/bin/showproof --help > /dev/null
+          /tmp/showproof-venv/bin/showproof check /tmp/sp-smoke/claim.json --no-history
+          # Every shipped entry point must actually run, not just
+          # exist: test -x cannot see a broken import or a renamed
+          # main. --help/--version answer without serving/checking;
+          # a bogus MCP argument is exit 2, never a hung server;
+          # the hook entries with no claims outside a git repo are
+          # exit 2, never a vacuous pass.
+          for entry in showproof-mcp showproof-precommit showproof-precommit-lint; do
+            /tmp/showproof-venv/bin/$entry --help > /dev/null
+            /tmp/showproof-venv/bin/$entry --version > /dev/null
+          done
+          set +e
+          /tmp/showproof-venv/bin/showproof-mcp --bogus < /dev/null
+          mcp_code=$?
+          /tmp/showproof-venv/bin/showproof-precommit
+          hook_code=$?
+          /tmp/showproof-venv/bin/showproof-precommit-lint
+          lint_code=$?
+          set -e
+          test "$mcp_code" -eq 2
+          test "$hook_code" -eq 2
+          test "$lint_code" -eq 2
+          /tmp/showproof-venv/bin/showproof completions bash | grep -q showproof-precommit-lint
+      # Doctor is the first command install.sh tells users to run;
+      # the wheel smoke above never exercised it, so a doctor-only
+      # import/probe crash in the installed package would ship.
+      - name: Installed wheel doctor runs
+        run: /tmp/showproof-venv/bin/showproof doctor
+      # Twine-checking the sdist does not prove it installs: a
+      # MANIFEST.in miss (file the build needs, absent from the
+      # sdist) only fails when pip builds from the tarball.
+      - name: Install the sdist clean and run it
+        run: |
+          python -m venv /tmp/showproof-sdist-venv
+          /tmp/showproof-sdist-venv/bin/pip install dist/*.tar.gz
+          cd /tmp
+          /tmp/showproof-sdist-venv/bin/showproof --version
+          /tmp/showproof-sdist-venv/bin/showproof check /tmp/sp-smoke/claim.json --no-history

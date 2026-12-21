@@ -1,0 +1,8 @@
+Fix loop for: Post-ready vertical short: no dead air, loudness -14 LUFS, captions in safe zone
+Before: FAIL (1/3 checks passed)
+  [FIXED] bad-short.mp4 -> bad-short.fixed.mp4, 14.0s -> 6.47s, slopgone score 50 -> 100
+       captions from sidecar bad-short.srt burned into the safe zone
+       claim pins width=720, height=1280; source already 720x1280, framing preserved, audio/dead-air fixes only
+Fixed claim: examples/fix-demo/claim.fixed.json
+Verify the fixed work with: showproof check examples/fix-demo/claim.fixed.json (the original claim still points at the original file, so it still FAILs -- that is the before receipt staying honest)
+After: PASS (3/3 checks passed)

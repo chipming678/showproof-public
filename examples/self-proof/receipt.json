@@ -1,0 +1,334 @@
+{
+  "receipt_version": 1,
+  "showproof_version": "0.3.0",
+  "task": "showproof proves itself",
+  "verdict": "PASS",
+  "non_claims": [
+    "Not checked: sound of final.mp4 (add an audio check).",
+    "Passing tests do not prove the tests cover the change or assert the right thing.",
+    "Video checks prove the container, duration and sampled frames as asserted, not that the content is correct or watchable throughout.",
+    "Visual checks prove pixels and dimensions as asserted, not that the design is good or any text in the image is correct (no OCR).",
+    "The named agent is self-declared in the claim, not independently verified.",
+    "This PASS covers only the checks listed, at the time they ran; anything not checked is not proved."
+  ],
+  "passed": 7,
+  "total": 7,
+  "duration_seconds": 185.634,
+  "checked_at": "2026-12-21T08:19:11Z",
+  "claim_hash": "d8f8c5763ee255ddf9b3891ceecd8c105407f9caf9daf5ccdf4adb1451d00130",
+  "proof_strength": {
+    "score": 90,
+    "grade": "excellent",
+    "weak": false,
+    "components": {
+      "coverage": {
+        "points": 25.0,
+        "max": 25,
+        "detail": "6.25 effective check(s), 5 facet(s)"
+      },
+      "specificity": {
+        "points": 30,
+        "max": 30,
+        "detail": "specific needles/hashes/values/sizes asserted"
+      },
+      "visual": {
+        "points": 15,
+        "max": 15,
+        "detail": "2 visual check(s)"
+      },
+      "freshness": {
+        "points": 0,
+        "max": 10,
+        "detail": "no freshness limit; old evidence would pass"
+      },
+      "command": {
+        "points": 20,
+        "max": 20,
+        "detail": "runs `python3 scripts/run_tests_sharded.py . --shards 16 --state-dir \"${SHOWPROOF_SHARD_STATE:-$HOME/.cache/showproof-self-proof-shards}\" --pytest \"python3 -m pytest\"` and asserts how many tests passed"
+      }
+    },
+    "suggestions": [
+      "many checks of one kind on many artifacts decay: a pile of similar content checks is not independent proof \u2014 add a command, visual, or other-kind check instead of more of the same",
+      "existence-only and trivial checks count a fraction toward coverage; give each check a real assertion instead of padding the list",
+      "set max_age_seconds so evidence from a previous run cannot be recycled"
+    ],
+    "cap": null,
+    "next_best": {
+      "check": "max-age-1d",
+      "area": "freshness",
+      "est_gain": 9
+    }
+  },
+  "checks": [
+    {
+      "type": "command",
+      "name": "full test suite passes (16 sequential resumable shards)",
+      "evidence": {
+        "command": "python3 scripts/run_tests_sharded.py . --shards 16 --state-dir \"${SHOWPROOF_SHARD_STATE:-$HOME/.cache/showproof-self-proof-shards}\" --pytest \"python3 -m pytest\"",
+        "cwd": ".",
+        "shell": true,
+        "stdout": "breviates --verify-chain; pinned below\nshard 3/16: already passed, skipping\nshard 3 skips (saved log): 0 skipped\nshard 4/16: already passed, skipping\nshard 4 skips (saved log): 0 skipped\nshard 5/16: already passed, skipping\nshard 5 skips (saved log): 1 skipped, 1 distinct reason(s)\n      1  chmod does not block writes (root?)\nshard 6/16: already passed, skipping\nshard 6 skips (saved log): 2 skipped, 1 distinct reason(s)\n      2  directory permissions not enforced\nshard 7/16: already passed, skipping\nshard 7 skips (saved log): 0 skipped\nshard 8/16: already passed, skipping\nshard 8 skips (saved log): 0 skipped\nshard 9/16: already passed, skipping\nshard 9 skips (saved log): 0 skipped\nshard 10/16: already passed, skipping\nshard 10 skips (saved log): 0 skipped\nshard 11/16: already passed, skipping\nshard 11 skips (saved log): 1 skipped, 1 distinct reason(s)\n      1  running with read override (root)\nshard 12/16: already passed, skipping\nshard 12 skips (saved log): 0 skipped\nshard 13/16: already passed, skipping\nshard 13 skips (saved log): 2 skipped, 1 distinct reason(s)\n      2  process can read chmod-000 files (root)\nshard 14/16: already passed, skipping\nshard 14 skips (saved log): 1 skipped, 1 distinct reason(s)\n      1  read-only dir writable for this user\nshard 15/16: already passed, skipping\nshard 15 skips (saved log): 1 skipped, 1 distinct reason(s)\n      1  directory permissions not enforced for this user\nALL SHARDS SKIPS: 15 skipped test(s), 10 distinct reason(s)\n      3  directory modes do not bind this user\n      2  chmod 0 still readable here\n      2  directory permissions not enforced\n      2  process can read chmod-000 files (root)\n      1  chmod does not block writes (root?)\n      1  directory permissions not enforced for this user\n      1  log --ver abbreviates --verify-chain; pinned below\n      1  pytest not on PATH\n      1  read-only dir writable for this user\n      1  running with read override (root)\n8490 passed, 15 skipped in 167.83s\nALL SHARDS PASSED\n",
+        "stdout_bytes": 2425,
+        "stderr": "",
+        "stderr_bytes": 0,
+        "exit_code": 0,
+        "tests": {
+          "runner": "pytest",
+          "passed": 8490,
+          "failed": 0,
+          "skipped": 15,
+          "total": 8505
+        },
+        "tests_provenance": "verified-via-wrapper",
+        "expect_runner": "pytest",
+        "duration_seconds": 168.173
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 168.173,
+      "status": "pass",
+      "detail": "evidence verified"
+    },
+    {
+      "type": "command",
+      "name": "demo catches the lie: fake claim FAILs, real claim PASSes",
+      "evidence": {
+        "command": "SHOWPROOF=\"python3 -m showproof\" PYTHONPATH=\"$PWD/src\" sh examples/demo/demo.sh",
+        "cwd": ".",
+        "shell": true,
+        "stdout": " -26 (too quiet) (490ms)\n  [FAIL] ffprobe independently confirms codecs, size and dimensions: stdout does not contain 'size=67157' (228ms)\nVerdict: FAIL (0/5 checks passed, 4.96s check time)\nProof strength: 98/100 (excellent)\nThis FAIL does not prove the work is wrong everywhere \u2014 only that the checks above did not pass as written.\nNot done. Fix the failing checks' work first (claim only if check wrong); re-run showproof.\nnext: fix the work first (claim only if a check is wrong), then re-run: showproof check fake.claim.json; if you edit the claim, re-run lint + interrogate first\nexit code: 1\n\n=== Same claim, honest agent, real evidence ===\n$ showproof check real.claim.json\nReceipt for: Make the jellyfish short, captioned and post-ready\n  [PASS] final video is real, vertical, has audio: evidence verified (4.95s)\n  [PASS] frame evidence is full-size and not blank: evidence verified (581ms)\n  [PASS] captions exist and say both lines: evidence verified (3ms)\n  [PASS] voice track is audible, not silent: evidence verified (305ms)\n  [PASS] ffprobe independently confirms codecs, size and dimensions: evidence verified (216ms)\nVerdict: PASS (5/5 checks passed, 6.06s check time)\nProof strength: 98/100 (excellent)\nDoes not prove:\n  - Command checks prove the command ran and matched as asserted, not behaviour beyond what it exercised.\n  - Video checks prove the container, duration and sampled frames as asserted, not that the content is correct or watchable throughout.\n  - Audio checks measure loudness and silence, not that the audio sounds good or speech is clear.\n  - Visual checks prove pixels and dimensions as asserted, not that the design is good or any text in the image is correct (no OCR).\n  - The named agent is self-declared in the claim, not independently verified.\n  - This PASS covers only the checks listed, at the time they ran; anything not checked is not proved.\nexit code: 0\n\nDemo verdict: the lie was caught, the truth passed. Done isn't done until there's a receipt.\n",
+        "stdout_bytes": 3144,
+        "stderr": "",
+        "stderr_bytes": 0,
+        "exit_code": 0,
+        "duration_seconds": 12.198
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 12.198,
+      "status": "pass",
+      "detail": "evidence verified"
+    },
+    {
+      "type": "command",
+      "name": "CLI runs from this checkout and reports its version",
+      "evidence": {
+        "command": [
+          "python3",
+          "-m",
+          "showproof",
+          "--version"
+        ],
+        "cwd": ".",
+        "shell": false,
+        "env_keys": [
+          "***"
+        ],
+        "stdout": "showproof 0.3.0\n",
+        "stdout_bytes": 16,
+        "stderr": "",
+        "stderr_bytes": 0,
+        "exit_code": 0,
+        "duration_seconds": 0.099
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 0.099,
+      "status": "pass",
+      "detail": "evidence verified"
+    },
+    {
+      "type": "file",
+      "name": "agent skill exists with the hard rule",
+      "evidence": {
+        "path": "skills/showproof/SKILL.md",
+        "exists": true,
+        "kind": "file",
+        "is_symlink": false,
+        "resolved_path": "skills/showproof/SKILL.md",
+        "bytes": 10633,
+        "sha256": "bc7906506ed18398d314dec66048967d6ca672a9d7f147da9358471eb7711682",
+        "duration_seconds": 0.005,
+        "identity_reverified": {
+          "method": "sha256",
+          "ok": true
+        }
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 0.005,
+      "status": "pass",
+      "detail": "evidence verified"
+    },
+    {
+      "type": "file",
+      "name": "README carries the promise",
+      "evidence": {
+        "path": "README.md",
+        "exists": true,
+        "kind": "file",
+        "is_symlink": false,
+        "resolved_path": "README.md",
+        "bytes": 69390,
+        "sha256": "3d1fad3c63aa9f0c8353a5baf7d0e030821bbc77c3cb589e6763efd679f116cf",
+        "duration_seconds": 0.006,
+        "identity_reverified": {
+          "method": "sha256",
+          "ok": true
+        }
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 0.006,
+      "status": "pass",
+      "detail": "evidence verified"
+    },
+    {
+      "type": "image",
+      "name": "demo visual evidence is real, not blank",
+      "evidence": {
+        "path": "examples/demo/real/frame.png",
+        "exists": true,
+        "bytes": 33012,
+        "sha256": "a607fdefa511c06764690fe7519fc08c548169bfb5d0fb1e51256958df3bcb1c",
+        "width": 1080,
+        "height": 1920,
+        "format": "png",
+        "animated": false,
+        "frames_sampled": 1,
+        "sampled_dimensions": [
+          360,
+          640
+        ],
+        "decodable": true,
+        "color_profile": {
+          "family": "png",
+          "sha256": null
+        },
+        "luma_stdev": 28.845,
+        "channel_range": 242,
+        "content_fraction": 0.031625,
+        "bundle_copy": "check-5/image-frame.png",
+        "is_symlink": false,
+        "resolved_path": "examples/demo/real/frame.png",
+        "duration_seconds": 0.553,
+        "identity_reverified": {
+          "method": "sha256",
+          "ok": true
+        }
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 0.553,
+      "status": "pass",
+      "detail": "evidence verified"
+    },
+    {
+      "type": "video",
+      "name": "demo real video is vertical with audio and a non-blank frame",
+      "evidence": {
+        "path": "examples/demo/real/final.mp4",
+        "exists": true,
+        "bytes": 67157,
+        "duration": 5.0,
+        "width": 1080,
+        "height": 1920,
+        "display_width": 1080,
+        "display_height": 1920,
+        "sample_aspect_ratio": "1:1",
+        "rotation": 0,
+        "aspect_ratio": 0.5625,
+        "fps": 30.0,
+        "video_codec": "h264",
+        "video_profile": "High",
+        "video_level": 40,
+        "codec_tag": "avc1",
+        "audio_codec": "aac",
+        "has_audio": true,
+        "video_stream_index": 0,
+        "video_stream_count": 1,
+        "audio_stream_index": 1,
+        "audio_stream_count": 1,
+        "container_format": "mov,mp4,m4a,3gp,3g2,mj2",
+        "pix_fmt": "yuv420p",
+        "has_alpha": false,
+        "color_space": "",
+        "color_transfer": "",
+        "color_primaries": "",
+        "is_hdr": false,
+        "subtitle_stream_count": 0,
+        "color_range": "",
+        "field_order": "progressive",
+        "faststart": false,
+        "audio_language": "und",
+        "audio_title": "",
+        "audio_dispositions": [],
+        "video_bit_rate": 26622,
+        "audio_bit_rate": 69438,
+        "chapters": 0,
+        "edit_list_presentation": 5.0,
+        "video_start": 0.0,
+        "video_duration": 5.0,
+        "audio_start": 0.0,
+        "audio_duration": 5.0,
+        "decode_error_count": 0,
+        "frame": "check-6/frame-final.jpg",
+        "frame_at": 1.0,
+        "frame_luma_stdev": 28.343,
+        "sampled_frame_stdevs": [
+          28.348,
+          28.348,
+          28.348,
+          28.348,
+          28.348,
+          28.348,
+          28.348
+        ],
+        "is_symlink": false,
+        "resolved_path": "examples/demo/real/final.mp4",
+        "duration_seconds": 4.6,
+        "identity_reverified": {
+          "method": "sha256",
+          "ok": true
+        }
+      },
+      "passed": true,
+      "failures": [],
+      "warnings": [],
+      "duration_seconds": 4.6,
+      "status": "pass",
+      "detail": "evidence verified"
+    }
+  ],
+  "environment": {
+    "os": "linux",
+    "arch": "x86_64",
+    "python": "3.12.3",
+    "tools": {
+      "ffmpeg": "9.1",
+      "ffprobe": "9.1"
+    },
+    "fp": "5feafeee8b27"
+  },
+  "evidence_files": [
+    "check-5/image-frame.png",
+    "check-6/frame-final.jpg",
+    "evidence/README.md",
+    "evidence/SKILL.md",
+    "evidence/final.mp4"
+  ],
+  "evidence_sha256": {
+    "check-5/image-frame.png": "a607fdefa511c06764690fe7519fc08c548169bfb5d0fb1e51256958df3bcb1c",
+    "check-6/frame-final.jpg": "44d80970c9dee8a1afb093f996b4f2d60eaec379ab41e5982b28f474f3756346",
+    "evidence/README.md": "3d1fad3c63aa9f0c8353a5baf7d0e030821bbc77c3cb589e6763efd679f116cf",
+    "evidence/SKILL.md": "bc7906506ed18398d314dec66048967d6ca672a9d7f147da9358471eb7711682",
+    "evidence/final.mp4": "7716a37467d0bf6bb210c36fb4cd86501436b79af82603673ff54fd4a9151695"
+  },
+  "evidence_missing": []
+}

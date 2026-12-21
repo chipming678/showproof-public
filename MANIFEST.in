@@ -1,0 +1,67 @@
+# .gitignore ships too: the sdist carries the test suite, and the
+# packaging tests read it -- without it they fail from an extracted
+# sdist (FileNotFoundError) while passing in a git checkout.
+include README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md SPEC.md install.sh .mcp.json .gitignore .gitattributes
+include action.yml .pre-commit-hooks.yaml
+recursive-include .github *.yml
+recursive-include skills *
+recursive-include examples *.json *.yaml *.yml *.md *.py *.html *.srt *.sh *.txt *.csv *.jsonl *.png *.jpg *.mp4 *.svg
+recursive-include .claude-plugin *.json
+recursive-include docs *.md
+recursive-include evals *.py *.md *.json
+# README.md ships in the sdist and its first lines embed
+# assets/banner.png + assets/icon.png; without them the
+# extracted sdist's README opens with two broken images.
+recursive-include assets *.png
+# Explicit, not setuptools' test*.py default: helpers/conftest added
+# later must ship too, or the sdist suite silently loses them.
+recursive-include tests *.py
+global-exclude *.pyc
+prune examples/bundle-demo
+prune examples/visual-smoke
+prune examples/lemo-test
+prune examples/junks
+prune examples/fix-demo/evidence-before
+prune examples/fix-demo/evidence-after
+prune examples/demo/fake/.showproof-evidence
+prune examples/demo/real/.showproof-evidence
+# demo.gif is never included (*.gif is not in the examples patterns
+# above); only the rendered demo.mp4 needs excluding.
+exclude examples/demo/demo.mp4
+# Fresh self-proof receipt/index (2026-12-21) carry no local
+# home paths and ship with the example.
+include claim.schema.json scripts/check_versions.py scripts/skip_reasons.py scripts/run_tests_sharded.py
+prune examples/video-task/.showproof-evidence
+# Local verdict history from running the demo: the *.jsonl pattern
+# above would otherwise ship it in the sdist.
+prune examples/demo/.showproof
+# Scratch/secret/editor junk must never ride the recursive-include
+# patterns above into the sdist (skills * shipped a planted .env,
+# .DS_Store and *.bak; .tmp-* scratch shipped from docs/tests).
+# .env.example is excluded too: MANIFEST.in has no negation, and a
+# secret file shipping is worse than a template staying behind.
+global-exclude .DS_Store Thumbs.db Desktop.ini
+global-exclude .env .env.*
+global-exclude *.bak *.orig *.rej *.swp *~
+global-exclude .tmp*
+# Run output at any depth: prune only names exact dirs, so the
+# per-example prunes above missed examples/fix-demo/.showproof-
+# evidence/frame-*.jpg (gitignored, shipped in a locally built
+# sdist; CI's fresh checkout never has it). Patterns are
+# suffix-anchored and * does not cross /, hence one per depth
+# (evidence bundles nest check-<i>/ under .showproof-evidence).
+# Tracked examples/self-proof/evidence/ is unaffected.
+global-exclude */.showproof-evidence/* */.showproof-evidence/*/* */.showproof-evidence/*/*/*
+global-exclude */.showproof/* */.showproof/*/*
+# Worker-scratch and cache dirs nested under a recursive-include
+# root: global-exclude without a slash matches basenames only, so
+# tests/tmp-pack11/x.py, docs/.tmp-x/y.md and a stray
+# __pycache__/x.py rode the patterns above into the sdist (the
+# root tmp-*/ dirs were never included, which hid the class).
+# One pattern per depth, same as .showproof-evidence above.
+# A committed example badge.svg ships via *.svg above; the
+# generated examples/*/.showproof/badge.svg stays excluded by
+# the */.showproof/* guards.
+global-exclude */tmp-*/* */tmp-*/*/* */tmp-*/*/*/*
+global-exclude */.tmp*/* */.tmp*/*/* */.tmp*/*/*/*
+global-exclude */__pycache__/* */__pycache__/*/*
