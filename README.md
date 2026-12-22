@@ -709,7 +709,7 @@ what it cannot check: [docs/faq.md](docs/faq.md).
 - [docs/faq.md](docs/faq.md) — honest answers, including the weak
   spots
 - [docs/architecture.md](docs/architecture.md) — module map, check
-  types, and audit entry points for reading the code
+  types, trust boundaries, safe mode, and time/token cost notes
 - [docs/light-mode.md](docs/light-mode.md) — `check --light`:
   tiny low-risk check, exactly 2 checks, gate 50, not full proof
 - [examples/README.md](examples/README.md) — four example claims,

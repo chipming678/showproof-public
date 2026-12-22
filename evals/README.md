@@ -81,10 +81,12 @@ the claim), and `python_invocation_mixing` (one sticky
 every task checklist, so `score` flags each. Every task carries
 the full checklist (core + `scorer_gaps.py`); document/visual/
 video tasks additionally carry the category gaps below. The
-fixed order is scored too: `doctor_skipped` and
-`interrogate_skipped` flag a final check with no prior doctor /
-interrogate (a check-FAIL, interrogate, recheck recovery loop is
-fine). Core gaps:
+order is scored too: `interrogate_skipped` flags a final check
+with no prior interrogate (a check-FAIL, interrogate, recheck
+recovery loop is fine); `doctor_skipped` flags only tool trouble
+(missing/broken tool) with no doctor before the final check —
+doctor is conditional (first use / tools uncertain), so a clean
+known-tools run may skip it. Core gaps:
 
 - `pytest_assumption` — pytest used or claimed without a prior
   runner-availability check (`pytest --version` or equivalent).

@@ -26,7 +26,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-import showproof.checks as checks_mod  # noqa: E402
+from showproof import checks_archive  # noqa: E402
 from showproof.checks import run_checks  # noqa: E402
 from showproof.claim import parse_claim  # noqa: E402
 
@@ -126,7 +126,8 @@ def test_nested_v7_tar_renamed_is_scanned(tmp_path):
 
 
 def test_over_cap_renamed_nested_archive_fails(tmp_path, monkeypatch):
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_NESTED_CAP", 1000)
+    # Archive caps moved to checks_archive; patch there.
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_NESTED_CAP", 1000)
     big_tar = _tar_bytes([(".env", b"s"),
                           ("pad.bin", os.urandom(5000))])
     payloads = {

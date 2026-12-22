@@ -56,7 +56,8 @@ import zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from showproof import (  # noqa: E402
-    checks, compare, explain, history, report, strength)
+    checks, checks_data, compare, explain, history, report,
+    strength)
 
 
 class _CountingPattern:
@@ -463,7 +464,9 @@ def test_data_csv_credential_shape_and_types(tmp_path, monkeypatch):
         calls.append(name)
         return real_is_credential(name)
 
-    monkeypatch.setattr(checks, "_is_credential_name", counting)
+    # _check_data moved to checks_data; patch where it looks up
+    # _is_credential_name/_NUMBER_RE.
+    monkeypatch.setattr(checks_data, "_is_credential_name", counting)
     evidence, failures = checks._check_data(
         {"path": str(dataset), "min_rows": 500,
          "column_types": {"id": "int", "value": "number"}},
@@ -497,7 +500,7 @@ def test_number_type_int_first(monkeypatch):
             return self.real.match(text)
 
     number_re = CountingMatch(checks._NUMBER_RE)
-    monkeypatch.setattr(checks, "_NUMBER_RE", number_re)
+    monkeypatch.setattr(checks_data, "_NUMBER_RE", number_re)
     assert checks._value_matches_type("42", "number", "csv")
     assert checks._value_matches_type("-7", "number", "csv")
     # Integer literals never reach the number pattern.

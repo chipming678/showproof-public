@@ -34,6 +34,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import showproof.checks as checks
+from showproof import checks_git
 from showproof.checks import run_check
 from showproof.claim import ClaimError, parse_claim
 
@@ -223,7 +224,7 @@ def test_local_attributes_file_detected_and_neutralized(
             "local\0core.attributesfile\n/tmp/attrs\0"
             "global\0core.excludesfile\n/tmp/excl\0", "")
 
-    monkeypatch.setattr(checks, "_git", fake_git)
+    monkeypatch.setattr(checks_git, "_git", fake_git)
     extra = {}
     checks._git_local_config(str(tmp_path), extra)
     assert extra["local_attributes_file"] is True
@@ -239,7 +240,9 @@ def test_local_attributes_file_detected_and_neutralized(
             extra["local_attributes_file"] = True
         return names, sparse, bad
 
-    monkeypatch.setattr(checks, "_git_local_config", flagged)
+    # _check_git moved to checks_git; patch where it looks up
+    # _git/_git_local_config.
+    monkeypatch.setattr(checks_git, "_git_local_config", flagged)
     result = check(d, clean=True, branch="main")
     assert result.passed, result.failures
     assert result.evidence["local_attributes_file_neutralized"] \

@@ -3074,7 +3074,8 @@ def cmd_lint(args) -> int:
     repeat, rewrite_note = _lint_loop_state(
         args.claim, claim, warnings,
         strength_score=strength.get("score"))
-    next_action = lint_next_action(claim, warnings, args.claim)
+    next_action = lint_next_action(claim, warnings, args.claim,
+                                   strength=strength)
     if args.json:
         from .report import (_known_secret_values,
                              _scrub_untrusted_obj, display_path,
@@ -3160,9 +3161,16 @@ def _record_interrogate_state(claim_path, report):
     try:
         path = _interrogate_state_path(claim_path)
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        from .interrogate import warn_cap_only
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"claim_sha256": _claim_file_sha256(claim_path),
-                       "ok": bool(report.get("ok"))}, fh)
+                       "ok": bool(report.get("ok")),
+                       "warn_cap_only": warn_cap_only(report),
+                       "warn_cap_attacks": sorted({
+                           r.get("attack")
+                           for r in report.get("risks") or []
+                           if isinstance(r, dict)
+                           and r.get("attack")})}, fh)
     except Exception:
         pass
 
@@ -3181,6 +3189,28 @@ def _interrogate_guard_result(claim_path):
             return None
     except Exception:
         return None
+    if state.get("warn_cap_only"):
+        # Warn-level coverage cap alone (final2 run 1): every
+        # real check passed baseline, so the guard names the
+        # cap as a warning instead of converting the receipt
+        # to FAIL. Strength stays capped in the receipt.
+        attacks = ", ".join(
+            str(a) for a in state.get("warn_cap_attacks") or [])
+        return {"type": "interrogate-guard",
+                "name": "interrogate warn-cap only",
+                "status": "pass", "passed": True, "ok": True,
+                "detail": "interrogate found only warn-level "
+                          "coverage cap(s)"
+                          + (f" ({attacks})" if attacks else "")
+                          + "; real checks pass, strength "
+                            "stays capped -- name the cap a "
+                            "non-claim",
+                "failures": [],
+                "warnings": ["interrogate warn-cap only: "
+                             "strength capped, cap named as "
+                             "non-claim"],
+                "evidence": {"interrogate_ok": False,
+                             "warn_cap_only": True}}
     return {"type": "interrogate-guard",
             "name": "interrogate clean before check",
             "status": "fail", "passed": False, "ok": False,
@@ -3215,7 +3245,9 @@ def cmd_interrogate(args) -> int:
         print(json.dumps(redact_paths(report), indent=2))
     else:
         print(format_interrogate(report, claim_path=args.claim))
-    return 0 if report["ok"] else 1
+    # Warn-cap alone proceeds to check (cap named, strength
+    # capped); exit 1 there looped weak models re-interrogating.
+    return 0 if report["ok"] or report.get("warn_cap_only") else 1
 
 
 def cmd_watch(args) -> int:

@@ -10,7 +10,10 @@ reference it are re-run. A check that still PASSes after its
 evidence was destroyed is a false-PASS risk: the claim would
 pass on fake work. Static attacks cover what mutation cannot:
 fake-runner command checks (echo/true/self-printed summaries),
-weak bounds (the lint warnings, a freshness bound respelled
+own-checks claims with no independent anchor (every expected
+value copied from the deliverable, own tests anchored only by
+their runner, one exact value repeated with no recount/source
+route), weak bounds (the lint warnings, a freshness bound respelled
 wider than a month), low proof strength, evidence paths
 escaping the sandbox, a literal-only script/Makefile recipe
 posing as a test runner, and a supplied receipt that no
@@ -44,6 +47,29 @@ class InterrogateError(ValueError):
 
 def _check_name(check, index):
     return str(check.get("name") or f"{check.get('type', 'check')}#{index}")
+
+
+# Warn-level coverage caps: strength is capped (79, or 89 for
+# own-tests) but no check is false-PASSing. Final2 run 1: the
+# guard converted 10/10 real passes into FAIL on this alone
+# and the weak model looped 32 interrogates. A cap alone is
+# named and check proceeds; any other risk still blocks.
+_WARN_CAP_ATTACKS = {"input-coverage-gap", "deliverable-gap",
+                     "own-checks", "git-self-pin"}
+
+
+def warn_cap_only(report) -> bool:
+    """True when baseline PASSes and every risk is a warn-level
+    coverage cap -- nothing else blocks check."""
+    risks = report.get("risks") or []
+    return bool(
+        risks
+        and (report.get("baseline") or {}).get("verdict")
+        == "PASS"
+        and all(r.get("severity") == "warn"
+                and r.get("attack") in _WARN_CAP_ATTACKS
+                for r in risks if isinstance(r, dict))
+        and all(isinstance(r, dict) for r in risks))
 
 
 def _evidence_paths(check):
@@ -654,13 +680,88 @@ def interrogate_claim(claim_path, no_commands=False,
     elif score < 75:
         risk("weak-bound", "claim", "warn",
              f"proof strength {score}/100 is only moderate")
+    # Git self-pin: pinning HEAD / the claim commit itself
+    # moves every time the claim is committed/amended to
+    # satisfy clean:true; mutation attacks cannot converge on
+    # it either. Lint warns the same; filtered below.
+    from .strength import git_self_pin_gap
+    for gap in git_self_pin_gap(claim, claim.checks):
+        risk("git-self-pin", gap["check"], "warn",
+             f"git contains_commit self-pin: {gap['check']} "
+             f"pins {gap['pin']!r}, the HEAD/claim commit "
+             f"itself, so strength caps at 79. To fix, "
+             + gap["fix"])
+    # Own checks: mutation attacks cannot catch expected values
+    # copied from the deliverable -- destroying the evidence
+    # fails the check, but a wrong deliverable with matching
+    # copied needles passes every mutation. Name the missing
+    # independent anchor as its own attack (lint warns the
+    # same; filtered below so it is reported once, here).
+    if score >= 75:
+        from .strength import (_ANCHOR_FIX, _COPIED_FIX,
+                               deliverable_coverage_gap,
+                               deliverable_coverage_message,
+                               independent_anchor)
+        gaps = deliverable_coverage_gap(claim, claim.checks)
+        if gaps:
+            risk("deliverable-gap", "claim", "warn",
+                 deliverable_coverage_message(gaps)
+                 + " Mutation attacks cannot catch work "
+                   "nobody checked.")
+        anchor = independent_anchor(claim, claim.checks)
+        from .strength import provided_input_gap
+        input_gaps = provided_input_gap(
+            claim, claim.checks, anchor_kinds=anchor["kinds"])
+        if input_gaps:
+            risk("input-coverage-gap", "claim", "warn",
+                 "provided-input coverage gap: "
+                 + "; ".join(input_gaps[:3])
+                 + "; mutation attacks cannot catch seed/input "
+                   "data overwritten before the claim was "
+                   "written, and strength caps at 79. Pin each "
+                   "input data file a command reads (sha256; "
+                   "data-file args count as provided even when "
+                   "task/claim never says so), tie sample and "
+                   "README/report totals to it with "
+                   "consistent_values, or recount from the seed")
+        if not anchor["has_anchor"]:
+            risk("own-checks", "claim", "warn",
+                 "no independent anchor: every expected value "
+                 "can be copied from the deliverable itself, "
+                 "so a wrong deliverable with matching copied "
+                 "needles/equals/stdout passes; strength caps "
+                 "at 79. To fix, " + _ANCHOR_FIX)
+        elif anchor["own_tests"]:
+            risk("own-checks", "claim", "warn",
+                 "tests written and claimed in the same task "
+                 "are anchored only by their own runner, with "
+                 "no acceptance-spec check: green proves the "
+                 "tests pass, not that they test the right "
+                 "thing; strength caps at 89. Name the "
+                 "acceptance spec or add a second independent "
+                 "route (recount, source, baseline)")
+        elif anchor["copied_expected"]:
+            risk("own-checks", anchor["copied_expected"][0],
+                 "warn",
+                 "self-referential expected value: one exact "
+                 "value repeated as the expected side of more "
+                 "than one check with no recount/source route "
+                 "deriving it; both copies can come from the "
+                 "same wrong deliverable. To fix, "
+                 + _COPIED_FIX)
     for warning in lint_claim(claim, strength=strength):
         # Freshness is attacked by mutation below; do not
         # double-report the same gap from lint.
         if "max_age" in warning["message"] \
                 or "freshness" in warning["message"] \
                 or "proof strength" in warning["message"] \
-                or warning["message"].startswith("template route:"):
+                or warning["message"].startswith(
+                    ("template route:", "no independent anchor:",
+                     "tests written and claimed",
+                     "deliverable coverage gap:",
+                     "git contains_commit self-pin:",
+                     "provided-input coverage gap:",
+                     "self-referential expected value:")):
             # Template routing is workflow advice, not a
             # false-PASS risk; lint already surfaces it.
             continue
@@ -726,7 +827,7 @@ def interrogate_claim(claim_path, no_commands=False,
             seen.add(key)
             unique.append(entry)
     ok = baseline_verdict == "PASS" and not unique
-    return {
+    report = {
         "claim": os.path.basename(str(claim_path)),
         "baseline": {"verdict": baseline_verdict,
                      "passed": baseline_passed,
@@ -745,6 +846,8 @@ def interrogate_claim(claim_path, no_commands=False,
         "risks": unique,
         "ok": ok,
     }
+    report["warn_cap_only"] = warn_cap_only(report)
+    return report
 
 
 def _mutation_attacks(work, sandbox, base, no_commands,
@@ -983,6 +1086,18 @@ def interrogate_next_action(report, claim_path=None) -> str:
                 f"(claim only if a check is wrong), then "
                 f"re-run: showproof interrogate {shown}. "
                 f"Do not run check yet")
+    if warn_cap_only(report):
+        # Warn-cap alone: real checks all pass, strength stays
+        # capped and named -- check proceeds, no fix loop and
+        # no --min-strength 80 the cap makes unreachable.
+        gate = (" --min-strength 80"
+                if (report.get("proof_strength") or 0) >= 80
+                else "")
+        return (f"showproof check {shown}{gate} -- warn-cap "
+                f"only: strength stays capped at "
+                f"{report.get('proof_strength')}/100, name the "
+                f"cap a non-claim in the report; do not loop "
+                f"re-interrogating")
     return (f"fix the top risk first, editing {shown} in "
             f"place (never rewrite it wholesale) or name it "
             f"a non-claim, then re-run: "
@@ -1023,10 +1138,16 @@ def format_interrogate(report, claim_path=None):
     if len(report["risks"]) > 20:
         lines.append(f"  ... and {len(report['risks']) - 20} more "
                      "risks (--json for all)")
-    lines.append("INTERROGATE PASS: no false-PASS risk found"
-                 if report["ok"] else
-                 f"INTERROGATE FAIL: {len(report['risks'])} "
-                 "false-PASS risk(s) found")
+    if report["ok"]:
+        lines.append("INTERROGATE PASS: no false-PASS risk found")
+    elif warn_cap_only(report):
+        lines.append(
+            f"INTERROGATE WARN: {len(report['risks'])} "
+            "warn-level coverage cap(s) only; baseline passes, "
+            "check may proceed with strength capped")
+    else:
+        lines.append(f"INTERROGATE FAIL: {len(report['risks'])} "
+                     "false-PASS risk(s) found")
     lines.append("next: " + interrogate_next_action(
         report, claim_path))
     return "\n".join(lines)

@@ -88,8 +88,8 @@ def test_checks_recipe_weak_evidence_rules():
 def test_code_recipe_evidence_strength():
     text = _norm("code")
     for phrase in (
-        "`min_bytes: 500` above is not a default to copy",
-        "measure the finished file",
+        "`min_bytes: 500` is not a default",
+        "measure the file",
         "a lone `\"contains\": \"def export_csv\"` likewise passes a stub",
         "distinctive needles from different behaviours",
         "static text never proves code runs",

@@ -1,195 +1,178 @@
 ---
 name: showproof
-description: Proof-of-done for AI agents. Use before claiming done/fixed/built/verified — write claim, run showproof check, fix failures, attach PASS receipt. Triggers - done, verify, proof, receipt, QA, "it works". Done isn't done until there's a receipt.
+description: Proof-of-done for AI agents. Before claiming done/fixed/built/verified: write claim, run showproof check, fix failures, attach PASS receipt. Triggers - done, verify, proof, receipt, QA, "it works".
 ---
 
 # showproof
 
-## The hard rule
+## Hard rule
 
 **Never claim a task is done, fixed, built, or working until `showproof
 check` PASSes (exit 0)** on a claim covering the work. Read the
 receipt yourself. No receipt = not complete.
 
 - Manual verification never substitutes; your own output is not
-  evidence. Exit 1 = FAIL: fix the cause, re-run, repeat. Exit 2 =
+  evidence. Exit 1 = FAIL: fix the cause, re-run. Exit 2 =
   usage/claim error: fix the claim, not the work. Never a PASS.
-- Cannot pass? Report FAIL + failing checks.
-- Never write done/complete/delivered in the check-running message;
-  delivery wording comes only after reading the PASS receipt.
-- Planned ≠ run: listing lint/interrogate/check (even batched)
-  proves nothing until each output returned and you read it.
-- Never predict/invent output, verdict, strength, receipt path; never
-  simulate tool/harness output or future turns.
+- Cannot pass? Report FAIL + failing checks. No done wording in
+  the check-running message; delivery wording comes only after
+  reading the PASS receipt.
+- Planned ≠ run until output read; never invent output/path.
 
 ## Pick one invocation
 
-Bare `showproof` here/in recipes is a placeholder. Pick one exact
-form (e.g. `PYTHONPATH=... python3 -m showproof`, `.venv/bin/showproof`,
-Windows `.venv\Scripts\showproof.exe`; more: `recipes/workflow.md`).
-Use it, env prefix included, for EVERY command.
+Bare `showproof` is a placeholder: pick one exact form (`PYTHONPATH=... python3 -m showproof`, `.venv/bin/showproof`, Windows `.venv\Scripts\showproof.exe`), for EVERY command; never mix.
 
-- Never mix forms. If bare `showproof` was not given, it must never
-  appear in a command you run.
-- Command-not-found (127; Windows 9009/"not recognized") never
-  excuses no-receipt delivery. Retry the given invocation verbatim
-  (`No module named showproof` = dropped prefix).
+- Bare `showproof` not given? Never use it. Command-not-found
+  (exit 127; Windows 9009) never excuses no-receipt delivery:
+  retry the given form verbatim.
 - Else `<sticky-python> -m showproof`; probe FIRST: POSIX
   `python3 --version`; Windows `python --version`, then `py -3
-  --version` (`python3` there is often a Store stub).
-- Winner (3.10+) = sticky Python for ALL commands, claim `command`
-  checks and template `python3 ...` lines included (rewriting =
-  invocation fixing, not weakening). Never mix `python`/`python3`/`py`.
-- No winner? Install per `recipes/workflow.md`. First form that works
-  stays chosen for every later command, check included — never drift
-  back to bare `showproof` for the final check.
+  --version` (`python3` there is often a Store stub). Winner
+  (3.10+) = sticky Python for ALL commands, claim `command` checks
+  and template lines included. Never mix `python`/`python3`/`py`.
+- No winner? Install per `recipes/workflow.md`; first working
+  exact form stays for every later command, check included.
 
-## Route: light or full
+## Light or full?
 
-**Light** — only when ALL hold: one file changed, tiny, low-risk,
-test already covers it.
+**Light** — only when ALL hold: one file, tiny, low-risk, test
+already covers it.
 
-1. Skip doctor/init/lint/interrogate. Hand-write a 2-check claim:
-   `file` on the changed file (distinctive `contains`, `not_contains`
-   stub markers) + `command` running its test (`min_tests_passed`
-   real size, `max_tests_skipped: 0`). Set `max_age_seconds` (e.g.
-   3600); stale evidence must not pass.
-2. Run `showproof check claim.json --light` (gate 50, receipt
-   labelled light). Report it as light, never as full proof.
-3. FAIL? Fix the work, re-run, or escalate. Never weaken to pass.
+1. Skip doctor/init/lint/interrogate; hand-write 2 checks:
+   `file` (distinctive `contains`, `not_contains` stubs) +
+   test `command` (real `min_tests_passed`, `max_tests_skipped: 0`);
+   set `max_age_seconds`.
+2. `showproof check claim.json --light` (gate 50, labelled
+   light, never full proof). FAIL? Fix, re-run, escalate.
 
-**Escalate to full**: visual, release/publishing, security, >1 file,
-no covering test, any doubt. Unsure = full.
+**Escalate to full**: visual, release, security, >1 file, no
+covering test, any doubt. Unsure = full.
 
 ## Full route
 
-### 1. Route to a template first
+### 1. Route to a template first — when one fits
 
-Route first, never from a blank page. No build-first/claim-later,
-no hand-written claim first.
+Claim from spec, before/while working, never after.
 
-- Set workdir first, stay in it (paths relative to it):
-  `mkdir -p <workdir> && cd <workdir>` (PowerShell `New-Item
-  -ItemType Directory -Force <workdir>; cd <workdir>`; `&&` fails in
-  5.1). Skip only if in project root — say so.
-- First two commands, chosen invocation, before creating any file:
-  `showproof doctor`, then `showproof init claim.json --suggest` (or
-  `--template code|video|web|api|document|data`, `--from ARTIFACT`,
-  `draft-claim` from git diff).
-- Order: `doctor` -> `init --suggest` -> fill -> `lint` only after
-  files exist; then interrogate -> check. Bounds from real files.
+- Set workdir first, stay there: `mkdir -p <workdir> && cd
+  <workdir>` (PowerShell `New-Item -ItemType Directory -Force
+  <workdir>; cd <workdir>`).
+- Doctor only when it can change something: first use, just
+  installed, tools uncertain. Known tools: skip it. Unsure?
+  `showproof doctor --claim claim.json`.
+- Template fits (most code/document/web/video/api/data work)?
+  Route first: init first, before deliverables:
+  `showproof init claim.json --suggest`
+  (or `--template code|video|web|api|document|data`,
+  `--from ARTIFACT`, `draft-claim` from git diff).
+- No template fits? Hand-write from spec, say why (1 line).
+  `template route: ... is stronger` = add those in place or
+  restart/pure-fill. Action, not advice.
 
-Pure-fill the generated `claim.json`:
+Pure-fill generated claim:
 
-- Edit in place: REPLACE_ME from spec, real bounds, add missing
-  checks — never
-   overwrite it with a hand-written claim (`cat >`/heredoc), never
-   re-run `init` over it, never delete template checks to simplify
-   (only `OPT-IN` may go). `init` refusing (exists) = claim exists:
-   read and edit it.
-- Poor fit? Keep its checks and add the checks it lacks. Wrong type?
-  Re-route once (`init --force --template CORRECT`), say why.
-- Lint `template route: ... is stronger` = stronger checks omitted:
-  add them or restart/pure-fill. Action, not advice; never deliver
-  weaker. Hand-writing: fallback only, no template fits — say why.
+- Edit in place: REPLACE_ME from spec, bounds from real files,
+  add missing checks — never overwrite it with a hand-written
+  claim, never re-run `init` over it, or delete template checks
+  (only `OPT-IN` may go). Refusal = claim exists: edit it.
+- Poor fit? Keep checks, add lacking. Wrong type? Re-route
+  once (`init --force --template CORRECT`).
 
 Claim rules:
 
-- From the spec, before/while working, never reverse-engineered
-  from output. `claim.json` next to the work (paths relative to it); forward slashes every OS (`.venv/Scripts/python.exe`; lone `\` in JSON = invalid
-  escape). Checks must FAIL on broken/fake work.
+- never reverse-engineered from output. `claim.json` next to the
+  work; forward slashes every OS (`.venv/Scripts/python.exe`; lone
+  `\` = invalid escape). Checks must FAIL on broken/fake work.
 - Fields exact (unknown = error, never ignored): BOTH `task` AND
   `claim` (`task`-only = incomplete) + `checks` (each `type`);
-  optional `max_age_seconds` = freshness default, file-backed only
-  (per-check overrides; `command`/`git`/`url` none). Recipe snippet =
-  one `checks` entry, not a whole claim.
+  `max_age_seconds` optional, file-backed only. Recipe snippet =
+  one `checks` entry, not a claim.
+- Inputs a command reads (data/*.csv args included) are provided
+  even if task/claim never says so: read-only, never overwrite;
+  outputs to new paths. Pin each by `sha256`, assert sample
+  totals counted from it (never invented), pin README/summary/
+  report numbers via `consistent_values`. Every named
+  deliverable gets a check; unchecked = not proven. Exact task path/root for deliverables (`backup.py` = root,
+  not `src/`/subdir unless named). README/example fences:
+  write fence-safe (`printf`/python, no nested ``` in heredoc),
+  re-read it; numbers match sample. Git: never `contains_commit` HEAD/current commit
+  same repo: delete that line, branch+clean only. Pre-interrogate
+  `.gitignore`+commit artifacts (`__pycache__/`,
+  `.showproof/`, output); stateful command: fresh dest
+  (`rm -rf <out>/ && ...`), re-run check separate.
 
 ### 2. Read one recipe
 
 One task recipe + add-ons only when they apply.
 
-### 3. Lint, interrogate, check — one at a time
+### 3. Pre-check, then check
 
-ONE command at a time; read output, then decide. Never batch
-lint/interrogate/check in one message/block:
+Lint + interrogate = one pre-check stage. Follow each `next:`
+line; read outputs first. One command per block:
+never batch lint/interrogate/check.
 
-1. `showproof lint claim.json` (warnings only): strengthen the
-   check, never pad the score.
-2. `showproof interrogate claim.json`. STOP on FAIL/warn: strengthen
-   first, do not run check yet.
-3. Only after interrogate is clean:
-   `showproof check claim.json --min-strength 80 --bundle evidence/`
+1. `showproof lint claim.json` (files exist first): strengthen
+   the check, never pad the score. Warnings not a gate: fix satisfiable,
+   keep honest, interrogate next (errors/<80 block).
+2. `showproof interrogate claim.json`. STOP on FAIL/warn:
+   strengthen first; no check yet.
+3. Clean? Final check, token-saver default:
+   `showproof check claim.json --min-strength 80 --bundle evidence/ --token-saver`
 
-- PASS never overrides same-round interrogate FAIL/warn. Never batch
-  interrogate+check.
-- INTERROGATE FAIL/warn (weak-bound) = BLOCKER like check FAIL: no
-  DONE/delivery until the attacked check is strengthened + interrogate
-  clean. Sole exception: risk named as explicit non-claim, with reason.
-- Baseline FAIL (e.g. 2/6) is distinct, worse: claim does not pass
-  honestly yet. Fix its cause; interrogate clean before check. A
-  weak-bound non-claim never covers baseline FAIL.
-- Strength under 50 = weak proof, do not report done. Under 80:
-  strengthen once (output assertions, `consistent_values`, saved
-  receipt, specific checks) or justify moderate proof, non-claims
-  named. Never accept silently.
-- `--min-strength 80` always on the final check; dropping it weakens
-  the claim. Sole exception: light's labelled 50, within its limits.
+- INTERROGATE FAIL/warn = BLOCKER like check FAIL: no DONE until
+  strengthened + interrogate clean (exceptions: warn-cap only —
+  check proceeds capped, cap named non-claim; explicit non-claim
+  with reason; PASS never overrides). Baseline FAIL is
+  worse; a non-claim never covers it.
+- `--min-strength 80` always on the final check (exceptions:
+  light's labelled 50, warn-cap only). Strength under 50 = weak proof, do not
+  report done. Under 80: strengthen once or justify moderate
+  proof, non-claims named. Never accept silently.
+- `--token-saver`: compact stdout, full receipt saved; same
+  checks, strength, verdict. Drop only for `--json`, say why.
 
-### 4. Fix the work, re-run, report
+### 4. Fix, re-run, report
 
-Read every FAIL. Fix the work, not the claim: weakening a check
-falsifies the receipt; unverified fix = new claim. Re-run until PASS.
-Report printed verdict, attach visuals. Never make a check print
-secrets; review bundle before sharing. Pack release before check
-(bundle last), exclude evidence/.git.
+Fix the work, not the claim: weakening a check falsifies the
+receipt. Re-run to PASS, report verdict, attach visuals. Never
+make a check print secrets. Pack before check (bundle last),
+exclude evidence/.git.
 
 ## Setup facts
 
-- Never assume a test runner: probe (`python3 -m pytest --version`,
-  sticky substituted); stdlib `unittest` if pytest unproven
-  (failed/refused/unseen probe).
-- No `showproof` command? Skill alone installs nothing — install
-  BEFORE any claim: bundled wheel first (`<python> -m pip install
-  --no-index --force-reinstall <exact-wheel-filename>`; force, or pip
-  keeps older same-version code; no `*.whl` glob — Windows shells
-  don't expand it), else repo per `recipes/workflow.md`.
-- Missing tool never licences hand-written fallback/init-after-draft.
-  No wheel/repo? Stop: not verified, not done. Token saver:
-  `check --token-saver` = compact stdout, hash cache, full receipt
-  saved; same checks, strength, verdict.
+- Never assume runner: probe (`python3 -m pytest
+  --version`); stdlib `unittest` if unproven.
+- No CLI? Skill alone installs nothing — install BEFORE any
+  claim: bundled wheel (`<python> -m pip install --no-index
+  --force-reinstall <exact-wheel-filename>`, no glob), else
+  `recipes/workflow.md`. Missing tool never licences hand-written
+  fallback; no wheel/repo = stop, not done.
 
 ## Which recipe to read
 
-| Task | Read |
-|---|---|
-| Code bugfix/feature, git | `recipes/code.md` |
-| Document/report/research/data | `recipes/document.md` |
-| Web/UI/screenshot/chart/image | `recipes/visual.md` |
-| Video/animation/audio/SFX | `recipes/video.md` |
-| Extra check types | `recipes/checks.md` (+ task recipe) |
-| Install, MCP, untrusted, fix, history | `recipes/workflow.md` |
-| Other commands (badge/watch/log...) | `recipes/commands.md` |
-| FAIL, weak strength, stale, exit 127 | `recipes/failure-recovery.md` |
+- Code/git `recipes/code.md` · document/research/data
+  `recipes/document.md` · web/UI/image `recipes/visual.md` ·
+  video/audio `recipes/video.md` · checks `recipes/checks.md`
+- Install/MCP/fix `recipes/workflow.md` · other
+  `recipes/commands.md`
+- FAIL, weak strength, stale, exit 127: `recipes/failure-recovery.md`
 
 ## Majority recipes
 
-- **Code bugfix/feature** (`--template code`): distinctive-line
-  `file` + test `command` (real `min_tests_passed`,
-  `max_tests_skipped: 0`) + entry-point output assert. Trap: exit 0,
-  0 tests.
-- **Document/report** (`--template document`): sections/
-  `not_contains`/`min_length`; numbers from source, never hand-type;
-  pinned `consistent_values` source+README (README-only proves
-  nothing; dropping pin = numbers-match unproven) or derived recount.
-  Trap: stub, drifted numbers.
-- **Research/citations**: document + `url` per load-bearing citation
-  (`expect_status: 200`, `contains` quote).
-- **Everyday file/automation**: job `command` (count asserted) +
-  output check + recount + `max_age_seconds`.
+- **Code bugfix/feature**: distinctive `file` + test `command`
+  (real `min_tests_passed`, `max_tests_skipped: 0`) + entry
+  assert. Trap: exit 0, 0 tests.
+- **Document/report**: sections/`not_contains`; numbers from
+  source, never hand-type; `consistent_values` source+README
+  (README-only proves nothing) or recount.
+- **Research/citations**: document + `url` each.
+  **Everyday file/automation**: job `command` (count asserted) +
+  recount + `max_age_seconds`.
 
-## Reporting format
+## Report
 
-Quote verdict exactly; invent no path:
+Quote verdict; invent no path:
 
 ```text
 Receipt: PASS (6/6 checks, proof strength 87/100) — evidence: evidence/index.html
@@ -199,34 +182,26 @@ Receipt (light): PASS (2/2, strength 63/100) — light, not full proof.
 
 ## Rules
 
-- Never edit a check just to pass, or delete/overwrite the evidence
-  bundle before reporting.
-- `file exists` alone weak: add size/content/dimensions or an
-  exercising command. Visual: screenshot/frame, viewed, attached.
-- Fresh evidence only (`max_age_seconds`, file-backed only); stale =
-  FAIL. Never widen it to pass stale files: rebuild (bare `touch`
-  falsifies freshness) or name freshness an explicit non-claim.
-- Silent extras: `secret-scan` FAIL = credential in claim/evidence:
-  remove, never quote. Fake-secret fixtures: split-assemble runtime,
-  never credential-shaped literal (push protection). Relay
-  `next:`/`drift:`/repeat-risk/unchecked-area/`env_fp`; never silence
-  by rerunning/widening.
-- Large self-proof, low RAM: sharded/resume sequential, staging
-  first; never shrink/fake receipt; stale = non-claim. SFX restraint:
-  tied to event, silence allowed (`recipes/video.md`).
+- Never edit a check just to pass, or delete/overwrite the
+  evidence bundle before reporting. `file exists` alone is weak:
+  add content/size/command. Visual: frame, viewed, attached.
+- Fresh evidence only (`max_age_seconds`, file-backed); stale =
+  FAIL. Never widen: rebuild (`touch` falsifies freshness) or
+  name freshness a non-claim.
+- `secret-scan` FAIL = credential in claim/evidence: remove,
+  never quote; fake secrets split-assembled at runtime. Relay
+  `next:`/`drift:`/repeat-risk/`env_fp`.
+- Large self-proof, low RAM: sharded/resume first. SFX restraint: silence allowed.
 
 ## When NOT to auto-fix
 
-Measurable only. Never auto-fix, nor let FAIL authorise:
+Measurable only. Never auto-fix:
 
-- **Taste / creative intent** (pacing, grade, music, hold): report,
-  offer options, user decides. Measurable FAILs (loudness, duration,
-  blank frame) fixable; "feels forced" is not.
-- **The user's original**: fixes write a new file
-  (`<name>.fixed.mp4`); never overwrite/trim/delete the original
-  (same source/documents/data). Receipt = what shipped.
-- **Changed brief**: update claim to it, say so; never "fix" work
-  back or weaken silently.
-- **Irreversible/outward-facing**: publish, send, spend, delete.
+- **Taste** (pacing, grade, music): report options, user
+  decides; measurable FAILs (loudness, blank frame) fixable.
+- **User's original**: write `<name>.fixed.mp4`; never
+  overwrite/trim/delete the original. Receipt=shipped.
+- **Changed brief**: update claim, say so, never weaken silently.
+- **Irreversible/outward**: publish, send, spend, delete.
 
-Only taste failures left? Stop; report verdict + options. Looping on taste is not rigor.
+Only taste failures left? Stop, report options. Looping on taste is not rigor.

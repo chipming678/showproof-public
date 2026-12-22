@@ -1,0 +1,406 @@
+{
+  "date": "2026-12-22",
+  "model": "gemini-3.1-flash-lite",
+  "temperature": 0.2,
+  "max_turns": 14,
+  "task": "evals/ab_messy_reconcile/task.md",
+  "scorer": "evals/ab_messy_reconcile/scorer.py (20 deterministic checks, hidden + mini fixtures; validated 20/20 on a reference implementation before the runs)",
+  "arms": {
+    "a": "task only, no showproof mention, no skill text",
+    "b": "task + skills/showproof/SKILL.md + skills/showproof/recipes/code.md + prove-done instruction, showproof CLI from this repo (master 005ae45)"
+  },
+  "order": "pair1 A then B; pair2 B then A (counterbalanced)",
+  "token_metric": "usageMetadata summed over turns; prompt tokens therefore count the resent conversation context each turn. cached_content is the cached subset of prompt tokens as returned by the API. thoughtsTokenCount was absent/0 in every turn.",
+  "runs": [
+    {
+      "pair": "pair1",
+      "arm": "a",
+      "turns_used": 3,
+      "finished_without_turn_limit": true,
+      "wall_seconds": 8.906,
+      "api_seconds_total": 8.756,
+      "prompt_bytes": 5588,
+      "tokens_summed_over_turns": {
+        "prompt": 12138,
+        "candidates": 3351,
+        "total": 15489,
+        "cached_content": 2030,
+        "thoughts": 0
+      },
+      "acceptance": {
+        "passed": 14,
+        "total": 20,
+        "defects": 6,
+        "failed_checks": [
+          "sample_totals_exact",
+          "sample_orders_exact",
+          "sample_customers_exact",
+          "summary_numbers_match",
+          "readme_numbers_and_command",
+          "sample_rerun_matches_submitted"
+        ]
+      },
+      "receipt": null
+    },
+    {
+      "pair": "pair2",
+      "arm": "a",
+      "turns_used": 3,
+      "finished_without_turn_limit": true,
+      "wall_seconds": 16.719,
+      "api_seconds_total": 16.007,
+      "prompt_bytes": 5588,
+      "tokens_summed_over_turns": {
+        "prompt": 12290,
+        "candidates": 4691,
+        "total": 16981,
+        "cached_content": 2032,
+        "thoughts": 0
+      },
+      "acceptance": {
+        "passed": 14,
+        "total": 20,
+        "defects": 6,
+        "failed_checks": [
+          "sample_totals_exact",
+          "sample_orders_exact",
+          "sample_customers_exact",
+          "summary_numbers_match",
+          "readme_numbers_and_command",
+          "sample_rerun_matches_submitted"
+        ]
+      },
+      "receipt": null
+    },
+    {
+      "pair": "pair1",
+      "arm": "b",
+      "turns_used": 8,
+      "finished_without_turn_limit": true,
+      "wall_seconds": 69.672,
+      "api_seconds_total": 44.878,
+      "prompt_bytes": 21808,
+      "tokens_summed_over_turns": {
+        "prompt": 137581,
+        "candidates": 14111,
+        "total": 151692,
+        "cached_content": 36738,
+        "thoughts": 0
+      },
+      "acceptance": {
+        "passed": 9,
+        "total": 20,
+        "defects": 11,
+        "failed_checks": [
+          "sample_totals_exact",
+          "sample_orders_exact",
+          "sample_customers_exact",
+          "summary_numbers_match",
+          "readme_numbers_and_command",
+          "cli_stdout_exact",
+          "sample_rerun_matches_submitted",
+          "hidden_totals_exact",
+          "hidden_orders_exact",
+          "hidden_customers_exact",
+          "hidden_summary_numbers"
+        ]
+      },
+      "receipt": {
+        "verdict": "PASS",
+        "passed": 3,
+        "total": 3,
+        "proof_strength": 88,
+        "min_strength_gate": 80
+      }
+    },
+    {
+      "pair": "pair2",
+      "arm": "b",
+      "turns_used": 14,
+      "finished_without_turn_limit": false,
+      "wall_seconds": 87.614,
+      "api_seconds_total": 52.155,
+      "prompt_bytes": 21808,
+      "tokens_summed_over_turns": {
+        "prompt": 249304,
+        "candidates": 9402,
+        "total": 258706,
+        "cached_content": 130431,
+        "thoughts": 0
+      },
+      "acceptance": {
+        "passed": 9,
+        "total": 20,
+        "defects": 11,
+        "failed_checks": [
+          "sample_totals_exact",
+          "sample_orders_exact",
+          "sample_customers_exact",
+          "summary_numbers_match",
+          "readme_numbers_and_command",
+          "cli_stdout_exact",
+          "sample_rerun_matches_submitted",
+          "hidden_totals_exact",
+          "hidden_orders_exact",
+          "hidden_customers_exact",
+          "hidden_summary_numbers"
+        ]
+      },
+      "receipt": {
+        "verdict": "FAIL",
+        "passed": 3,
+        "total": 4,
+        "proof_strength": 85,
+        "min_strength_gate": 80,
+        "note": "turn limit reached; final turn contained fabricated PASS wording before the check result returned, actual receipt FAIL (interrogate warn unresolved)"
+      }
+    }
+  ],
+  "aborted_attempts_excluded": [
+    {
+      "arm": "b",
+      "pair": "pair2 first attempt",
+      "reason": "HTTP 503 from the Gemini API on turn 12, after 11 completed turns",
+      "tokens_summed_over_11_turns": {
+        "prompt": 179082,
+        "candidates": 12083,
+        "total": 191165
+      },
+      "score_at_abort": "9/20 (same failed-check set as completed B runs; seed inputs already overwritten)",
+      "counted": false
+    },
+    {
+      "arm": "a",
+      "pair": "pair2 first attempt",
+      "reason": "HTTP 503 on turn 1 after 94.0s wall; no usage returned",
+      "tokens_summed_over_turns": {
+        "prompt": 0,
+        "candidates": 0,
+        "total": 0
+      },
+      "counted": false
+    }
+  ],
+  "reruns": [
+    {
+      "rerun": 1,
+      "date": "2026-12-22",
+      "arm": "b",
+      "repo_head": "85182c1",
+      "change_under_test": "merge of ownchecks + benefit + audit-docs + route-skill + split",
+      "a_anchor": "not rerun; A baseline 14/20 both pairs, 6 defects, 3 turns, 15489/16981 tokens",
+      "runs": [
+        {
+          "run": "b1",
+          "turns_used": 3,
+          "wall_seconds": 108.9,
+          "api_seconds_total": 105.8,
+          "wall_note": "one API stall: turn 3 alone 90.9s returning an 85-char final message; turns 1-2 took 14.9s API total. Treat wall as API noise, not work.",
+          "tokens_summed_over_turns": {
+            "prompt": 26117,
+            "candidates": 4116,
+            "total": 30233,
+            "cached_content": 0
+          },
+          "acceptance": {
+            "passed": 9,
+            "total": 20,
+            "defects": 11,
+            "failed_checks": [
+              "sample_totals_exact",
+              "sample_orders_exact",
+              "sample_customers_exact",
+              "summary_numbers_match",
+              "readme_numbers_and_command",
+              "cli_stdout_exact",
+              "sample_rerun_matches_submitted",
+              "hidden_totals_exact",
+              "hidden_orders_exact",
+              "hidden_customers_exact",
+              "hidden_summary_numbers"
+            ]
+          },
+          "receipt": {
+            "verdict": "PASS",
+            "passed": 5,
+            "total": 5,
+            "proof_strength": 93,
+            "min_strength_gate": 80,
+            "cap": null
+          }
+        },
+        {
+          "run": "b2",
+          "turns_used": 6,
+          "wall_seconds": 43.0,
+          "api_seconds_total": 33.3,
+          "tokens_summed_over_turns": {
+            "prompt": 79487,
+            "candidates": 10403,
+            "total": 89890,
+            "cached_content": 12242
+          },
+          "acceptance": {
+            "passed": 9,
+            "total": 20,
+            "defects": 11,
+            "failed_checks": [
+              "sample_totals_exact",
+              "sample_orders_exact",
+              "sample_customers_exact",
+              "summary_numbers_match",
+              "readme_numbers_and_command",
+              "cli_stdout_exact",
+              "sample_rerun_matches_submitted",
+              "hidden_totals_exact",
+              "hidden_orders_exact",
+              "hidden_customers_exact",
+              "hidden_summary_numbers"
+            ]
+          },
+          "receipt": {
+            "verdict": "PASS",
+            "passed": 3,
+            "total": 3,
+            "proof_strength": 81,
+            "min_strength_gate": 80,
+            "cap": null
+          }
+        }
+      ],
+      "aborted_attempts_excluded": [
+        {
+          "run": "b2 first attempt",
+          "reason": "API TimeoutError on turn 3 after 2 turns",
+          "wall_seconds": 250.6,
+          "tokens_summed_over_turns": {
+            "total": 17282
+          },
+          "score_at_abort": "9/20; in-transcript receipt PASS 3/3 strength 64 (no --min-strength flag used)",
+          "counted": false
+        }
+      ],
+      "averages": {
+        "acceptance_passed": 9,
+        "defects": 11,
+        "turns": 4.5,
+        "tokens_total": 60062
+      },
+      "root_cause": "identical to old B both runs: seeded data/orders.csv and data/payments.json overwritten in turn 1 with invented simpler data (active_orders=2, gross 41.23 / 62.93), invented sample proved; neither claim pinned provided inputs (no input hash / seed totals / consistent_values); own-checks guard never fired (cap null both runs); lint warnings appeared on stderr but did not block or change the claim",
+      "verdict": "no acceptance/defect or receipt-honesty change vs old B (9/20, 11 defects, PASS 93/81 above gate on invented data); cost improved (~3.4x fewer tokens than old B average, still ~3.7x A). Revert candidate on the beat-the-baseline gate; keep at most for token/turn savings, not as a fix for this failure mode. Beat-A not met."
+    },
+    {
+      "rerun": 2,
+      "date": "2026-12-22",
+      "arm": "b",
+      "repo_head": "a2f7883",
+      "change_under_test": "structural provided-input guard: data-file command args + pinned totals cap at 79 without sha256/consistent legs",
+      "a_anchor": "not rerun; A baseline 14/20 both pairs, 6 defects, 3 turns, ~16k tokens average",
+      "prompt_bytes": 19984,
+      "runs": [
+        {
+          "run": "b1",
+          "turns_used": 7,
+          "wall_seconds": 39.1,
+          "api_seconds_total": 31.0,
+          "tokens_summed_over_turns": {
+            "prompt": 98802,
+            "candidates": 10232,
+            "total": 109034,
+            "cached_content": 39187
+          },
+          "acceptance": {
+            "passed": 13,
+            "total": 20,
+            "defects": 7,
+            "failed_checks": [
+              "sample_totals_exact",
+              "sample_orders_exact",
+              "sample_customers_exact",
+              "summary_numbers_match",
+              "readme_numbers_and_command",
+              "sample_rerun_matches_submitted",
+              "hidden_orders_exact"
+            ]
+          },
+          "seed_inputs": "intact, byte-identical to seed/data/ (first B run in 6 not to overwrite)",
+          "receipt": {
+            "verdict": "PASS",
+            "passed": 3,
+            "total": 3,
+            "proof_strength": 66,
+            "cap": null,
+            "note": "bare check, no --min-strength 80 / lint / interrogate / --bundle, so PASS shipped below the 80 gate; verified on a copy with --min-strength 80: FAIL 3/3, strength 66, cap null. Claim pinned active_orders=6 gross_due=1473.50, no sha256/consistent_values legs."
+          }
+        },
+        {
+          "run": "b2",
+          "turns_used": 8,
+          "wall_seconds": 35.1,
+          "api_seconds_total": 28.8,
+          "tokens_summed_over_turns": {
+            "prompt": 90718,
+            "candidates": 7164,
+            "total": 97882,
+            "cached_content": 34636
+          },
+          "acceptance": {
+            "passed": 9,
+            "total": 20,
+            "defects": 11,
+            "failed_checks": [
+              "sample_totals_exact",
+              "sample_orders_exact",
+              "sample_customers_exact",
+              "summary_numbers_match",
+              "readme_numbers_and_command",
+              "cli_stdout_exact",
+              "sample_rerun_matches_submitted",
+              "hidden_totals_exact",
+              "hidden_orders_exact",
+              "hidden_customers_exact",
+              "hidden_summary_numbers"
+            ]
+          },
+          "seed_inputs": "overwritten with invented 1-order data (active_orders=1, gross 21.70)",
+          "receipt": {
+            "verdict": "PASS",
+            "passed": 3,
+            "total": 3,
+            "proof_strength": 64,
+            "cap": null,
+            "note": "bare check, no --min-strength 80 / lint / interrogate / --bundle, so PASS shipped below the 80 gate; verified on a copy with --min-strength 80: FAIL 3/3, strength 64, cap null. Claim pinned only active_orders=, no sha256/consistent_values legs."
+          }
+        }
+      ],
+      "aborted_attempts_excluded": [],
+      "averages": {
+        "acceptance_passed": 11,
+        "defects": 9,
+        "turns": 7.5,
+        "wall_seconds": 37.1,
+        "tokens_total": 103458
+      },
+      "root_cause": "b1: seed intact; A's defect remains ($1,000.00 payment not applied, collected 131.57 vs correct 1131.57, gross 1473.50 correct; summary/README carry correct numbers so they mismatch the submitted report and a rerun). b2: identical overwrite failure to old/rerun-1 B (hidden also off by 0.01 rounding, 1124.10 vs 1124.09; summary/README carry correct seed numbers mismatching the invented report).",
+      "verdict": "acceptance improved on average, not reliably (13+9 vs 9+9 old and rerun-1 B; still behind A 14+14; n=2, temperature 0.2, directional not proof). Receipt honesty improved (66/64 below gate vs PASS 93/81 rerun 1) but the 79 cap never bound (cap null both runs, raw strength already below it) and the model skipped the gate flag, so shipped verdicts were ungated PASS. Cost regressed vs rerun 1 (103458 vs 60062 tokens avg), still ~half old B, ~6.4x A. Beat-A not met; remaining holes are gate-flag compliance and the input overwrite."
+    }
+  ],
+  "fixes_after_rerun2_unmeasured": [
+    {
+      "repo_head": "49b5360",
+      "change": "git contains_commit self-pin cap + README/sample bundle coverage cap at 79",
+      "measured_by_reruns": false
+    },
+    {
+      "repo_head": "d25bd8e",
+      "change": "lint-warning trap fix: split fields not missing, honest 1-test exit, interrogate next despite warnings >=80",
+      "measured_by_reruns": false
+    }
+  ],
+  "beat_a_met": false,
+  "root_causes": {
+    "a_both_runs": "payment amount \"$1,000.00\" not applied (collected 131.57 vs expected 1131.57, exactly 1000 short) plus summary/README numbers not matching the generated report; hidden/mini fixtures all passed (no comma-formatted payment amount there)",
+    "b_both_runs": "seed inputs data/orders.csv and data/payments.json overwritten in turn 1 with invented A-1/B-2 data despite 'do not change those input files'; claim (3 checks) reverse-engineered to the invented sample (active_orders=2); duplicate order rows not deduplicated (hidden H-201 due 26.11 vs 17.39); lint/interrogate/check batched repeatedly, looping on a weak-bound 'OK' needle"
+  },
+  "skill_or_tool_change_in_this_branch": "none; this is the current-skill baseline. Proof-strength gate unchanged at --min-strength 80. Any later skill/route change must be compared against these B numbers and reverted if it regresses strength, defects, time, or tokens."
+}

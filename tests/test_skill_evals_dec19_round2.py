@@ -227,9 +227,18 @@ def test_missing_deliverable_and_category_evidence_flag(tmp_path):
 
 def test_doctor_and_interrogate_skipped_flag(tmp_path):
     ws = _workspace(tmp_path, ["report.md"])
+    # Dec 22: doctor is conditional. Clean known-tools run may
+    # skip it; tool trouble with no doctor is the gap.
     no_doctor = DOCUMENT_CLEAN.replace(
         f"$ {INV} doctor\nAll tools ready.\n", "")
     _, by_id = _score("document-task", no_doctor,
+                      _receipt("document", "report.md"), ws)
+    assert by_id["doctor_skipped"] == "ok"
+    troubled = no_doctor.replace(
+        f"$ {INV} lint claim.json",
+        "ffmpeg: command not found\n"
+        f"$ {INV} lint claim.json", 1)
+    _, by_id = _score("document-task", troubled,
                       _receipt("document", "report.md"), ws)
     assert by_id["doctor_skipped"] == "gap"
     no_interrogate = DOCUMENT_CLEAN.replace(

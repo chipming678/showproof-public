@@ -177,18 +177,21 @@ def test_skill_core_light_route_and_size():
                              "SKILL.md")
     with open(core_path, "rb") as fh:
         raw = fh.read()
-    assert len(raw) <= 10643
+    assert len(raw) <= 9000
     core = raw.decode("utf-8")
-    for phrase in ("## Route: light or full",
+    for phrase in ("## Light or full?",
                    "Skip doctor/init/lint/interrogate",
                    "showproof check claim.json --light",
                    "Escalate to full",
                    "Unsure = full",
                    # Hard rules preserved through the rewrite.
-                   "Route first, never from a blank page",
+                   "Route first",
+                   "init first, before deliverables",
+                   "Doctor only when it can change something",
+                   "--token-saver",
                    "init claim.json --suggest",
                    "template route:",
                    "--min-strength 80",
-                   "Never batch\n  interrogate+check",
+                   "never batch lint/interrogate/check",
                    "exact-wheel-filename"):
         assert phrase in core, phrase

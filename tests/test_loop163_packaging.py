@@ -133,7 +133,8 @@ def test_zstd_stdlib_import_guarded_for_old_pythons():
     # compression.zstd is 3.14+ stdlib; requires-python starts
     # at 3.10, so the import must stay ImportError-guarded with
     # an honest refusal, never a hard dependency or crash.
-    checks = _read("src/showproof/checks.py")
+    # zstd import lives in the archive runner module.
+    checks = _read("src/showproof/checks_archive.py")
     assert "from compression import zstd" in checks
     guard = checks.split("from compression import zstd")[0]
     assert guard.rstrip().endswith("try:"), guard[-200:]

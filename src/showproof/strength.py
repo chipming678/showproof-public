@@ -154,11 +154,23 @@ example.* slugs and regex alternation branches covered terms
 without asserting them; all closed, and the stemmer now joins
 plural/singular spellings (messages/message, cookies/cookie)
 that read uncovered before.
+Round 12 (own checks): expected values copied from the
+deliverable (needles, equals, entry-point stdout) pass by
+construction however specific they are, so a claim with no
+independent anchor -- runner provenance with a count bound,
+derived recount/fetch, external/source cross-check, baseline/
+pinned commit, external tool judgement, or a measured-spec
+bundle -- caps at 79, below the final gate. Tests the task
+asked to write, anchored only by their own runner with no
+acceptance-spec check, cap at 89. Template shape alone is not
+an anchor; the templates anchor through the recount/runner/
+measured checks inside them.
 """
 from __future__ import annotations
 
 import ast
 import bisect
+import fnmatch
 import functools
 import hashlib
 import heapq
@@ -7785,6 +7797,1799 @@ def _claim_coverage_gap(claim, checks=None):
     return None
 
 
+# --- independent anchor: the agent writes its own checks --------
+#
+# The biggest hole (docs/faq.md): the same agent writes the
+# deliverable, the expected values, and the checks, so a needle
+# copied from its own output, an equals copied from its own
+# summary, and a stdout needle read off its own program all pass
+# by construction -- they prove the artifact says what the agent
+# wrote, not that the value is right. An independent anchor is
+# an assertion whose expected side comes from somewhere other
+# than the deliverable's own text: a test runner with verified
+# provenance and a count bound, a derived recount/fetch that
+# re-reads the evidence by a second route, an external/source
+# cross-check (consistent_values across files, citations, a
+# non-local URL), a baseline/history comparison, an external
+# tool's judgement (compiler/linter/build), or a measured-spec
+# bundle the engine measures against bounds (video/audio/image/
+# screenshot/data shape) rather than copied exact values.
+# Template shape alone is NOT an anchor: copying a template's
+# slots with copied needles is still own-checks (the templates
+# anchor through the recount/runner/measured checks inside
+# them). Static and claim-only, like the rest of strength: this
+# opens nothing, so it cannot prove authorship or that a
+# baseline/spec pre-existed -- it names the missing second
+# route, and the receipt's non-claim stays honest.
+_ANCHOR_FIX = ("add an independent anchor: a template route "
+               "filled with its recount/runner check, a derived "
+               "recount or fetch that re-reads the evidence, "
+               "consistent_values/citations against a source, "
+               "a baseline or pinned commit, or a runner with "
+               "min_tests_passed and verified provenance")
+# Exact sufficient fix for a copied expected value, named in
+# lint/interrogate/strength alike: a weak agent told only
+# "derive it by a second route" loops (R2 final gate, runs
+# 1/3). Either route clears copied_expected (derived-recount /
+# external-source anchor); dropping the duplicate expected
+# side is the honest exit when no second route exists.
+_COPIED_FIX = (
+    "add a recount check that re-reads the evidence, e.g. "
+    "{\"type\": \"command\", \"name\": \"recount\", \"command\": "
+    "\"python3 -c \\\"import json; "
+    "print(json.load(open('<evidence>'))['<key>'], 'recount')\\\"\", "
+    "\"stdout_contains\": \"<value> recount\"}, or a document "
+    "check with \"consistent_values\": [{\"label\": \"<label>\", "
+    "\"value\": <value>, \"files\": [\"<source>\"]}] tying the "
+    "README/report number to its source; or drop the repeated "
+    "expected side from one check and name the value an honest "
+    "non-claim in your report")
+# A numeric summary needle ("Copied: 3, Skipped: 0",
+# "total 128400", "Gross due: $41.23"): label/number pairs
+# only, no prose. Repeated between a README/report check and
+# the entry command's stdout it is the cross-artifact
+# corroboration deliverable coverage demands (README example
+# numbers must match the run), not a self-echo -- R2 final
+# gate: interrogate punished exactly that repetition and the
+# proof loop never terminated. Prose needles, summary
+# equals + stdout, and code-literal needles stay copied.
+_SUMMARY_SEGMENT = (
+    r"(?:[A-Za-z][\w]*(?:[ _][A-Za-z][\w]*){0,2}\s*[:=]?\s*)?"
+    r"[$\u20ac\u00a3\u00a5]?\s*[+-]?\d[\d,]*(?:\.\d+)?%?"
+    r"(?:\s+[A-Za-z][\w]*)?")
+_SUMMARY_NEEDLE_RE = re.compile(
+    r"^\s*" + _SUMMARY_SEGMENT
+    + r"(?:\s*[,;]\s*" + _SUMMARY_SEGMENT + r")*\s*$")
+_DOC_PATH_RE = re.compile(
+    r"(?:^|/)(?:readme|changelog)(?:[._-]|$)"
+    r"|\.(?:md|markdown|rst|txt)$", re.IGNORECASE)
+
+
+def _summary_needle(value) -> bool:
+    return isinstance(value, str) \
+        and bool(_SUMMARY_NEEDLE_RE.match(value.strip()))
+
+
+def _doc_check(check) -> bool:
+    """README/report-style documentation check (not code/data)."""
+    path = check.get("path")
+    return check.get("type") in ("file", "text", "document") \
+        and isinstance(path, str) \
+        and bool(_DOC_PATH_RE.search(path.replace("\\", "/")))
+_DERIVE_PROGRAMS = {"ffprobe", "ffmpeg", "wc", "jq", "curl",
+                    "wget"}
+_TOOL_PROGRAMS = {"tsc", "eslint", "ruff", "mypy", "pyright",
+                  "clippy", "terraform", "kubeval", "hadolint",
+                  "shellcheck", "actionlint", "golangci-lint"}
+# Tests as the deliverable object ("write tests for X", "add
+# unit tests", "expand coverage"), not a feature shipped "with a
+# passing test" -- there the test is the acceptance check.
+_OWN_TESTS_RE = re.compile(
+    r"\b(?:write|writing|add|adding|create|creating|expand|"
+    r"expanding|improve|improving|increase|increasing|"
+    r"backfill|backfilling)\s+(?:\w+\s+){0,2}?(?:tests?|"
+    r"test suite|test coverage|coverage)\b"
+    r"|\b(?:tests?|test suite)\b[^.;]{0,32}\b(?:written|added|"
+    r"created|expanded)\b", re.IGNORECASE)
+_SPEC_PATH_RE = re.compile(
+    r"(?:^|[/_.-])(?:acceptance|spec|specification|"
+    r"requirements?|contract)(?:[/_.-]|$)", re.IGNORECASE)
+_TEST_PATH_RE = re.compile(
+    r"(?:^|/)(?:tests?|__tests__|spec)(?:/|$)"
+    r"|(?:^|[/_.-])test[_.-]"
+    r"|[_.-](?:test|spec)\.[a-z]+$", re.IGNORECASE)
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+def _command_text(check):
+    command = check.get("command", "")
+    if isinstance(command, str):
+        return command
+    if isinstance(command, list):
+        return " ".join(map(str, command))
+    return ""
+
+
+def _first_program(check):
+    segments = _segments(check.get("command", ""))
+    if not segments:
+        return "", []
+    words = _unwrap(segments[0][1])
+    if not words:
+        return "", []
+    program, args = _program_args(words)
+    inner = _shell_inner(program, args)
+    if inner:
+        return _first_program({"command": inner})
+    return program, args
+
+
+def _measured_spec_anchor(check):
+    """Engine-measured bounds, not copied exact values."""
+    ctype = check.get("type")
+    if ctype == "video":
+        dims = (_num(check.get("width")) or _num(
+            check.get("min_width")) or 0) >= 160 and (
+            _num(check.get("height")) or _num(
+                check.get("min_height")) or 0) >= 160
+        return bool(dims
+                    and (_num(check.get("min_duration")) or 0) >= 2
+                    and (check.get("not_static")
+                         or check.get("video_codec")
+                         or check.get("has_audio")))
+    if ctype == "audio":
+        return bool(check.get("not_silent")
+                    and (_num(check.get("min_duration")) or 0) >= 2
+                    and (check.get("min_lufs") is not None
+                         or check.get("max_true_peak_db")
+                         is not None))
+    if ctype == "video-score":
+        return (_num(check.get("min_score")) or 0) >= 65
+    if ctype == "image":
+        return bool(check.get("not_blank")
+                    and (_num(check.get("min_width")) or 0) >= 160
+                    and (_num(check.get("min_height")) or 0) >= 160)
+    if ctype == "screenshot":
+        return bool(check.get("not_blank")
+                    and (_num(check.get("min_width")) or 0) >= 160
+                    and (_num(check.get("min_height")) or 0) >= 160
+                    and (check.get("require_text")
+                         or check.get("no_console_errors")
+                         or check.get("no_horizontal_overflow")
+                         or check.get("no_clipped_elements")))
+    if ctype == "data":
+        columns = check.get("columns") or []
+        types = check.get("column_types") or {}
+        return bool(isinstance(columns, list)
+                    and len(columns) >= 2
+                    and isinstance(types, dict)
+                    and len(types) >= 2
+                    and (_num(check.get("min_rows")) or 0) >= 2)
+    return False
+
+
+def independent_anchor(claim, checks=None, assessed=None):
+    """Independent-anchor audit of a claim (static, claim-only).
+
+    Returns {anchors, kinds, has_anchor, own_tests,
+    copied_expected}. ``anchors`` is ["kind: check-name", ...];
+    ``own_tests`` is True when the task is writing tests and a
+    runner is the only anchor with no acceptance-spec check
+    beside it; ``copied_expected`` names checks repeating one
+    exact expected value with no recount/source route deriving
+    it. Shared by strength (caps), lint (warnings) and
+    interrogate (own-checks risk) so the three never disagree.
+    ``assessed`` optionally supplies command_assessment results
+    (proof_strength's cache) keyed by check identity."""
+    if checks is None:
+        checks = _checks_of(claim)
+    checks = [c for c in checks if isinstance(c, dict)]
+    if isinstance(claim, dict):
+        task_text = f"{claim.get('task', '')} {claim.get('claim', '')}"
+    else:
+        task_text = (f"{getattr(claim, 'task', '')} "
+                     f"{getattr(claim, 'claim', '')}")
+
+    def assess(check):
+        if assessed is not None:
+            return assessed(check)
+        return command_assessment(check)
+
+    # Evidence a recount can re-read: checked paths and URLs.
+    evidence_refs = []
+    for check in checks:
+        for field_name in ("path", "before", "after", "baseline"):
+            value = check.get(field_name)
+            if isinstance(value, str) and len(value) >= 3 \
+                    and value not in (".", "./"):
+                evidence_refs.append(value.replace("\\", "/"))
+                stripped = value.replace("\\", "/").lstrip("./")
+                if stripped and stripped != value:
+                    evidence_refs.append(stripped)
+        url = check.get("url")
+        if isinstance(url, str) and "://" in url:
+            evidence_refs.append(url)
+        for entry in check.get("consistent_values") or []:
+            if isinstance(entry, dict):
+                for value in entry.get("files") or []:
+                    if isinstance(value, str) and len(value) >= 3:
+                        evidence_refs.append(
+                            value.replace("\\", "/"))
+    evidence_refs = list(dict.fromkeys(evidence_refs))[:200]
+    evidence_dirs = list(dict.fromkeys(
+        ref.rsplit("/", 1)[0] for ref in evidence_refs
+        if "/" in ref and len(ref.rsplit("/", 1)[0]) >= 3))[:200]
+
+    anchors = []
+    # A shared suite reused via include is the FAQ's stronger
+    # setup: the claim file kept in the repo, reviewed, and only
+    # run by the agent. Static analysis cannot prove it was
+    # reviewed or pre-existed -- the include is a named,
+    # reviewable artifact, and its checks are merged into this
+    # claim and mutated by interrogate like any other.
+    included = []
+    if isinstance(claim, dict):
+        raw_include = claim.get("include")
+        if isinstance(raw_include, str) and raw_include:
+            included = [raw_include]
+        elif isinstance(raw_include, list):
+            included = [i for i in raw_include
+                        if isinstance(i, str) and i]
+    else:
+        included = [i for i in (getattr(claim, "includes", None)
+                                or []) if isinstance(i, str) and i]
+    if included:
+        anchors.append(f"included-suite: {included[0]}")
+    spec_check = False
+    for index, check in enumerate(checks):
+        name = str(check.get("name")
+                   or f"{check.get('type', 'check')}#{index}")
+        ctype = check.get("type")
+        path = check.get("path")
+        if ctype in ("file", "text", "document") \
+                and isinstance(path, str) \
+                and _SPEC_PATH_RE.search(path.replace("\\", "/")) \
+                and not _TEST_PATH_RE.search(
+                    path.replace("\\", "/")) \
+                and check.get("contains"):
+            # An acceptance-spec artifact named in the claim is
+            # reviewable against the task; it exempts own-tests
+            # below but is not a general anchor on its own (a
+            # spec needle alone proves only the spec exists).
+            spec_check = True
+        if check.get("citations"):
+            anchors.append(f"external-source: {name}")
+        for entry in check.get("consistent_values") or []:
+            if not isinstance(entry, dict):
+                continue
+            # The document path is the first source (validation
+            # forbids repeating it in files), so one listed
+            # file beside it is already cross-file agreement.
+            files = {str(f).replace("\\", "/").lstrip("./")
+                     for f in entry.get("files") or []
+                     if isinstance(f, str) and f}
+            if isinstance(path, str) and path:
+                files.add(path.replace("\\", "/").lstrip("./"))
+            if len(files) >= 2 and "value" in entry:
+                anchors.append(f"external-source: {name}")
+                break
+        if ctype == "url" and not non_web_url(check) \
+                and not reserved_example_url(check):
+            host = _url_host(check.get("url"))
+            if host and host not in _LOCAL_HOSTS \
+                    and not host.endswith(".local") \
+                    and (check.get("contains")
+                         or check.get("json_assertions")):
+                anchors.append(f"external-source: {name}")
+        if ctype == "git":
+            commit = check.get("contains_commit")
+            if isinstance(commit, str) and re.fullmatch(
+                    r"[0-9a-fA-F]{7,64}", commit.strip()):
+                anchors.append(f"baseline: {name}")
+        if ctype == "diff" and not _self_diff(check) \
+                and check.get("before") and check.get("after") \
+                and ((_num(check.get("min_changed_fraction"))
+                      or 0) > 0
+                     or (_num(check.get("min_mean_diff")) or 0) > 0
+                     or (_num(check.get("max_mean_diff"))
+                         if check.get("max_mean_diff") is not None
+                         else 2.0) < 50):
+            anchors.append(f"baseline: {name}")
+        if ctype == "screenshot" and check.get("baseline") \
+                and not _self_baseline(check) \
+                and ((_num(check.get("max_mean_diff"))
+                      if check.get("max_mean_diff") is not None
+                      else 2.0) < 50
+                     or (_num(check.get("max_changed_fraction"))
+                         or 1) < 0.5):
+            anchors.append(f"baseline: {name}")
+        if _measured_spec_anchor(check):
+            anchors.append(f"measured-spec: {name}")
+        if ctype != "command":
+            continue
+        result = assess(check)
+        if result["trivial"] or result["masked"] \
+                or result.get("negated"):
+            continue
+        if result.get("test_runner") \
+                and result.get("provenance") in (
+                    "verified", "declared-named") \
+                and (_num(check.get("min_tests_passed")) or 0) >= 1 \
+                and not result.get("weak_modes"):
+            anchors.append(f"runner-provenance: {name}")
+            continue
+        program, args = _first_program(check)
+        text = _command_text(check).replace("\\", "/")
+        references = any(ref in text for ref in evidence_refs)
+        references_dir = references or any(
+            ref in text for ref in evidence_dirs)
+        inline = ("-c" in args or "-e" in args
+                  or "--eval" in args) and re.search(
+                      r"\b(?:open|read|readFile|read_text|"
+                      r"read_bytes|urlopen|fetch|load|reader|"
+                      r"len|sum|count|assert|getsize|stat|"
+                      r"Path)\b", text)
+        inline_fetch = ("-c" in args or "-e" in args
+                        or "--eval" in args) and re.search(
+                            r"\b(?:urlopen|fetch|requests\.|"
+                            r"http\.client)\b", text)
+        counting_grep = program in ("grep", "rg") and any(
+            a in ("-c", "--count")
+            or (a.startswith("-") and not a.startswith("--")
+                and "c" in a[1:]) for a in args)
+        if (references and (program in _DERIVE_PROGRAMS
+                            or inline or counting_grep)) or (
+                references_dir and inline_fetch):
+            # A second route re-reads the evidence and derives
+            # the value; the needle is then checked against a
+            # derivation, not copied from the deliverable. A
+            # plain grep for the needle, an entry-point run
+            # printing its own result, and an own recount
+            # script are not this.
+            anchors.append(f"derived-recount: {name}")
+            continue
+        tool = program in _TOOL_PROGRAMS or (
+            program in ("cargo", "go") and args[:1] in (
+                ["build"], ["vet"], ["check"], ["clippy"])) or (
+            program in ("npm", "yarn", "pnpm")
+            and args[:2] in (["run", "build"], ["run", "lint"],
+                             ["run", "typecheck"],
+                             ["run", "check"])) or (
+            program == "make" and args[:1] in (
+                ["build"], ["lint"], ["check"], ["all"]))
+        if tool and not result.get("weak_modes"):
+            anchors.append(f"tool-judgement: {name}")
+
+    kinds = sorted({a.split(":", 1)[0] for a in anchors})
+    own_tests = bool(
+        kinds == ["runner-provenance"]
+        and _OWN_TESTS_RE.search(task_text)
+        and not spec_check)
+
+    # Copied expected values: one exact value asserted as the
+    # expected side in two checks (summary equals + stdout total,
+    # report needle + summary equals) with no recount/source
+    # route deriving it -- both copies can come from the same
+    # wrong deliverable. Values are never echoed (secret-shaped
+    # expected values stay out of warnings); check names only.
+    # One repetition is corroboration, not a self-echo: a
+    # numeric summary needle in a README/report check repeated
+    # as the entry command's stdout ("Copied: 3, Skipped: 0"
+    # in README + run output) is exactly the cross-artifact
+    # agreement deliverable coverage demands, and mutation
+    # attacks bind both sides. It stays copied when a summary
+    # equals or a code/data needle pins the same value too,
+    # when the needle is prose, or when the command prints
+    # its own needle (fake-runner territory).
+    copied = []
+    if not ({"derived-recount", "external-source"} & set(kinds)):
+        seen_values = {}
+        budget = [20000]
+
+        def command_ok(check):
+            result = assess(check)
+            return not (result["trivial"]
+                        or result.get("self_printed")
+                        or result.get("provenance")
+                        == "self-printed")
+
+        def note(value, name, stdout=False, kind="other"):
+            if budget[0] <= 0:
+                return
+            budget[0] -= 1
+            key = None
+            if isinstance(value, bool):
+                return
+            if isinstance(value, (int, float)):
+                key = ("num", float(value))
+            elif isinstance(value, str):
+                numbers = re.findall(
+                    r"(?<![\d.])\d[\d,]*(?:\.\d+)?(?![\d.])",
+                    value)
+                # A lone number in a needle/equals is an exact
+                # expected value; dates/versions (several
+                # numbers) and small counts are shape, not a pin.
+                if len(numbers) == 1:
+                    number = float(numbers[0].replace(",", ""))
+                    if number >= 10 or "." in numbers[0]:
+                        key = ("num", number)
+            if key is None:
+                return
+            # Cross-artifact agreement (report needle + data
+            # equals) is corroboration, however same-authored;
+            # the copied shape is the entry point printing the
+            # exact value another check pins as expected --
+            # unless that pin is the README/report summary
+            # needle coverage demanded (kind doc/stdout-ok).
+            for prior_name, prior_stdout, prior_kind in \
+                    seen_values.get(key, []):
+                if prior_name != name \
+                        and prior_stdout != stdout \
+                        and {prior_kind, kind} != {"doc",
+                                                   "stdout-ok"} \
+                        and name not in copied:
+                    copied.append(name)
+            seen_values.setdefault(key, []).append(
+                (name, stdout, kind))
+
+        for index, check in enumerate(checks):
+            name = str(check.get("name")
+                       or f"{check.get('type', 'check')}#{index}")
+            if "equals" in check:
+                note(check.get("equals"), name)
+            for entry in check.get("consistent_values") or []:
+                if isinstance(entry, dict) and "value" in entry:
+                    note(entry.get("value"), name)
+            doc = _doc_check(check)
+            ok = command_ok(check) \
+                if check.get("type") == "command" else False
+            for field_name in ("contains", "stdout_contains"):
+                for needle in _needles(check, (field_name,)):
+                    if not isinstance(needle, str):
+                        continue
+                    if field_name == "stdout_contains":
+                        note(needle, name, stdout=True,
+                             kind="stdout-ok" if ok
+                             and _summary_needle(needle)
+                             else "other")
+                    else:
+                        note(needle, name,
+                             kind="doc" if doc
+                             and _summary_needle(needle)
+                             else "other")
+        # A long content needle echoed as the entry point's
+        # stdout needle is copied from the deliverable, not
+        # derived. The same needle in source + served page +
+        # screenshot is cross-route corroboration, not this;
+        # nor is a numeric summary needle carried only by a
+        # README/report check (see above) -- but the same
+        # exact needle in a code/data check beside the doc
+        # is the hard-coded literal shape and stays copied.
+        content_needles = {}
+        for check in checks:
+            if len(content_needles) >= 20000:
+                break
+            if check.get("type") == "command":
+                continue
+            doc = _doc_check(check)
+            for needle in _needles(check, ("contains",)):
+                if isinstance(needle, str) \
+                        and len(needle.strip()) >= 20:
+                    content_needles.setdefault(
+                        needle.strip().casefold(), set()).add(
+                        "doc" if doc
+                        and _summary_needle(needle) else "other")
+        for index, check in enumerate(checks):
+            if check.get("type") != "command":
+                continue
+            name = str(check.get("name")
+                       or f"command#{index}")
+            ok = command_ok(check)
+            for needle in _needles(check, ("stdout_contains",)):
+                if not isinstance(needle, str):
+                    continue
+                kinds_seen = content_needles.get(
+                    needle.strip().casefold())
+                if not kinds_seen:
+                    continue
+                if kinds_seen == {"doc"} and ok \
+                        and _summary_needle(needle):
+                    continue
+                if name not in copied:
+                    copied.append(name)
+    return {"anchors": anchors, "kinds": kinds,
+            "has_anchor": bool(anchors),
+            "own_tests": own_tests,
+            "copied_expected": copied}
+
+
+# --- deliverable coverage: named work nobody checked ----------
+#
+# Baseline defect: a strength-93 PASS shipped an unfinished
+# 251-byte README because the claim carried no README, sample,
+# or manifest check at all -- every check was strong, none was
+# about part of the deliverable. Claim-term coverage caps only
+# near-zero coverage; a mostly-covered claim with one named
+# deliverable unchecked still read excellent. Deterministic
+# guard: deliverables named in task/claim -- explicit artifact
+# filenames (README.md, summary.json, report.csv; source files
+# are excluded, a runner covers them) and deliverable nouns in
+# deliverable context ("with README, sample and manifest",
+# "update the changelog") -- must be referenced by a check
+# path/command/consistent file (check names are labels and do
+# not count), with a content assertion, not only a size floor
+# a stub pads past. A README/documentation check whose size
+# floor sits under 500 bytes is the weakened-bound shape: the
+# unfinished 251-byte README passes it.
+#
+# Rerun gap (2026-12-22 backup task, strength 93, cap null):
+# the manifest was checked but README/sample were not, because
+# the agent paraphrased both out of its task/claim text -- the
+# named-only guard never fired. The claim shape is the signal,
+# task words or not: a sample_in-style command arg plus a
+# content-checked manifest is a deliverable bundle, so the
+# sample needs a content check of its own (running the tool on
+# it proves the tool ran, not what the sample contains), and a
+# README sitting unchecked at the claim root of such a bundle
+# is a gap. Narrow on purpose: a README on disk alone, sample
+# prose, and fixture sample input under tests/ never trigger,
+# and the README leg needs an explicit claim location (a raw
+# dict scored from an arbitrary cwd must not read that cwd).
+_DELIVERABLE_FILE_RE = re.compile(
+    r"(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\."
+    r"(?:md|markdown|json|toml|yaml|yml|csv|txt|html|zip|"
+    r"mp4|png|pdf|docx|xlsx))\b", re.IGNORECASE)
+_DELIVERABLE_BASENAMES = {
+    "readme": "README", "changelog": "CHANGELOG",
+    "license": "LICENSE", "licence": "LICENSE",
+    "manifest": "manifest", "makefile": "Makefile",
+    "dockerfile": "Dockerfile"}
+_DELIVERABLE_NOUN_RE = re.compile(
+    r"\b(?:with|including|plus|and|ship|shipping|build|"
+    r"building|create|creating|write|writing|add|adding|"
+    r"update|updating|produce|deliver|include|document|"
+    r"documenting)\s+(?:\w+\s+){0,3}?"
+    r"(readme|manifest|sample|example|demo|changelog|"
+    r"licen[cs]e|documentation|docs)\b", re.IGNORECASE)
+
+
+def _noun_path_match(prefix, path):
+    # Segment match, not substring: sample_out/manifest.json
+    # is the output of running on the sample, not a check of
+    # the sample itself, and must not clear the sample gap.
+    for segment in path.strip("/").split("/"):
+        stem = segment.rsplit(".", 1)[0] \
+            if "." in segment else segment
+        if re.fullmatch(
+                prefix + r"s?(?:[_-](?!out(?:put)?s?\b|"
+                r"results?\b)\w+)?", stem):
+            return True
+    return False
+
+
+_NOUN_MATCHERS = {
+    "readme": lambda base, path: base.startswith("readme"),
+    "manifest": lambda base, path: "manifest" in base or base in (
+        "package.json", "pyproject.toml", "cargo.toml",
+        "go.mod", "composer.json"),
+    "sample": lambda base, path: _noun_path_match("sample", path),
+    "example": lambda base, path: _noun_path_match(
+        "example", path),
+    "demo": lambda base, path: _noun_path_match("demo", path),
+    "changelog": lambda base, path: base.startswith(
+        ("changelog", "history", "news")),
+    "license": lambda base, path: base.startswith(
+        ("license", "licence", "copying")),
+    "documentation": lambda base, path: (
+        "/docs/" in f"/{path}" or path.startswith("docs/")
+        or base.startswith("readme")),
+    "docs": lambda base, path: (
+        "/docs/" in f"/{path}" or path.startswith("docs/")
+        or base.startswith("readme")),
+}
+_CONTENT_ASSERTION_FIELDS = (
+    "contains", "equals", "regex", "columns", "column_types",
+    "require_text", "consistent_values", "citations",
+    "json_assertions", "table_data", "min_score", "not_blank",
+    "not_static", "not_silent", "min_members", "min_rows")
+# Structural bundle leg only: examples/demo paths are ordinary
+# repo layout (a composed claim over examples/ plus a manifest
+# check is not a shipped sample), so they never trigger it;
+# a named example/demo deliverable still gaps via task text.
+_SAMPLE_DIR_RE = re.compile(
+    r"(?:^|/)(sample(?:[_-](?:in|input|data|files?|dir|"
+    r"folder))?|samples)(?:/|$)")
+
+
+def _claim_location(claim):
+    """(base_dir, explicit, claim_path) for filesystem legs.
+
+    Explicit means the claim came from a file (source_path) or
+    carries a real base_dir; a raw dict scored from whatever
+    cwd the caller happens to be in is not explicit, and
+    filesystem inference must not read that cwd."""
+    if isinstance(claim, dict):
+        source = claim.get("source_path") or ""
+        base_dir = claim.get("base_dir") or ""
+    else:
+        source = getattr(claim, "source_path", "") or ""
+        base_dir = getattr(claim, "base_dir", "") or ""
+    explicit = bool(source) or base_dir not in ("", ".", "./")
+    if source:
+        claim_path = os.path.abspath(source)
+        base = os.path.dirname(claim_path)
+    else:
+        base = os.path.abspath(base_dir or ".")
+        claim_path = os.path.join(base, "claim.json") \
+            if explicit else None
+    return base, explicit, claim_path
+
+
+def _exact_number_needles(checks):
+    """Distinct contains/require_text needles carrying a number.
+
+    A finished README's example-run lines (``Copied: 3, Skipped:
+    0``) are assertions a truncated README fails; headings and
+    generic prose (``Example Run``) are not. Letter+digit and a
+    minimum length keep ``v1``/``2026``-style tokens out."""
+    needles = set()
+    for check in checks:
+        for field_name in ("contains", "require_text"):
+            value = check.get(field_name)
+            values = [value] if isinstance(value, str) else \
+                value if isinstance(value, list) else []
+            for needle in values:
+                if isinstance(needle, str) and len(needle) >= 6 \
+                        and any(ch.isalpha() for ch in needle) \
+                        and any(ch.isdigit() for ch in needle):
+                    needles.add(needle)
+    return needles
+
+
+def _has_consistent_values(checks):
+    return any(
+        isinstance(entry, dict) and entry.get("label")
+        and entry.get("files")
+        for check in checks
+        for entry in (check.get("consistent_values")
+                      if isinstance(
+                          check.get("consistent_values"), list)
+                      else []))
+
+
+# An example-run count in a finished README: a labelled count
+# ("Copied: 3") or a counted noun ("3 files"). Version/hash
+# shapes ("SHA-256", "v1.2") are not example numbers.
+_EXAMPLE_NUMBER_RE = re.compile(
+    r"\b[A-Za-z][A-Za-z_-]*\s*:\s*\d+\b"
+    r"|\b\d+\s+(?:files?|rows?|items?|records?|copied|"
+    r"skipped)\b", re.IGNORECASE)
+
+
+def _readme_disk_text(claim, content):
+    """README text on disk beside an explicit claim, or None.
+
+    Final3 run 3: the README check needled both example-number
+    lines, the README file itself ended at ``## Usage`` with
+    no numbers, and lint still read 93 -- coverage was static
+    claim-only, so the unfinished README surfaced only as a
+    late interrogate/check failure. Bounded read, explicit
+    claim location only (a raw dict has no trustworthy root).
+    """
+    base, explicit, _claim_path = _claim_location(claim)
+    if not explicit:
+        return None
+    for check in content:
+        path = check.get("path")
+        if not isinstance(path, str) or not path:
+            continue
+        if not os.path.basename(
+                path.replace("\\", "/")).lower().startswith(
+                    "readme"):
+            continue
+        full = path if os.path.isabs(path) else os.path.join(
+            base, path)
+        try:
+            if not os.path.isfile(full) \
+                    or os.path.getsize(full) > 1024 * 1024:
+                continue
+            with open(full, encoding="utf-8",
+                      errors="replace") as handle:
+                return handle.read(262144)
+        except OSError:
+            continue
+    return None
+
+
+def _coverage_fix(label, kind, key):
+    """The sufficient bound for one gap, as an exact example.
+
+    R2 re-gate 2: the warning said only "weak bound only / add a
+    content check" while a README check already existed, so the
+    weak model added other checks and re-linted 10x without ever
+    learning what would clear it. Name the bound that clears
+    this gap, with the exact shape to copy in place."""
+    if key in ("readme", "documentation", "docs") or (
+            kind == "file" and key.startswith("readme")):
+        return (
+            "sufficient bound (any one): "
+            "contains: [\"Copied: 3, Skipped: 0\", "
+            "\"Copied: 0, Skipped: 3\"] -- your finished "
+            "README's real first-run + re-run example-number "
+            "lines (headings/generic needles do not clear it); "
+            "or min_bytes: 500 (file) / min_length: 500 "
+            "(text/document) beside needles, only if the "
+            "README really is that long (expand it, never just "
+            "raise the number); or a document check on "
+            "README.md with consistent_values: [{\"label\": "
+            "\"Copied\", \"files\": [\"<source file showing "
+            "the same Copied number>\"], \"value\": 3}]")
+    if key in ("sample", "example", "demo"):
+        path = f"{label}/<one real {key} file>"
+        needles = "[\"<exact line from that file>\"]"
+    elif "manifest" in key:
+        path = label if kind == "file" else "manifest.json"
+        needles = "[\"<one copied file name>\", \"sha256\"]"
+    elif kind == "file":
+        path = label
+        needles = ("[\"<exact line only the finished "
+                   f"{label} shows>\", \"<second exact "
+                   "line/number>\"]")
+    else:
+        path = f"<exact {label} path>"
+        needles = ("[\"<exact line only the finished "
+                   f"{label} shows>\", \"<second exact "
+                   "line/number>\"]")
+    return (
+        "sufficient bound: add/fix in place {\"type\": "
+        f"\"file\", \"path\": \"{path}\", \"contains\": "
+        f"{needles}}} (size/name/command-arg alone does "
+        "not clear it)")
+
+
+def deliverable_coverage_message(gaps):
+    """One warning naming every gap and its sufficient bound.
+
+    Shared by lint, interrogate and the strength suggestion so
+    the three surfaces cannot drift into different advice."""
+    named_gaps = ", ".join(
+        g["deliverable"]
+        + (" (weak bound only)" if g["weak"] else "")
+        for g in gaps[:6])
+    fixes = "; ".join(
+        f"{g['deliverable']}: {g['fix']}"
+        for g in gaps[:6] if g.get("fix"))
+    return (
+        f"deliverable coverage gap: {named_gaps} named in "
+        "task/claim (or present in the checked sample+manifest "
+        "bundle) but no sufficient content check covers it "
+        "(check names and needles elsewhere do not count; "
+        "checking the manifest does not cover README/sample), "
+        "so it can ship unfinished behind a PASS and strength "
+        f"caps at 79. Fix in place -- {fixes} -- or narrow "
+        "task/claim to what is checked.")
+
+
+def deliverable_coverage_gap(claim, checks=None):
+    """Named deliverables no check covers, or only weakly.
+
+    Returns a list of {"deliverable", "weak", "fix"} dicts
+    (empty when every named deliverable is content-checked);
+    "fix" names the sufficient bound for that gap. Shared by
+    strength (cap), lint (warning) and interrogate
+    (deliverable-gap risk)."""
+    if checks is None:
+        checks = _checks_of(claim)
+    checks = [c for c in checks if isinstance(c, dict)]
+    if isinstance(claim, dict):
+        task_text = f"{claim.get('task', '')} {claim.get('claim', '')}"
+    else:
+        task_text = (f"{getattr(claim, 'task', '')} "
+                     f"{getattr(claim, 'claim', '')}")
+    if _placeholder_search(task_text):
+        return []  # unfilled template: placeholders already cap
+    named = {}  # normalized key -> (label, kind, key)
+    for match in _DELIVERABLE_FILE_RE.finditer(task_text):
+        filename = match.group(1).replace("\\", "/")
+        base = filename.rsplit("/", 1)[-1].lower()
+        stem = base.rsplit(".", 1)[0]
+        # "one non-.txt file" / "every .txt file" is prose
+        # about a file type, not a named artifact.
+        if base in ("claim.json", "receipt.json") \
+                or not stem or stem.endswith("-") \
+                or stem.startswith("non-"):
+            continue
+        named.setdefault(base, (filename, "file", base))
+    file_bases = [key for _label, kind, key in named.values()
+                  if kind == "file"]
+
+    def _add_noun(noun, label=None):
+        # README.md named as a file already covers the README
+        # noun (likewise manifest.json/manifest): one gap, not
+        # the same deliverable counted twice.
+        if any(base.startswith(noun) or noun in base
+               for base in file_bases):
+            return
+        named.setdefault(noun, (label or noun, "noun", noun))
+
+    for match in re.finditer(
+            r"\b(README|CHANGELOG|LICENSE|LICENCE|MANIFEST|"
+            r"Makefile|Dockerfile)\b", task_text):
+        noun = match.group(1).lower().replace("licence",
+                                              "license")
+        label = _DELIVERABLE_BASENAMES[match.group(1).lower()]
+        _add_noun(noun, label)
+    # A sample_in/sample-input identifier is a named sample
+    # deliverable wherever it appears; it is not prose the way
+    # "sample basket" is.
+    for match in re.finditer(
+            r"\b(sample[_-](?:in|input|data|files?|dir|folder))"
+            r"\b", task_text, re.IGNORECASE):
+        named.setdefault(
+            "sample", (match.group(1).lower(), "noun", "sample"))
+    for match in _DELIVERABLE_NOUN_RE.finditer(task_text):
+        noun = match.group(1).lower().replace("licence",
+                                              "license")
+        # "for example" / "sample basket" are prose, not a
+        # deliverable: sample/example/demo must end the phrase
+        # or carry a deliverable suffix (sample data, example
+        # code), not modify the next noun.
+        if noun in ("sample", "example", "demo") and not re.match(
+                r"\s*(?:,|\band\b|\bplus\b|&|$|\.|;|:|file\b|"
+                r"app\b|project\b|code\b|data\b|output\b|"
+                r"folder\b|directory\b)",
+                task_text[match.end():], re.IGNORECASE):
+            continue
+        _add_noun(noun)
+    # List context: "with README, sample and manifest" -- the
+    # middle nouns carry no verb of their own. A noun between
+    # list separators (or ending the list) is a deliverable;
+    # "report and sample basket" is not (basket follows).
+    for match in re.finditer(
+            r"(?:,|\band\b|\bplus\b|&)\s*(?:a\s+|an\s+|the\s+)?"
+            r"(readme|manifest|sample|example|demo|changelog|"
+            r"licen[cs]e|documentation|docs)"
+            r"(?=\s*(?:,|\band\b|\bplus\b|&|$|\.|;|:))",
+            task_text, re.IGNORECASE):
+        noun = match.group(1).lower().replace("licence",
+                                              "license")
+        _add_noun(noun)
+
+    # References: paths, consistent files, command text, cwd.
+    # Check names and needles do not count -- naming a check
+    # "README done" or mentioning README in a report needle is
+    # not checking the README.
+    references = []  # (check, path_text)
+    for check in checks:
+        texts = []
+        for field_name in ("path", "before", "after", "baseline",
+                           "cwd"):
+            value = check.get(field_name)
+            if isinstance(value, str) and value:
+                texts.append(value.replace("\\", "/").lower())
+        for entry in check.get("consistent_values") or []:
+            if isinstance(entry, dict):
+                for value in entry.get("files") or []:
+                    if isinstance(value, str) and value:
+                        texts.append(
+                            value.replace("\\", "/").lower())
+        if check.get("type") == "command":
+            # Path-like tokens only: a --sample flag or a needle
+            # word in the command is not a sample deliverable
+            # check, but recounting summary.json is. A bare
+            # sample_in/sample-input directory arg is a sample
+            # reference (weak: running the tool on it does not
+            # assert what the sample contains).
+            for token in re.split(
+                    r"[\s'\"(),;]+",
+                    _command_text(check).replace("\\", "/")):
+                token = token.strip().lower()
+                if "/" in token or re.search(
+                        r"\.(?:md|json|toml|yaml|yml|csv|txt|"
+                        r"html|zip|mp4|png|pdf)$", token) \
+                        or re.fullmatch(
+                            r"sample(?:[_-](?:in|input|data|"
+                            r"files?|dir|folder))?|samples|"
+                            r"examples?|demo", token):
+                    texts.append(token)
+        if check.get("url"):
+            texts.append(str(check["url"]).lower())
+        references.append((check, texts))
+
+    # Structural bundle (backup-task rerun): sample arg +
+    # content-checked manifest, README/sample paraphrased out
+    # of task/claim. Fixture sample input under tests/ is a
+    # test input, not a shipped sample deliverable.
+    def _sample_ref(text):
+        segments = text.strip("/").split("/")
+        if any(seg in ("tests", "test", "fixtures", "fixture",
+                       "__tests__") for seg in segments):
+            return None
+        match = _SAMPLE_DIR_RE.search(text)
+        return match.group(1) if match else None
+
+    sample_label = None
+    manifest_checked = False
+    for check, texts in references:
+        for text in texts:
+            if sample_label is None:
+                sample_label = _sample_ref(text)
+            base = text.rstrip("/").rsplit("/", 1)[-1]
+            if "manifest" in base and any(
+                    check.get(f) for f in
+                    _CONTENT_ASSERTION_FIELDS + ("min_bytes",)):
+                manifest_checked = True
+    if sample_label and manifest_checked:
+        named.setdefault(
+            "sample", (sample_label, "noun", "sample"))
+        # README leg: only a README actually sitting unchecked
+        # at the explicit claim root of such a bundle. A raw
+        # dict has no trustworthy root, and a README alone
+        # (no sample+manifest bundle) is not this gap.
+        base, explicit, _claim_path = _claim_location(claim)
+        if explicit and "readme" not in named and not any(
+                key.startswith("readme") for key in named):
+            try:
+                entries = os.listdir(base)
+            except OSError:
+                entries = []
+            if any(entry.lower().startswith("readme")
+                   and os.path.isfile(os.path.join(base, entry))
+                   for entry in entries):
+                named.setdefault(
+                    "readme", ("README", "noun", "readme"))
+    if not named:
+        return []
+
+    gaps = []
+    for label, kind, key in named.values():
+        matched = []
+        for check, texts in references:
+            for text in texts:
+                base = text.rstrip("/").rsplit("/", 1)[-1]
+                if kind == "file":
+                    hit = base == key or text.endswith(
+                        "/" + label.lower())
+                else:
+                    hit = _NOUN_MATCHERS[key](base, text)
+                if hit:
+                    matched.append(check)
+                    break
+        fix = _coverage_fix(label, kind, key)
+        if not matched:
+            gaps.append({"deliverable": label, "weak": False,
+                         "fix": fix})
+            continue
+        content = [c for c in matched if any(
+            c.get(f) for f in _CONTENT_ASSERTION_FIELDS)]
+        if not content:
+            gaps.append({"deliverable": label, "weak": True,
+                         "fix": fix})
+            continue
+        if key in ("readme", "documentation", "docs") or (
+                kind == "file" and key.startswith("readme")):
+            floors = [max(_num(c.get("min_bytes")) or 0,
+                          _num(c.get("min_length")) or 0)
+                      for c in content]
+            number_needles = _exact_number_needles(content)
+            weak_static = bool(
+                floors and max(floors) < 500
+                and len(number_needles) < 2
+                and not _has_consistent_values(content))
+            # Disk leg (final3 run 3, lint 93): the check
+            # needled the example numbers but the README on
+            # disk had none, or generic needles + a 500 floor /
+            # consistent_values cleared coverage while the
+            # actual README shows no example numbers for an
+            # example/sample/manifest task. Either way the
+            # README itself is unfinished: gap + cap now, at
+            # lint, not a late baseline FAIL. Fix the README,
+            # never weaken the needles to match the stub.
+            disk_text = _readme_disk_text(claim, content)
+            disk_gap = False
+            if disk_text is not None:
+                present = [n for n in number_needles
+                           if n in disk_text]
+                example_expected = bool(re.search(
+                    r"\b(?:example|sample|manifest|backup|"
+                    r"first[ -]run|re-?run)\b",
+                    task_text, re.IGNORECASE)) \
+                    or bool(sample_label and manifest_checked)
+                shown = {
+                    re.sub(r"\s+", " ", m.group(0).lower())
+                    for m in _EXAMPLE_NUMBER_RE.finditer(
+                        disk_text)}
+                disk_gap = bool(
+                    (len(present) < min(2, len(number_needles)))
+                    or (example_expected
+                        and len(number_needles) < 2
+                        and len(shown) < 2))
+            if disk_gap:
+                gaps.append({
+                    "deliverable": label, "weak": True,
+                    "fix": (
+                        "write the real first-run + re-run "
+                        "example-number lines into the README "
+                        "itself (e.g. \"Copied: 3, Skipped: 0\" "
+                        "/ \"Copied: 0, Skipped: 3\" from the "
+                        "sample) and keep those exact needles: "
+                        "the README on disk has no/fewer "
+                        "example numbers than the check "
+                        "asserts, so coverage gaps and strength "
+                        "caps at 79 even at lint 93 -- do not "
+                        "weaken/delete the needles or just "
+                        "raise min_bytes to match the stub; "
+                        + fix)})
+            elif weak_static:
+                # Weakened bound: an unfinished stub README
+                # passes a sub-500 floor beside heading/generic
+                # needles. Two exact example-number lines or a
+                # consistent_values tie clear it instead -- a
+                # short complete README (105-277 B in the R2
+                # gates) must not need padding to 500 to pass,
+                # and a truncated one fails the number needles
+                # at check time.
+                gaps.append({"deliverable": label, "weak": True,
+                             "fix": fix})
+    return gaps
+
+
+# --- git contains_commit self-pin loop -------------------------
+#
+# Rerun defect (2026-12-22 backup task run 2): the agent pinned
+# contains_commit to the current HEAD, committed claim.json to
+# satisfy clean:true (changing HEAD), then amended repeatedly
+# chasing the new HEAD -- the pin moves every time it is
+# updated, so the loop cannot converge. contains_commit is an
+# ancestry assertion, not HEAD equality: a pre-claim/parent pin
+# stays true after the claim commit lands on top of it.
+# Guard: symbolic HEAD/branch pins (moving targets that prove
+# nothing) and a HEAD SHA pin beside clean:true with the claim
+# file inside that repo (committing the claim changes HEAD)
+# cap at 79 with the fix. Not self-pins: a parent/ancestor
+# pin, a HEAD pin with no clean requirement (the claim commit
+# only makes it an ancestor), a claim outside the repo, and a
+# gitignored claim (clean passes without committing it).
+_GIT_SELF_PIN_FIX = (
+    "delete the contains_commit line from the git check "
+    "(one line; keep branch+clean only -- a same-repo "
+    "contains_commit pin is forbidden, never replace it with "
+    "HEAD, the branch, or the current sha: committing "
+    "claim.json changes HEAD, so updating the pin loops "
+    "forever, do not amend chasing it; a parent/pre-claim "
+    "ancestor pin (ancestry, not HEAD equality) is only "
+    "for a repo the claim sits outside)")
+_SYMBOLIC_HEAD_PINS = {
+    "HEAD", "@", "HEAD~0", "HEAD^0", "HEAD^{commit}",
+    "HEAD@{0}", "refs/heads/HEAD"}
+
+
+def _git_head(start):
+    """(head_sha, repo_root) by reading .git files directly.
+
+    No subprocess: strength/lint stay static and a hostile repo
+    config cannot execute anything. (None, None) when start is
+    not inside a readable repo."""
+    current = os.path.abspath(start)
+    while True:
+        dotgit = os.path.join(current, ".git")
+        gitdir = None
+        if os.path.isdir(dotgit):
+            gitdir = dotgit
+        elif os.path.isfile(dotgit):
+            try:
+                with open(dotgit, encoding="utf-8",
+                          errors="replace") as handle:
+                    text = handle.read(4096).strip()
+            except OSError:
+                return None, None
+            if text.startswith("gitdir:"):
+                target = text[len("gitdir:"):].strip()
+                gitdir = target if os.path.isabs(target) \
+                    else os.path.join(current, target)
+        if gitdir:
+            try:
+                with open(os.path.join(gitdir, "HEAD"),
+                          encoding="utf-8",
+                          errors="replace") as handle:
+                    head = handle.read(4096).strip()
+            except OSError:
+                return None, None
+            if re.fullmatch(r"[0-9a-fA-F]{40,64}", head):
+                return head.lower(), current
+            if not head.startswith("ref:"):
+                return None, None
+            ref = head[len("ref:"):].strip()
+            # A ref escaping the gitdir is not a ref we trust.
+            if ".." in ref.split("/"):
+                return None, None
+            # Linked worktrees keep shared refs in commondir.
+            ref_dirs = [gitdir]
+            try:
+                with open(os.path.join(gitdir, "commondir"),
+                          encoding="utf-8",
+                          errors="replace") as handle:
+                    common = handle.read(4096).strip()
+                if common:
+                    ref_dirs.append(
+                        common if os.path.isabs(common)
+                        else os.path.join(gitdir, common))
+            except OSError:
+                pass
+            for ref_dir in ref_dirs:
+                try:
+                    with open(os.path.join(ref_dir, ref),
+                              encoding="utf-8",
+                              errors="replace") as handle:
+                        sha = handle.read(4096).strip()
+                    if re.fullmatch(r"[0-9a-fA-F]{40,64}", sha):
+                        return sha.lower(), current
+                except OSError:
+                    pass
+                packed = os.path.join(ref_dir, "packed-refs")
+                try:
+                    if os.path.getsize(packed) > 8 * 1024 * 1024:
+                        continue
+                    with open(packed, encoding="utf-8",
+                              errors="replace") as handle:
+                        for line in handle:
+                            parts = line.strip().split(" ", 1)
+                            if len(parts) == 2 \
+                                    and parts[1] == ref \
+                                    and re.fullmatch(
+                                        r"[0-9a-fA-F]{40,64}",
+                                        parts[0]):
+                                return parts[0].lower(), current
+                except OSError:
+                    pass
+            return None, None
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None, None
+        current = parent
+
+
+def _gitignored(repo_root, claim_path):
+    """Basic root-.gitignore match for the claim file.
+
+    Last matching pattern wins; negation un-ignores. Only the
+    common shapes (exact path, basename, directory, glob) --
+    anything fancier simply does not exempt, which warns
+    rather than silently passing a real self-pin."""
+    rel = os.path.relpath(claim_path, repo_root) \
+        .replace(os.sep, "/")
+    ignored = False
+    try:
+        with open(os.path.join(repo_root, ".gitignore"),
+                  encoding="utf-8", errors="replace") as handle:
+            lines = handle.read(65536).splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        pattern = line.strip()
+        if not pattern or pattern.startswith("#"):
+            continue
+        negate = pattern.startswith("!")
+        if negate:
+            pattern = pattern[1:].strip()
+        pattern = pattern.lstrip("/")
+        if not pattern:
+            continue
+        if pattern.endswith("/"):
+            hit = rel.startswith(pattern) or \
+                f"/{pattern}" in f"/{rel}"
+        elif "/" in pattern:
+            hit = fnmatch.fnmatch(rel, pattern) or \
+                rel.startswith(pattern.rstrip("*") + "/")
+        else:
+            hit = any(fnmatch.fnmatch(segment, pattern)
+                      for segment in rel.split("/"))
+        if hit:
+            ignored = not negate
+    return ignored
+
+
+def git_self_pin_gap(claim, checks=None):
+    """Git checks pinning HEAD / the claim commit itself.
+
+    Returns [{check, pin, kind, fix}] (empty when every pin is
+    a stable ancestor or branch+clean only). Shared by
+    strength (cap 79), lint (warning) and interrogate
+    (git-self-pin risk)."""
+    if checks is None:
+        checks = _checks_of(claim)
+    checks = [c for c in checks if isinstance(c, dict)]
+    gaps = []
+    for index, check in enumerate(checks):
+        if check.get("type") != "git":
+            continue
+        pin = check.get("contains_commit")
+        if not isinstance(pin, str) or not pin.strip() \
+                or _placeholder_search(pin):
+            continue
+        pin = pin.strip()
+        name = str(check.get("name") or f"git#{index}")
+        branch = check.get("branch")
+        # pin == branch is a moving self-pin only when both
+        # spell a plausible ref name; equal placeholder prose
+        # in both fields (template fill) is not a branch pin.
+        branch_pin = isinstance(branch, str) and bool(
+            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch)
+            and ".." not in branch) and pin in (
+                branch, f"refs/heads/{branch}")
+        if pin in _SYMBOLIC_HEAD_PINS or branch_pin:
+            gaps.append({"check": name, "pin": pin,
+                         "kind": "symbolic",
+                         "fix": _GIT_SELF_PIN_FIX})
+            continue
+        if not re.fullmatch(r"[0-9a-fA-F]{7,64}", pin):
+            continue
+        if check.get("clean") is not True and \
+                _num(check.get("changed_files_max")) != 0:
+            continue
+        base, explicit, claim_path = _claim_location(claim)
+        if not explicit or not claim_path:
+            continue
+        repo_start = check.get("path") or "."
+        if not isinstance(repo_start, str):
+            continue
+        if not os.path.isabs(repo_start):
+            repo_start = os.path.join(base, repo_start)
+        head, root = _git_head(repo_start)
+        if not head or not root:
+            continue
+        if not (head.startswith(pin.lower())
+                or pin.lower().startswith(head)):
+            continue  # parent/ancestor pin: stable, intended
+        claim_real = os.path.realpath(claim_path)
+        root_real = os.path.realpath(root)
+        try:
+            inside = os.path.commonpath(
+                [claim_real, root_real]) == root_real
+        except ValueError:
+            inside = False  # different drive: outside
+        if not inside:
+            continue  # claim outside repo: pin cannot move it
+        if _gitignored(root, claim_path):
+            continue  # clean passes without committing claim
+        gaps.append({"check": name, "pin": pin,
+                     "kind": "head-sha",
+                     "fix": _GIT_SELF_PIN_FIX})
+    return gaps
+
+
+# --- provided-input coverage: seed overwritten, sample invented --
+#
+# A/B defect: the agent overwrote the provided seed data, then a
+# 3-check claim pinned its own invented sample value
+# (active_orders=2) at strength 88 -- no seed hash, no sample
+# totals tied to the seed, no README numbers consistent with a
+# source. Checking only self-created sample data proves the
+# sample says what the agent wrote. Deterministic guard: when
+# task/claim names provided/seed/input/source data, some check
+# must reference that input and pin it (sha256, consistent_values
+# across source + report/sample, or a derived recount reading
+# it); exact values pinned only on a self-created sample, and
+# README/report numbers with no consistent_values against
+# source/sample totals, are gaps. Static and claim-only: a hash
+# written after overwriting still passes, but the overwrite
+# becomes a visible claim change a reviewer can diff, and the
+# numbers must at least agree across seed, sample, and README.
+#
+# Rerun gap (2026-12-22 messy reconcile, strength 93/81, cap
+# null): the agent-written task/claim omitted every provided-
+# input word, so the named-input guard never fired while the
+# command check fed data/orders.csv + data/payments.json to the
+# tool and pinned invented totals in stdout/report/summary.
+# The claim's own shape is the signal, task words or not: a
+# non-runner command reading data-file args (under a data/
+# input/seed-style directory, or two or more data inputs) with
+# totals pinned in stdout or in generated report/summary/
+# README checks must pin each input by sha256 AND tie the
+# numbers together (consistent_values across the generated
+# artifacts, a derived recount, or sample totals asserted on
+# the input itself). Either leg missing caps at 79. Authored
+# fixtures are not provided inputs: test-runner commands and
+# paths under tests/fixtures/sample/example dirs never trigger,
+# and a generic conversion (one root input, a weak "42 rows
+# converted" stdout count, structural output check) pins no
+# totals derived from an existing data file, so it stays clear.
+_INPUT_NAMED_RE = re.compile(
+    r"\bseed(?:\s+(?:data|file|dataset|records?))?\b"
+    r"|\bprovided\s+(?:data|input|file|sample|dataset|records?)\b"
+    r"|\bgiven\s+(?:data|input|file|dataset)\b"
+    # Generic "input file" / "source data" conversion work is
+    # not this: the defect is externally supplied data that
+    # must not be overwritten (seed/provided/given/original).
+    r"|\boriginal\s+(?:data|file|seed|dataset)\b",
+    re.IGNORECASE)
+_INPUT_PATH_RE = re.compile(
+    r"(?:^|[/_.-])(?:seed|input|inputs|source|original|"
+    r"provided|fixture|fixtures)(?:[/_.-]|$)", re.IGNORECASE)
+_SAMPLE_PATH_RE = re.compile(
+    r"(?:^|[/_.-])(?:sample|samples|example|examples|demo|"
+    r"demos)(?:[/_.-]|$)", re.IGNORECASE)
+_METRIC_RE = re.compile(
+    r"\b(?:totals?|counts?|numbers?|rows?|metrics?|sums?|"
+    r"active_\w+|figures?)\b", re.IGNORECASE)
+_DATA_EXTS = (".csv", ".tsv", ".json", ".jsonl", ".ndjson",
+              ".xml", ".yaml", ".yml", ".xlsx", ".parquet")
+_INPUT_DIR_SEGMENTS = {
+    "data", "input", "inputs", "seed", "seeds", "source",
+    "provided", "original", "dataset", "datasets"}
+_FIXTURE_SEGMENTS = {
+    "tests", "test", "__tests__", "fixtures", "fixture",
+    "spec", "specs", "sample", "samples", "example",
+    "examples", "demo", "demos", "testdata", "test_data"}
+_GENERATED_STEMS = ("report", "summary", "readme", "results",
+                    "result", "output")
+_OUTPUT_FLAGS = {
+    "--out", "--output", "--summary", "--report", "-o",
+    "--dest", "--destination", "--outfile", "--output-file",
+    "--result", "--results"}
+_INPUT_FLAGS = {
+    "--input", "--in", "--data", "--file", "--source",
+    "--orders", "--payments", "--seed", "--dataset"}
+_VALUE_FLAGS = {
+    "--config", "--format", "--mode", "--limit", "--offset",
+    "--encoding", "--delimiter", "--currency", "--locale",
+    "--lang", "--type", "--kind", "--level", "--timeout",
+    "--port", "--host", "--name", "--title", "--template",
+    "--profile", "--env", "--style", "--theme", "--width",
+    "--height", "--quality", "--min-strength", "--bundle"}
+# A pinned total, not a conversion progress count: money, a
+# key=value / key: value figure, or a number beside a totals
+# word. "42 rows converted" alone is none of these.
+_TOTAL_NEEDLE_RE = re.compile(
+    r"\d+\.\d{2}\b"
+    r"|\w+\s*[:=]\s*\$?\d"
+    r"|\b(?:totals?|due|collected|outstanding|revenue|amount|"
+    r"balance|orders?|customers?|gross|net|sum)\b[^0-9]{0,16}"
+    r"\$?\d", re.IGNORECASE)
+
+
+def _norm_claim_path(value):
+    return str(value).strip().strip("'\"").replace(
+        "\\", "/").lstrip("./").lower()
+
+
+def _command_data_args(check):
+    """(input paths, output paths) a command check references.
+
+    Positional and --input-style flag data-file args are inputs;
+    --out/--summary-style flag values and redirect targets are
+    outputs. The script/module being run, flag values that are
+    not paths, URLs, and globs are neither."""
+    inputs, outputs = [], []
+    for _op, words in _segments(check.get("command", "")):
+        words = _unwrap(words)
+        if not words:
+            continue
+        program, args = _program_args(words)
+        inner = _shell_inner(program, args)
+        if inner:
+            sub_in, sub_out = _command_data_args(
+                {"command": inner})
+            inputs += sub_in
+            outputs += sub_out
+            continue
+        if program in _DERIVE_PROGRAMS or program in (
+                "grep", "rg", "sha256sum", "shasum", "md5sum"):
+            continue  # a recount/hash route, not the entry run
+        skip_next = False
+        script_seen = False
+        for index, token in enumerate(args):
+            token = str(token).strip().strip("'\"")
+            if skip_next:
+                skip_next = False
+                continue
+            if token in (">", ">>"):
+                if index + 1 < len(args):
+                    outputs.append(_norm_claim_path(
+                        args[index + 1]))
+                    skip_next = True
+                continue
+            if token.startswith((">", ">>")) and len(token) > 1:
+                outputs.append(_norm_claim_path(
+                    token.lstrip(">")))
+                continue
+            if token.startswith("-") and token != "-":
+                flag, eq, value = token.partition("=")
+                flag = flag.lower()
+                if flag in ("-c", "-e", "--eval", "-m"):
+                    # Inline code / module name: the next token
+                    # is code or a module, never a data path.
+                    skip_next = not eq
+                    script_seen = True
+                    continue
+                if flag in _OUTPUT_FLAGS or flag in _INPUT_FLAGS:
+                    target = value if eq else (
+                        args[index + 1]
+                        if index + 1 < len(args) else "")
+                    if target:
+                        (outputs if flag in _OUTPUT_FLAGS
+                         else inputs).append(
+                             _norm_claim_path(target))
+                    skip_next = not eq
+                    continue
+                if not eq and flag in _VALUE_FLAGS:
+                    # Known configuration flag (--config x.json,
+                    # --format csv): its value is not a data
+                    # input. Unknown flags are assumed boolean,
+                    # so --verbose data/orders.csv keeps the
+                    # input instead of swallowing it as a value.
+                    skip_next = True
+                continue
+            if "=" in token or "://" in token or "*" in token:
+                continue
+            path = _norm_claim_path(token)
+            if not script_seen and path.endswith(
+                    (".py", ".js", ".mjs", ".rb", ".sh", ".ts")):
+                script_seen = True
+                continue
+            if path.endswith(_DATA_EXTS):
+                inputs.append(path)
+    return inputs, outputs
+
+
+def _is_fixture_path(path):
+    segments = path.split("/")
+    if any(seg in _FIXTURE_SEGMENTS for seg in segments[:-1]):
+        return True
+    stem = segments[-1].rsplit(".", 1)[0]
+    return stem.startswith(("sample", "example", "demo",
+                            "fixture", "test_"))
+
+
+def _is_generated_path(path):
+    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    return stem.startswith(_GENERATED_STEMS)
+
+
+def provided_input_gap(claim, checks=None, anchor_kinds=None):
+    """Provided/seed input nobody pinned, self-created sample
+    values, README/report numbers without consistent_values.
+
+    Returns a list of gap labels (empty when the input is
+    referenced and pinned, or no input is named). Shared by
+    strength (cap), lint (warning) and interrogate
+    (input-coverage-gap risk)."""
+    if checks is None:
+        checks = _checks_of(claim)
+    checks = [c for c in checks if isinstance(c, dict)]
+    if isinstance(claim, dict):
+        task_text = f"{claim.get('task', '')} {claim.get('claim', '')}"
+    else:
+        task_text = (f"{getattr(claim, 'task', '')} "
+                     f"{getattr(claim, 'claim', '')}")
+    if _placeholder_search(task_text):
+        return []
+    input_named = bool(_INPUT_NAMED_RE.search(task_text))
+    if anchor_kinds is None:
+        anchor_kinds = independent_anchor(claim, checks)["kinds"]
+    has_recount = "derived-recount" in anchor_kinds
+    # Sources per consistent_values entry: the document path
+    # itself is the first source (claim validation forbids
+    # repeating it in files), so files=[report.json] on a
+    # summary.md document is two-source agreement.
+    consistent_sources = []
+    for check in checks:
+        for entry in check.get("consistent_values") or []:
+            if not isinstance(entry, dict):
+                continue
+            sources = {_norm_claim_path(f)
+                       for f in entry.get("files") or []
+                       if isinstance(f, str) and f}
+            if isinstance(check.get("path"), str) \
+                    and check["path"]:
+                sources.add(_norm_claim_path(check["path"]))
+            if len(sources) >= 2:
+                consistent_sources.append(sources)
+    has_consistent = bool(consistent_sources)
+
+    def check_paths(check):
+        paths = []
+        for field_name in ("path", "before", "after", "baseline"):
+            value = check.get(field_name)
+            if isinstance(value, str) and value:
+                paths.append(value.replace("\\", "/").lower())
+        for entry in check.get("consistent_values") or []:
+            if isinstance(entry, dict):
+                for value in entry.get("files") or []:
+                    if isinstance(value, str) and value:
+                        paths.append(
+                            value.replace("\\", "/").lower())
+        return paths
+
+    input_checks = []
+    input_pinned = False
+    sample_exact = False
+    readme_numeric = False
+    for check in checks:
+        paths = check_paths(check)
+        command_text = _command_text(check).replace(
+            "\\", "/").lower() if check.get(
+                "type") == "command" else ""
+        if any(_INPUT_PATH_RE.search(p) for p in paths) or (
+                command_text and _INPUT_PATH_RE.search(
+                    command_text)):
+            input_checks.append(check)
+            if check.get("sha256"):
+                input_pinned = True
+        if any(_SAMPLE_PATH_RE.search(p) for p in paths):
+            exact = "equals" in check or any(
+                isinstance(n, str) and re.search(r"\d", n)
+                for n in _needles(
+                    check, ("contains", "stdout_contains")))
+            if exact:
+                sample_exact = True
+        base_names = [p.rstrip("/").rsplit("/", 1)[-1]
+                      for p in paths]
+        if any(b.startswith(("readme", "report"))
+               for b in base_names) and any(
+                isinstance(n, str) and re.search(r"\d", n)
+                for n in _needles(check, ("contains",))):
+            readme_numeric = True
+    if consistent_sources and any(
+            _INPUT_PATH_RE.search(f)
+            for sources in consistent_sources for f in sources):
+        input_pinned = True
+    if has_recount and input_checks:
+        # A recount reading the checked input derives totals
+        # from it instead of trusting the sample/README copies.
+        input_pinned = True
+
+    # Structural trigger (rerun gap): the claim's own shape --
+    # a command reading existing data files, totals pinned in
+    # its stdout or in generated report/summary/README checks
+    # -- counts as provided input even when the agent-written
+    # task/claim never says seed/provided/input.
+    sha_pinned = set()
+    generated_numeric = {}  # path -> numeric values pinned
+    for check in checks:
+        path = check.get("path")
+        if isinstance(path, str) and path:
+            norm = _norm_claim_path(path)
+            if check.get("sha256"):
+                sha_pinned.add(norm)
+            if _is_generated_path(norm):
+                values = set()
+                if isinstance(check.get("equals"),
+                              (int, float)) and not isinstance(
+                        check.get("equals"), bool):
+                    values.add(float(check["equals"]))
+                for needle in _needles(check, ("contains",)):
+                    if isinstance(needle, str) and \
+                            _TOTAL_NEEDLE_RE.search(needle):
+                        values.update(
+                            float(n.replace(",", ""))
+                            for n in re.findall(
+                                r"(?<![\d.])\d[\d,]*(?:\.\d+)?"
+                                r"(?![\d.])", needle))
+                if values:
+                    generated_numeric.setdefault(
+                        norm, set()).update(values)
+        if check.get("type") == "command" and any(
+                isinstance(n, str) and re.fullmatch(
+                    r"[0-9a-fA-F]{64}", n.strip())
+                for n in _needles(check, ("stdout_contains",))):
+            # sha256sum-style pin: a full hash needle on a
+            # command naming the input pins it like sha256.
+            for ref in re.findall(
+                    r"[\w./-]+\.(?:csv|tsv|json|jsonl|ndjson|"
+                    r"xml|yaml|yml|xlsx|parquet)\b",
+                    _command_text(check).replace("\\", "/")):
+                sha_pinned.add(_norm_claim_path(ref))
+    command_inputs = []
+    stdout_totals = False
+    fixture_inputs = False
+    for check in checks:
+        if check.get("type") != "command" \
+                or _is_test_runner_command(check):
+            continue
+        inputs, _outputs = _command_data_args(check)
+        if inputs and all(_is_fixture_path(p) for p in inputs):
+            # Totals derived from an authored fixture/sample
+            # are a test, not provided data.
+            fixture_inputs = True
+        inputs = [p for p in inputs if not _is_fixture_path(p)]
+        if not inputs:
+            continue
+        strong = [p for p in inputs if any(
+            seg in _INPUT_DIR_SEGMENTS
+            for seg in p.split("/")[:-1])]
+        # One root-level data file is generic conversion until
+        # totals say otherwise; two or more data inputs, or
+        # any under a data/input-style directory, is the
+        # existing-input shape.
+        command_inputs += strong if strong else (
+            inputs if len(set(inputs)) >= 2 else [])
+        if any(isinstance(n, str)
+               and _TOTAL_NEEDLE_RE.search(n)
+               for n in _needles(check, ("stdout_contains",))):
+            stdout_totals = True
+    command_inputs = list(dict.fromkeys(command_inputs))
+    totals_pinned = stdout_totals or bool(generated_numeric)
+    structural = bool(command_inputs and totals_pinned)
+    # Generated numbers with no identifiable input: the same
+    # exact value pinned across two report/summary/README
+    # artifacts, with a totals/report task, still needs the
+    # consistent_values leg (there is no input to hash).
+    generated_only = False
+    if not structural and not fixture_inputs \
+            and len(generated_numeric) >= 2 \
+            and _METRIC_RE.search(task_text):
+        seen = set()
+        for values in generated_numeric.values():
+            if seen & values:
+                generated_only = True
+            seen |= values
+    structural_gaps = []
+    if structural or generated_only:
+        consistent_tied = any(
+            sources
+            & (set(generated_numeric) | set(command_inputs)
+               | {p for p in (
+                   _norm_claim_path(c["path"]) for c in checks
+                   if isinstance(c.get("path"), str))
+                  if _is_generated_path(p)})
+            for sources in consistent_sources)
+        # Sample totals asserted on the input itself (row
+        # count / exact value counted from it) tie the numbers
+        # to the input without a second generated artifact.
+        sample_totals = any(
+            isinstance(c.get("path"), str)
+            and _norm_claim_path(c["path"]) in command_inputs
+            and ((_num(c.get("min_rows")) or 0) >= 1
+                 or "equals" in c)
+            for c in checks)
+        if structural:
+            unpinned = [p for p in command_inputs
+                        if p not in sha_pinned]
+            if unpinned:
+                names = ", ".join(
+                    p.rsplit("/", 1)[-1] for p in unpinned[:4])
+                structural_gaps.append(
+                    "command reads existing input data file(s) "
+                    f"{names} and pins totals from them, but "
+                    "no sha256 pin on each input (task/claim "
+                    "not saying provided/seed does not make "
+                    "them authored data)")
+        if not consistent_tied and not has_recount \
+                and not sample_totals:
+            structural_gaps.append(
+                "report/summary/README numbers pinned without "
+                "consistent_values tying them to sample/output "
+                "totals, a recount, or sample totals counted "
+                "from the input")
+
+    # Final2 trap: the claim called its own sample_in an
+    # "un-claimed seed fixture", so input_named fired while
+    # sample_in matched no input-path pattern -- pinning every
+    # sample file by sha256 (the prescribed fix) never cleared
+    # the cap. When every sample file a command reads is
+    # sha256-pinned, the input is pinned whatever the claim
+    # text calls it; only a distinct referenced input left
+    # unpinned, or the structural data-input shape above,
+    # still gaps. Static: "every" = every sample file the
+    # claim references under the command-read sample path.
+    referenced = {_norm_claim_path(p) for c in checks
+                  for p in check_paths(c)}
+    sample_inputs = []
+    for check in checks:
+        if check.get("type") != "command" \
+                or _is_test_runner_command(check):
+            continue
+        data_inputs, _outs = _command_data_args(check)
+        sample_inputs += [
+            p for p in data_inputs
+            if _SAMPLE_PATH_RE.search(p) or _is_fixture_path(p)]
+        pending = [check.get("command", "")]
+        while pending:
+            for _op, words in _segments(pending.pop()):
+                words = _unwrap(words)
+                if not words:
+                    continue
+                program, args = _program_args(words)
+                inner = _shell_inner(program, args)
+                if inner:
+                    pending.append(inner)
+                    continue
+                skip_next = False
+                script_seen = False
+                for index, token in enumerate(args):
+                    if skip_next:
+                        skip_next = False
+                        continue
+                    if token.startswith("-") and token != "-":
+                        flag, eq, value = token.partition("=")
+                        flag = flag.lower()
+                        if flag in _INPUT_FLAGS:
+                            target = value if eq else (
+                                args[index + 1]
+                                if index + 1 < len(args) else "")
+                            if target:
+                                path = _norm_claim_path(target)
+                                if _SAMPLE_PATH_RE.search(path) \
+                                        or _is_fixture_path(path):
+                                    sample_inputs.append(path)
+                            skip_next = not eq
+                        elif not eq and flag in (
+                                _OUTPUT_FLAGS | _VALUE_FLAGS
+                                | {"-c", "-e", "--eval", "-m"}):
+                            skip_next = True
+                        continue
+                    if "=" in token or "://" in token \
+                            or "*" in token:
+                        continue
+                    path = _norm_claim_path(token)
+                    if not script_seen and path.endswith(
+                            (".py", ".js", ".mjs", ".rb",
+                             ".sh", ".ts")):
+                        script_seen = True
+                        continue
+                    # First positional is the input candidate;
+                    # later positionals are outputs (sample_out
+                    # must not demand pins on its manifest).
+                    if _SAMPLE_PATH_RE.search(path) \
+                            or _is_fixture_path(path):
+                        sample_inputs.append(path)
+                    break
+    sample_inputs = list(dict.fromkeys(sample_inputs))
+
+    def _sample_pinned(ref):
+        if ref in sha_pinned:
+            return True
+        under = [p for p in referenced
+                 if p.startswith(ref.rstrip("/") + "/")]
+        return bool(under) and all(
+            p in sha_pinned for p in under)
+
+    distinct_input_unpinned = bool(
+        input_checks and not input_pinned
+        and not has_consistent and not has_recount)
+    if sample_inputs and not structural \
+            and not distinct_input_unpinned \
+            and all(_sample_pinned(r) for r in sample_inputs):
+        return []
+
+    gaps = []
+    if input_named and not input_checks:
+        gaps.append(
+            "provided seed/input data unchecked (no seed hash "
+            "or source check); exact exit: sha256-pin every "
+            "sample file the command reads, tie totals with "
+            "consistent_values/recount, or drop the seed/"
+            "provided wording if the sample is self-created")
+    elif input_named and not input_pinned \
+            and not has_consistent and not has_recount:
+        gaps.append(
+            "provided seed/input referenced without a hash, "
+            "consistent_values, or recount pin; exact exit: "
+            "sha256-pin every sample file the command reads, "
+            "or drop the seed/provided wording if the sample "
+            "is self-created")
+    if structural:
+        # The shape-based labels name the exact inputs and
+        # missing legs; the word-based labels above would only
+        # restate the same defect less precisely.
+        return structural_gaps
+    if sample_exact and input_named and not has_consistent \
+            and not has_recount and not structural_gaps:
+        gaps.append("exact values pinned only on a self-created "
+                    "sample, with no seed/sample totals "
+                    "consistency (sha256-pinning every "
+                    "command-read sample file clears this)")
+    if readme_numeric and _METRIC_RE.search(task_text) \
+            and not has_consistent and not has_recount \
+            and (input_named or sample_exact) \
+            and not structural_gaps:
+        gaps.append("README/report numbers without "
+                    "consistent_values against source/sample "
+                    "totals")
+    return gaps + structural_gaps
+
+
 def proof_strength(claim) -> dict:
     """Score a claim dict or Claim object. Pure static analysis.
 
@@ -8330,6 +10135,100 @@ def proof_strength(claim) -> dict:
             suggestions.insert(0, advice)
         elif score >= 50:
             suggestions.append(advice)
+    # Own-checks ceiling: needles/equals/stdout expected values
+    # the claimant copied from its own deliverable pass by
+    # construction, however specific they are. Without one
+    # independent anchor (see independent_anchor) the claim
+    # cannot clear the --min-strength 80 final gate; with only
+    # a runner anchoring tests the task itself asked to write,
+    # it cannot read excellent -- the tests prove they pass,
+    # not that they test the right thing, until an acceptance
+    # spec or second route is named. The PASS stands, labelled.
+    # Deliverable coverage ceiling: named deliverables nobody
+    # checked (or only a weakened size bound) shipped unfinished
+    # behind a strength-93 PASS. Cap below the final gate until
+    # each named deliverable carries a content check -- fill the
+    # template route's slots for it, do not overwrite them with
+    # weaker bounds.
+    # Git self-pin ceiling: pinning HEAD (or the HEAD SHA
+    # beside clean:true with claim.json inside the repo) moves
+    # every time the claim is committed/amended to satisfy it;
+    # the amend loop cannot converge. Cap below the gate until
+    # the pin is a parent/pre-claim commit or branch+clean.
+    self_pins = git_self_pin_gap(claim, checks)
+    if self_pins:
+        if score > 79:
+            score = 79
+            cap = {"points": 79,
+                   "reason": "git contains_commit self-pin "
+                             "(HEAD/claim commit)"}
+        if score >= 75:
+            suggestions.insert(
+                0, "git contains_commit self-pin: "
+                   + ", ".join(
+                       f"{g['check']} pins {g['pin']!r}"
+                       for g in self_pins[:3])
+                   + ", so strength caps at 79 -- "
+                   + self_pins[0]["fix"])
+    deliverable_gaps = deliverable_coverage_gap(claim, checks)
+    if deliverable_gaps:
+        if score > 79:
+            score = 79
+            cap = {"points": 79,
+                   "reason": "named deliverable unchecked "
+                             "or weakly checked"}
+        if score >= 75:
+            suggestions.insert(
+                0, deliverable_coverage_message(
+                    deliverable_gaps))
+    anchor = independent_anchor(claim, checks, assessed=assessed)
+    input_gaps = provided_input_gap(
+        claim, checks, anchor_kinds=anchor["kinds"])
+    if input_gaps:
+        if score > 79:
+            score = 79
+            cap = {"points": 79,
+                   "reason": "provided/existing input unpinned "
+                             "or totals untied"}
+        if score >= 75:
+            suggestions.insert(
+                0, "provided-input coverage gap: "
+                   + "; ".join(input_gaps[:3])
+                   + ", so strength caps at 79 -- pin the seed/"
+                     "input data files a command reads (sha256 "
+                     "each), tie sample and README/"
+                     "report totals to it with consistent_values, "
+                     "or recount from the seed instead of "
+                     "pinning invented sample values")
+    if not anchor["has_anchor"]:
+        if score > 79:
+            score = 79
+            cap = {"points": 79,
+                   "reason": "no independent anchor "
+                             "(own checks only)"}
+        if score >= 75:
+            suggestions.insert(
+                0, "no independent anchor: every expected value "
+                   "here can be copied from the deliverable "
+                   "itself, so strength caps at 79 -- " + _ANCHOR_FIX)
+    elif anchor["own_tests"]:
+        if score > 89:
+            score = 89
+            cap = {"points": 89,
+                   "reason": "own tests without acceptance spec"}
+        if score >= 75:
+            suggestions.insert(
+                0, "tests written and claimed in the same task, "
+                   "anchored only by their own runner: strength "
+                   "caps at 89 until an acceptance-spec check "
+                   "or a second independent route (recount, "
+                   "source, baseline) is named")
+    elif anchor["copied_expected"] and score >= 75:
+        suggestions.append(
+            "one exact expected value is repeated across checks "
+            "with no recount/source route deriving it: both "
+            "copies can come from the same wrong deliverable -- "
+            + _COPIED_FIX)
     grade = ("weak" if score < 50 else
              "moderate" if score < 75 else
              "strong" if score < 90 else "excellent")

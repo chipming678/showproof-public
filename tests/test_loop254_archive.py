@@ -38,7 +38,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks  # noqa: E402
+from showproof import checks_archive  # noqa: E402
 from showproof.checks import run_checks  # noqa: E402
 from showproof.claim import parse_claim  # noqa: E402
 from showproof.scaffold import scaffold_from_artifact  # noqa: E402
@@ -105,7 +105,7 @@ def test_pattern_spelling_cannot_deaden_the_gate(tmp_path):
 
 def test_root_entries_count_toward_the_member_cap(
         tmp_path, monkeypatch):
-    monkeypatch.setattr(checks, "_ARCHIVE_MEMBER_CAP", 10)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_MEMBER_CAP", 10)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         data = _zip_bytes([("./", b"")] * 20 + [("a.txt", b"x")])
@@ -130,7 +130,7 @@ def test_root_entries_count_toward_the_member_cap(
                   _zip_bytes([("inner.zip", inner), ("a.txt", b"x")]))
     assert not result.passed and "over 10 members" in _joined(result)
     # A few root entries stay ordinary packaging.
-    monkeypatch.setattr(checks, "_ARCHIVE_MEMBER_CAP", 100_000)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_MEMBER_CAP", 100_000)
     result = _run(tmp_path, "few.zip",
                   _zip_bytes([("./", b""), ("a.txt", b"x")]))
     assert result.passed, result.failures

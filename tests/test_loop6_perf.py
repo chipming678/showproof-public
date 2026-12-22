@@ -33,7 +33,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, visual  # noqa: E402
+from showproof import checks, checks_audio, visual  # noqa: E402
 from showproof._videofix import analyze as az  # noqa: E402
 from showproof._videofix import probe as probe_mod  # noqa: E402
 
@@ -317,8 +317,10 @@ def test_taste_cache_counts_and_isolation(tmp_path, monkeypatch):
         calls["motion"] += 1
         return [1.0, 2.0]
 
-    monkeypatch.setattr(checks, "_audio_windows_db_uncached", fake_windows)
-    monkeypatch.setattr(checks, "_motion_arc_uncached", fake_motion)
+    # _audio_windows_db/_motion_arc moved to checks_audio;
+    # patch where their callers look them up.
+    monkeypatch.setattr(checks_audio, "_audio_windows_db_uncached", fake_windows)
+    monkeypatch.setattr(checks_audio, "_motion_arc_uncached", fake_motion)
     # Isolation: a prior test's entry under a reused inode/path
     # must not serve this test's first call.
     with checks._CACHE_LOCK:
@@ -448,11 +450,11 @@ def test_taste_motion_runs_with_windows(monkeypatch):
         barrier.wait()
         return [1.0] * 9
 
-    monkeypatch.setattr(checks, "_audio_windows_db", fake_windows)
-    monkeypatch.setattr(checks, "_motion_arc", fake_motion)
+    monkeypatch.setattr(checks_audio, "_audio_windows_db", fake_windows)
+    monkeypatch.setattr(checks_audio, "_motion_arc", fake_motion)
     # Tool lookup goes through toolpath.safe_which now, not raw
     # shutil.which (which safe_which calls with path= per entry).
-    monkeypatch.setattr(checks, "safe_which",
+    monkeypatch.setattr(checks_audio, "safe_which",
                         lambda name: "/usr/bin/ffmpeg")
     evidence = {}
     failures = checks._audio_taste_failures(

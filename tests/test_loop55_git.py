@@ -461,6 +461,7 @@ def test_exotic_filter_names_are_neutralized(tmp_path, monkeypatch):
     # those local drivers escaped neutralization. A "=" name can
     # be referenced but not overridden with -c: fail closed.
     import showproof.checks as checks_mod
+    from showproof import checks_git
 
     def fake_git(path, *args, **kw):
         entries = "".join(
@@ -469,7 +470,8 @@ def test_exotic_filter_names_are_neutralized(tmp_path, monkeypatch):
                          "evil=1", "has space"))
         return subprocess.CompletedProcess(args, 0, stdout=entries,
                                            stderr="")
-    monkeypatch.setattr(checks_mod, "_git", fake_git)
+    # _git_local_config moved to checks_git; patch there.
+    monkeypatch.setattr(checks_git, "_git", fake_git)
     names, sparse, bad = checks_mod._git_local_config("/repo")
     assert names == {"evil+1", "-evil", "_evil", "evil:1"}
     assert bad == {"evil=1"}

@@ -143,10 +143,12 @@ def test_refusal_then_rerun_init_is_ok():
 
 def test_skill_states_pure_fill_order_and_route_action():
     skill = (ROOT / "skills" / "showproof" / "SKILL.md").read_text()
-    assert "`doctor` -> `init --suggest` -> fill -> `lint`" in skill
+    # Dec 22: init when a template fits; pure-fill unchanged.
+    assert "Route to a template first — when one fits" in skill
+    assert "init claim.json" in skill and "--suggest" in skill
     assert "Pure-fill" in skill
-    assert "never\n   overwrite it with a hand-written claim" in skill
-    assert "Keep its checks and add the checks it lacks" in skill
+    assert "never overwrite it with a hand-written" in skill
+    assert "Keep checks, add lacking ones" in skill
     assert "template route:" in skill
     assert "not advice" in skill
 
@@ -155,7 +157,7 @@ def test_docs_state_pure_fill_and_route_warning_action():
     scaffold = (ROOT / "docs" / "scaffold.md").read_text()
     assert "Pure-fill: the generated claim is edited, never replaced" \
         in scaffold
-    assert "`doctor` -> `init --suggest` -> fill -> `lint`" in scaffold
+    assert "`init --suggest` -> fill -> `lint` -> `interrogate` -> `check`" in scaffold
     assert "keep its\nchecks and add the missing ones" in scaffold
     assert "not optional advice" in scaffold
     recipes = (ROOT / "docs" / "recipes.md").read_text()

@@ -22,6 +22,12 @@ claim.json / claim.yaml
                  │                      search, regex child process
                  ├─ checks_command.py   visible-stream judging,
                  │                      test-summary parsing
+                 ├─ checks_core.py      run context, _resolve, sha256
+                 │                      cache, evidence copy/masking
+                 ├─ checks_git.py       git runner + test guard
+                 ├─ checks_audio.py     audio runner + taste gates
+                 ├─ checks_data.py      data runner (csv/json/sqlite)
+                 ├─ checks_archive.py   archive runner (zip/tar)
                  ├─ document.py / visual.py / screenshot.py / chart.py /
                  │  _videofix/          per-type evidence extraction
                  └─ CheckResult(passed, type, name, evidence, failures)
@@ -58,10 +64,15 @@ point is ownership.
 | Module | Owns |
 |---|---|
 | `claim.py` | Claim loading and schema validation; rejects malformed/unsafe claim shapes before anything runs |
-| `checks.py` | Check runners and dispatch (`_RUNNERS`, `_run_check`), freshness, identity re-verification, command supervisor |
+| `checks.py` | Dispatch (`_RUNNERS`, `_run_check`), freshness, identity re-verification, command supervisor, and the runners that stay here (file, command, image, screenshot, video, video-score, url, json, text, document, diff). Re-exports every name from the `checks_*.py` split modules below, so old imports keep working and name the same objects |
 | `checks_network.py` | URL normalization/redaction, safe-mode public-address validation and connection pinning, environment-proxy handling, secret collection/scrubbing/masking, `_CONFUSABLES` fold table. Split out of `checks.py`; `checks.py` re-exports every name, so old imports keep working |
 | `checks_text.py` | Text normalization (BOM/NFC/line-ending/invisible/bidi/lookalike folds), needle search (`_contains_failures`, `_file_contains_failures`), streaming ANSI stripping, visible-content counting, child-process regex search, plus `_as_list` and the shared `_CACHE_LOCK`. Split out of `checks.py`; `checks.py` re-exports every name, so old imports keep working |
 | `checks_command.py` | Command stream judging: visible-stream reconstruction (CSI/SGR/OSC/DCS, conceal and equal-colour hiding), `_stream_contains`, test-runner summary parsing (`_summary_candidates`, `_parse_test_counts`, per-runner regexes), BOM-aware `_decode_stream`. Split out of `checks.py`; `checks.py` re-exports every name, so old imports keep working |
+| `checks_core.py` | Shared runner helpers: per-thread run context and generated-evidence path claiming (the one shared `_RUN_LOCAL`/`_ACTIVE_*` state), `_resolve`, file identity keys + sha256 cache, `_copy_evidence`, `_ffprobe`/`_codec_allowed`, strict JSON loading/equality/lookup, PII/secret-shaped masking, `_evidence_column_name`. Split out of `checks.py`; re-exported there |
+| `checks_git.py` | The `git` runner (`_check_git`): .git directory/config/worktree/submodule inspection and the test guard. Split out of `checks.py`; re-exported there |
+| `checks_audio.py` | The `audio` runner (`_check_audio`) and taste gates (`_audio_taste_failures`: loudness windows, band energy, motion arc, ending spike). Split out of `checks.py`; re-exported there |
+| `checks_data.py` | The `data` runner (`_check_data`, `_check_data_sqlite`): csv/tsv/json/sqlite parsing, column typing, visible-content judging. The `document` runner stays in `checks.py` (citations verify through `_check_url` there). Split out of `checks.py`; re-exported there |
+| `checks_archive.py` | The `archive` runner (`_check_archive`): zip/tar member and structure judging, trailing-data/nested-archive detection, member caps. Split out of `checks.py`; re-exported there |
 | `strength.py` | Proof strength 0–100 (static analysis of how hard a claim is to fake) and the shared secret-redaction primitives (`redact_secrets`, `_is_sensitive_key`) |
 | `secretscan.py` | Silent secret/PII scan of the claim and its evidence files; warnings ride on the receipt, they do not flip the verdict |
 | `explain.py` | Explain/lint a claim **without running any check** |
@@ -115,19 +126,19 @@ point is ownership.
 |---|---|---|
 | `file` | `_check_file` | text normalization/needle search in `checks_text.py` |
 | `command` | `_check_command` | command supervisor in `checks.py`, stream/summary parsing in `checks_command.py`, `toolpath.py`, `provenance.py` |
-| `git` | `_check_git` | git binary via `toolpath.py` |
+| `git` | `_check_git` (`checks_git.py`) | git binary via `toolpath.py` |
 | `image` | `_check_image` | `visual.py`, `chart.py` |
 | `screenshot` | `_check_screenshot` | `screenshot.py` (Chromium), `visual.py` |
 | `video` | `_check_video` | `_videofix/probe.py`, ffmpeg/ffprobe |
 | `video-score` | `_check_video_score` | `_videofix/analyze.py`, `_videofix/score.py` |
 | `diff` | `_check_diff` | `visual.py` image diff |
-| `audio` | `_check_audio` | ffmpeg/ffprobe, `_videofix/probe.py` |
+| `audio` | `_check_audio` (`checks_audio.py`) | ffmpeg/ffprobe, `_videofix/probe.py` |
 | `url` | `_check_url` | `checks_network.py` (redaction, safe-mode pinning, proxy) |
-| `json` | `_check_json` | — |
+| `json` | `_check_json` | strict loaders in `checks_core.py` |
 | `text` | `_check_text` | citations/completeness helpers in `checks.py`, needle search in `checks_text.py` |
 | `document` | `_check_document` | `document.py` |
-| `data` | `_check_data` | csv/sqlite via stdlib, credential masking in `checks_network.py` |
-| `archive` | `_check_archive` | zip/tar via stdlib |
+| `data` | `_check_data` (`checks_data.py`) | csv/sqlite via stdlib, credential masking in `checks_network.py`/`checks_core.py` |
+| `archive` | `_check_archive` (`checks_archive.py`) | zip/tar via stdlib |
 
 ## Audit entry points
 
@@ -164,12 +175,83 @@ point is ownership.
   CLI verdict path; they call the same `run_checks`, not a parallel
   implementation.
 
+## Trust boundaries: what can execute, fetch, or write
+
+A claim file is code, not passive data — including any claim it
+`include`s, whose checks merge in at the same trust level
+(`claim.py`). The user-facing version is [SECURITY.md](../SECURITY.md);
+this is the code-level summary.
+
+| Mode | Executes | Network | Reads / writes |
+|---|---|---|---|
+| `explain` / `lint` / `check --dry-run` | nothing | nothing | reads the claim (and its includes) only; no evidence opened, nothing written, no verdict |
+| `check` (default; trusted claims only) | `command` checks (a string runs through the shell, a list runs as argv with no shell — `_check_command`), a screenshot check's `chromium_path`, screenshot `url` capture in Chromium | `url` checks fetch what they name, localhost included | reads the files checks name; writes the bundle/history/receipt paths the caller chose. `fix` writes new `.fixed` files, never overwriting originals |
+| `check --no-commands` (safe mode) | no claim-supplied code: `command`, `chromium_path`, and screenshot `url` capture FAIL as blocked — never skipped, so they can never PASS | `url` checks (and text/document citation fetches) fetch public addresses only: every DNS answer must be public, the connection is pinned to a validated address, every redirect hop is re-validated | still reads and parses the files checks name, anywhere the user can read, and a public `url` target still receives the claim's request. **Not a sandbox** |
+| `compare`, `log --verify-chain` | nothing | nothing | read receipts/history only; a receipt is data to diff, never a verdict to trust |
+
+Where to audit each boundary:
+
+- **Safe-mode gate:** `checks._run_check` is the single choke point.
+  Its blocked branches run before `_RUNNERS` dispatch; a new check
+  type that can execute or fetch must get its gate there, not inside
+  its runner. CLI, MCP (`no_commands: true`), pre-commit, `fix`,
+  `verify-dir`, `badge`, and `watch` all reach the same
+  `run_checks`, so the semantics cannot drift per entry point.
+- **Command execution:** `_check_command` (spec, timeout, env-secret
+  scrubbing of the recorded copy) and `_spawn_command` (the actual
+  `Popen`, stdin closed, process-group handling).
+- **Network:** `checks_network.safe_mode_url_block_reason` for the
+  static block, `_resolve_public_addresses` plus the pinned fetch in
+  `_check_url` for DNS/redirect re-validation. Screenshot capture is
+  blocked outright in safe mode because Chromium's subresource,
+  redirect, and `file://` fetches cannot be pinned the same way.
+- **External tools:** internal tools (git, ffmpeg, Chromium, …)
+  resolve through `toolpath.safe_which` and run by resolved path,
+  with `safe_env` stripping empty `PATH` entries (an empty entry
+  means "current directory" — a stray `./git` in an untrusted
+  checkout must never be the tool that produces evidence).
+- **Receipts leaving the machine:** redaction is layered at
+  evidence collection (`checks_network.py`), rendering
+  (`report.py`), and warning (`secretscan.py`) — see the audit entry
+  point above. A credential surviving into a shared receipt is a
+  bug, not a caveat.
+
+## Time and token cost: what is measured
+
+- **Check time is measured; task time is not.** Every result
+  carries `duration_seconds` (timed in `_run_check`); the receipt
+  total is the sum of per-check times, so with `--jobs` it can
+  exceed wall-clock time. It covers only the checks themselves —
+  not the agent building the work, writing the claim, fix/re-check
+  loops, or human review.
+- **Token cost is not measured by showproof.** It runs locally and
+  makes no model call of its own, so there is no token count to
+  report; the cost sits on the agent side (reading the skill,
+  claim, and receipt, plus any fix loops). `--compact` shrinks the
+  receipt the agent reads back, and `--token-saver` (`saver.py`)
+  caches only deterministic, file-backed check types, keyed by
+  version + exact check spec + input fingerprints —
+  `command`/`git`/`url`/`screenshot`/`video`/`audio`/`video-score`
+  always run. Both cut repetition; neither is proof that a whole
+  task used fewer tokens.
+- **Reading the A/B numbers:** in [ab-results.md](ab-results.md) the
+  times are approximate whole-task wall time for small internal
+  runs (one B round includes a browser timeout, noted there), and
+  token use was not measured. Those runs therefore support no
+  speedup or token-saving claim either way. A future A/B that wants
+  to claim a cost difference needs, per side: the same spec, model,
+  and tools; a stated wall-clock start/stop; provider-reported
+  input/output/cache tokens; the number of check runs and fix
+  loops (claim-writing and receipt-reading included on the
+  showproof side); and more than one run, with the spread shown.
+
 ## Import conventions
 
 - Stdlib only at runtime (PyYAML is an optional extra for YAML claims).
-- `checks.py` imports only `claim.py`, `toolpath.py`,
-  `checks_network.py`, `checks_text.py`, and `checks_command.py`
-  at top level. Heavier or cycle-prone helpers
+- `checks.py` imports only `claim.py`, `toolpath.py`, and the
+  `checks_*.py` split modules (`checks_network`, `checks_text`,
+  `checks_command`, `checks_core`, `checks_git`, `checks_audio`,
+  `checks_data`, `checks_archive`) at top level. Heavier or cycle-prone helpers
   (`strength`, `visual`, `document`, `_videofix`, …) are imported
   lazily inside the functions that use them. Keep it that way: a new
   top-level import in `checks.py` is paid by every CLI invocation.
@@ -178,8 +260,9 @@ point is ownership.
   inside `checks.py` before the split. New code should import its
   helpers from `checks_network` directly; the re-exports in
   `checks.py` exist for compatibility. Monkeypatch where a name is
-  looked up: `checks._resolve_public_addresses` /
-  `checks._is_credential_name` (callers still in `checks.py`), but
+  looked up: `checks._resolve_public_addresses` (caller still in
+  `checks.py`), `checks_data._is_credential_name` (the
+  `_check_data` caller moved there), but
   `checks_network._ip_is_public` (its callers moved with it).
 - `checks_text.py` imports only the standard library plus
   `checks_network.py` (`_CONFUSABLES`) and `toolpath.py`
@@ -188,10 +271,10 @@ point is ownership.
   directly, and monkeypatching follows the caller —
   `checks._file_contains_failures` (caller still in `checks.py`),
   but `checks_text._search_norm` (its `_contains_failures` caller
-  moved with it). `_forbidden_haystack` has callers in both
-  `checks.py` (archive scan) and `checks_command.py`
-  (`_stream_contains`): patch the module whose caller is under
-  test.
+  moved with it). `_forbidden_haystack` has callers in
+  `checks_archive.py` / `checks_data.py` (member/cell scans) and
+  `checks_command.py` (`_stream_contains`): patch the module
+  whose caller is under test.
   `_REGEX_TIMEOUT` is read in both modules (`_regex_search` in
   `checks_text.py`, `_extract_consistent` in `checks.py`), so a
   patch that must shrink every regex child patches both.
@@ -204,6 +287,26 @@ point is ownership.
   (the `_check_command` caller still in `checks.py`), but
   `checks_command._forbidden_haystack` (its `_stream_contains`
   caller moved with it).
+- `checks_core.py` imports only the standard library plus
+  `claim.py` (`nfc_existing_path`), `toolpath.py` (`safe_which`)
+  and `checks_text.py` (`_CACHE_LOCK`, `_short_repr`) at top
+  level. `checks_git.py` / `checks_audio.py` / `checks_data.py` /
+  `checks_archive.py` import only the standard library plus
+  `checks_core.py`, `checks_network.py`, `checks_text.py` and
+  `toolpath.py` (as each needs) at top level — none imports
+  `checks.py`, so there is no cycle. Same re-export rule: new
+  code imports from the split module directly, and monkeypatching
+  follows the caller — `checks_git._git` /
+  `checks_git._git_local_config`, `checks_audio._audio_windows_db`
+  / `checks_audio._motion_arc` / `checks_audio._TASTE_MAX_WINDOWS`
+  / `checks_audio.safe_which`, `checks_data._ASCII_VISIBLE_RE` /
+  `checks_data._NUMBER_RE` / `checks_data._is_credential_name`,
+  and `checks_archive._archive_fold` / the `_ARCHIVE_*` caps.
+  (`checks._value_matches_type` still patches the scaffold
+  caller, which imports it from `checks` at call time.) Shared
+  helpers keep both seams where callers split: `checks._ffprobe`
+  for the video/image callers in `checks.py`,
+  `checks_audio._ffprobe` for the audio runner.
 - `__init__.py` lazy-loads the public API (PEP 562); adding a public
   name means adding it to `_LAZY` and `__all__` there.
 

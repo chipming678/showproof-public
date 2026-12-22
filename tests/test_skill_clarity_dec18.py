@@ -31,7 +31,7 @@ VIDEO = os.path.join(ROOT, "skills/showproof/recipes/video.md")
 # CORE budget raised Dec 18: sticky-invocation + pure-fill hard rules are new
 # content, not repetition. Dec 20 token swarm tightened all three:
 # core 11962 -> 10072, visual/video deduped/compressed.
-BUDGETS = {CORE: 10652, VISUAL: 11400, VIDEO: 8100}
+BUDGETS = {CORE: 8881, VISUAL: 11400, VIDEO: 8100}
 
 
 def _read(path):
@@ -141,13 +141,20 @@ class TestByteBudgets(unittest.TestCase):
         # 92,419 bytes. Repetition-only savings kept the total
         # 20% under that (73,935) until Dec 22, when the light
         # route added new content (code.md example + commands
-        # line, ~1.0KB after dedupe): cap is now the Dec 22
-        # total, 74,774 = 19.1% under baseline. New content may
-        # raise it with a note like this; repetition may not.
+        # line, ~1.0KB after dedupe): cap was the Dec 22
+        # total, 74,774 = 19.1% under baseline. The Dec 22
+        # own-checks merge then added the independent-anchor
+        # rule to checks.md (+1,374 bytes, new content, not
+        # repetition): cap is now 76,007 = 17.8% under
+        # baseline. New content may raise it with a note like
+        # this; repetition may not. Dec 22 sweep: document
+        # example pins its provided input (+189, sha256 +
+        # consistent tie) so it lints clean under the
+        # provided-input guard: cap 76,179.
         import glob
         total = sum(os.path.getsize(p) for p in glob.glob(
             os.path.join(ROOT, "skills/showproof/recipes/*.md")))
-        self.assertLessEqual(total, 74774, total)
+        self.assertLessEqual(total, 76179, total)
 
 
 class TestRouting(unittest.TestCase):

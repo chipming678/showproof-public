@@ -272,7 +272,7 @@ def test_metadata_truth_and_stdlib_only():
                     elif top == "compression":
                         # 3.14+ stdlib, ImportError-guarded
                         # zstd tar path; 3.10 floor intact.
-                        assert rel.endswith("checks.py"), rel
+                        assert rel.endswith("checks_archive.py"), rel
                     elif top == "slopgone":
                         # Optional real install, vendored
                         # fallback; never a declared dep.

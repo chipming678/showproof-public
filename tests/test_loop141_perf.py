@@ -55,7 +55,8 @@ import zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from showproof import (  # noqa: E402
-    checks, cli, document, history, mcp, strength, visual)
+    checks, checks_archive, cli, document, history, mcp,
+    strength, visual)
 
 
 def test_archive_fold_once_per_member_and_pattern(tmp_path, monkeypatch):
@@ -70,7 +71,8 @@ def test_archive_fold_once_per_member_and_pattern(tmp_path, monkeypatch):
         calls.append(name)
         return real_fold(name)
 
-    monkeypatch.setattr(checks, "_archive_fold", counting)
+    # _check_archive moved to checks_archive; patch there.
+    monkeypatch.setattr(checks_archive, "_archive_fold", counting)
     _evidence, failures = checks._check_archive(
         {"path": str(archive),
          "not_contains": ["*.env", "*.key", "*.pem"],

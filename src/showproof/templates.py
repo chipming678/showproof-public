@@ -704,6 +704,19 @@ def template_route_gap(checks):
               "min_length": ("min_length", "min_bytes"),
               "min_bytes": ("min_bytes", "min_length")}
     def _covered_elsewhere(slot, field):
+        equiv = _EQUIV.get(field, (field,))
+        # A field present on ANY sibling check of the same type
+        # is not missing. Role-split checks legitimately divide
+        # the template's fields: the test command carries
+        # min_tests_passed, the entry command stdout_contains.
+        # Demanding both on the one matched check named fields
+        # the claim already had, and a weak agent looped
+        # re-setting them / re-initing instead of proceeding
+        # (R2 gate run 1). Strength still scores each check on
+        # its own fields; this warning only routes.
+        if any(c.get("type") == slot["type"]
+               and any(f in c for f in equiv) for c in checks):
+            return True
         path = None
         for c in checks:
             if c.get("type") == slot["type"] and c.get("path"):
@@ -712,7 +725,7 @@ def template_route_gap(checks):
         if not path:
             return False
         return any(c.get("path") == path
-                   and any(f in c for f in _EQUIV.get(field, (field,)))
+                   and any(f in c for f in equiv)
                    for c in checks)
     best = None
     for name in TEMPLATE_NAMES:
@@ -736,7 +749,8 @@ def template_route_gap(checks):
                 for i, c in enumerate(checks)
                 if i not in used and c.get("type") == slot["type"]]
             if not candidates:
-                missing.append(slot["type"])
+                if slot["type"] not in missing:
+                    missing.append(slot["type"])
                 gap += 1
                 continue
             overlap, index = max(candidates)
@@ -752,8 +766,9 @@ def template_route_gap(checks):
                 absent = [f for f in absent
                           if f not in ("equals", "contains")]
             if absent:
-                missing.append(
-                    slot["type"] + ":" + "+".join(absent))
+                label = slot["type"] + ":" + "+".join(absent)
+                if label not in missing:
+                    missing.append(label)
                 gap += len(absent)
                 field_gap += len(absent)
         if matched >= 3 and gap < 2:

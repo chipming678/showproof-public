@@ -273,7 +273,8 @@ def test_python_floor_and_optional_deps_honesty():
                          _read(rel), re.M):
                 yaml_sites.append(rel)
     assert yaml_sites == ["src/showproof/mcp.py"], yaml_sites
-    checks = _read("src/showproof/checks.py")
+    # zstd import lives in the archive runner module.
+    checks = _read("src/showproof/checks_archive.py")
     zstd = checks.index("from compression import zstd")
     assert "except ImportError" in checks[zstd:zstd + 200]
     project = py.split("[project]")[1].split(

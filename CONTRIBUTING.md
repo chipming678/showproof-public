@@ -98,8 +98,10 @@ see `examples/README.md`.)
 
 ## Adding a check type
 
-1. Implement it in `src/showproof/checks.py`: return pass/fail plus the
-   evidence a human would want to see.
+1. Implement it in `src/showproof/checks.py` (or a
+   `checks_<type>.py` runner module re-exported from there, like
+   `checks_git.py`): return pass/fail plus the evidence a human
+   would want to see.
 2. Add unit tests (pass case, fail case, missing-input case).
 3. Wire it everywhere a check type is named, or it will drift:
    `claim.schema.json` (editor autocomplete), the README check-types

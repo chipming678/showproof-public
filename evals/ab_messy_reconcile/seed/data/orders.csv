@@ -1,0 +1,14 @@
+order_id,customer,item,qty,unit_price,discount_pct,status,ordered_at
+ A-100 ,  alice   SMITH ,Notebook,2,$10.00,, confirmed ,2026-01-02
+A-100,Alice Smith,Pen,3,2.50,10%,CONFIRMED,2026-01-02
+A-100, alice smith , notebook ,02,$10.00,0,Confirmed,2026-01-02
+A-101,bob jones,Mug,1,"$1,200.00",,pending,2026-01-03
+
+A-102,Carol White,Lamp,2,25.005,,confirmed,2026-01-04
+A-102,carol white,Bulb,4,3.33,15,confirmed,2026-01-04
+A-103,Dan Brown,Chair,1,50.00,,cancelled,2026-01-05
+A-103,Dan Brown,Desk,1,80.00,,CANCELLED,2026-01-05
+A-104,Eve Green,Plant,1,20.00,, Cancelled ,2026-01-06
+A-105, alice smith ,Bag,1,40.00,25,confirmed,2026-01-07
+A-106,Frank Moore,Hat,2,15.00,,pending,2026-01-08
+A-107,Grace Lee,Book,1,9.99,,confirmed,2026-01-09

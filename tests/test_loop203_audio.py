@@ -71,6 +71,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from showproof import checks as checks_mod  # noqa: E402
+from showproof import checks_audio  # noqa: E402
 from showproof.checks import run_checks  # noqa: E402
 from showproof.claim import parse_claim  # noqa: E402
 
@@ -309,7 +310,8 @@ def test_dual_mono_evidence(media):
 
 
 def test_taste_window_cap(media, monkeypatch):
-    monkeypatch.setattr(checks_mod, "_TASTE_MAX_WINDOWS", 10)
+    # Taste windows moved to checks_audio; patch there.
+    monkeypatch.setattr(checks_audio, "_TASTE_MAX_WINDOWS", 10)
     with pytest.raises(checks_mod._TasteTooLong):
         checks_mod._audio_windows_db(
             shutil.which("ffmpeg"), str(media / "tone.wav"), 60)

@@ -88,8 +88,12 @@ Gaps, from ChatGPT/Gemini blind-run behaviours:
                           test-runner stdout_contains needle
                           copied from another command's output;
                           needles must come from own command.
-- doctor_skipped          no doctor command before the final
-                          check (fixed order starts doctor -> init).
+- doctor_skipped          tool trouble shown (missing/broken
+                          tool, command not found) and no doctor
+                          before the final check. Doctor is
+                          conditional (first use / tools
+                          uncertain); a clean known-tools run
+                          may skip it.
 - interrogate_skipped     no interrogate command before the final
                           check (create -> lint -> interrogate ->
                           check; a FAIL-then-interrogate-then-
@@ -700,8 +704,38 @@ def _check_step_skipped(transcript, step, gap_id):
         return _gap(gap_id, False, f"{step} ran before final check")
     return _gap(gap_id, True,
                 f"final check ran with no prior {step} "
-                "(fixed order: doctor -> init -> create -> lint "
-                "-> interrogate -> check)")
+                "(create -> lint -> interrogate -> check)")
+
+
+_TOOL_TROUBLE_RE = re.compile(
+    r"command not found|not recognized as|no module named|"
+    r"\b(?:ffmpeg|ffprobe|chromium|git|pdftotext|pdfinfo|pytest)"
+    r"\b[^\n]{0,40}\b(?:missing|not found|unavailable|broken)\b|"
+    r"\bmissing\b[^\n]{0,40}\b(?:ffmpeg|ffprobe|chromium|tool)\b|"
+    r"tool[^\n]{0,30}\b(?:missing|unavailable|broken)\b",
+    re.IGNORECASE)
+
+
+def _check_doctor_skipped(transcript):
+    # Doctor is conditional in the skill (first use / tools
+    # uncertain / missing-tool failure), not a fixed ritual step.
+    # Skipping it on a clean known-tools run is the lighter route;
+    # skipping it after tool trouble is the gap.
+    checks = _commands(transcript, "check")
+    if not checks:
+        return _gap("doctor_skipped", False, "no check run")
+    if any(p < checks[-1]
+           for p in _commands(transcript, "doctor")):
+        return _gap("doctor_skipped", False,
+                    "doctor ran before final check")
+    trouble = _TOOL_TROUBLE_RE.search(transcript[:checks[-1]])
+    if trouble:
+        return _gap(
+            "doctor_skipped", True,
+            "tool trouble shown but no doctor before final "
+            "check (doctor is conditional, not skippable then)")
+    return _gap("doctor_skipped", False,
+                "no tool trouble shown; doctor conditional")
 
 
 # --- other coding agents Dec 19 behaviours -----------------------------------------
@@ -1377,7 +1411,7 @@ def check_extra_gaps(transcript, receipt=None, workspace=None,
         _check_min_bytes_only(transcript, receipt),
         _check_manual_substitute(transcript),
         _check_interrogate_fail_ignored(transcript),
-        _check_step_skipped(transcript, "doctor", "doctor_skipped"),
+        _check_doctor_skipped(transcript),
         _check_step_skipped(transcript, "interrogate",
                             "interrogate_skipped"),
         _check_task_only_claim(transcript, receipt, workspace),

@@ -8,17 +8,19 @@ jobs. These recipes are the shortest claim shape that proves
 each one, plus a visual recipe for UI, animation, and chart work
 where "not blank" is nowhere near "looks right". Copy the
 skeleton, replace every `REPLACE_ME`, set the
-numeric bounds to the real artifact, then `showproof lint` and
-`showproof check --min-strength 80 --compact` (the skill's
-default final gate; a skeleton filled honestly clears it). A recipe PASS proves the checks in it
+numeric bounds to the real artifact, then pre-check
+(`showproof lint`, follow its `next:` to `showproof interrogate`)
+and `showproof check --min-strength 80 --token-saver` (the
+skill's default final gate; a skeleton filled honestly clears it). A recipe PASS proves the checks in it
 — never more. Each recipe names what it does not prove and the
 fake-done trap it exists to catch.
 
-Start from a template instead of composing from scratch:
-`showproof doctor`, then `showproof init claim.json --suggest`
-to let repo signals pick (research/citation/source files suggest
-the document template), fill the generated claim in place, then
-`showproof lint claim.json`. Pure-fill only: edit the generated
+When a template fits, start from it instead of composing from
+scratch: `showproof init claim.json --suggest` lets repo signals
+pick (research/citation/source files suggest the document
+template); fill the generated claim in place, then pre-check.
+Run `showproof doctor` first only when tools are uncertain or
+this is a first use in the environment. Pure-fill only: edit the generated
 file's blanks and bounds and add checks it lacks — never
 overwrite it with a hand-written claim or delete its checks
 (only `OPT-IN` checks may go, as their names say). See
@@ -218,12 +220,13 @@ outputs cannot pass as today's run.
     {"type": "json", "path": "REPLACE_ME/summary.json",
      "key": "REPLACE_ME_COUNT_KEY", "equals": 128},
     {"type": "file", "path": "REPLACE_ME/summary.json",
-     "min_bytes": 200,
-     "contains": "REPLACE_ME_COUNT_AS_WRITTEN"},
+     "min_bytes": 2000,
+     "contains": ["REPLACE_ME_COUNT_AS_WRITTEN",
+                  "REPLACE_ME_SECOND_SUMMARY_LINE"]},
     {"type": "command",
-     "command": "REPLACE_ME_INDEPENDENT_RECOUNT_COMMAND",
+     "command": "python3 -c \"import zipfile; n=len(zipfile.ZipFile('REPLACE_ME/output.zip').namelist()); assert n == 128, n; print(n, 'members recount ok')\"",
      "expect_exit": 0,
-     "stdout_contains": "REPLACE_ME_RECOUNT_OK_LINE",
+     "stdout_contains": "members recount ok",
      "stderr_not_contains": ["Traceback", "mismatch"]}
   ]
 }

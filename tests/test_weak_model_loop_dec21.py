@@ -63,10 +63,13 @@ def test_lint_warnings_next_exact_command(
     _write(tmp_path, WEAK)
     assert cli.main(["lint", "claim.json"]) == 1
     out = capsys.readouterr().out
+    # Weak claim (strength <80): fix-first still applies; at
+    # >=80 warnings alone send the agent to interrogate (see
+    # test_lint_trap_dec22.py).
     assert out.rstrip().endswith(
-        "next: fix top warning in place (never rewrite "
-        "wholesale); re-run: showproof lint claim.json, "
-        "then interrogate when clean")
+        "next: fix strength-blocking warning in place (never rewrite "
+        "wholesale); re-run: showproof lint claim.json "
+        "(<80 blocks; then interrogate)")
 
 
 def test_lint_lines_errors_first_fix_order():
@@ -92,7 +95,7 @@ def test_repeat_lint_unchanged_collapses_to_stop(
     second = capsys.readouterr().out
     assert "unchanged claim, lint run 2" in second
     assert "STOP: claim unchanged since last lint" in second
-    assert "next: fix top warning in place" in second
+    assert "next: fix strength-blocking warning in place" in second
     # Collapsed: the warning wall is not re-printed.
     assert len(second) < len(first) // 2
     assert second.count("[warn]") == 1
@@ -131,7 +134,7 @@ def test_lint_json_next_action_and_repeat(
     cli.main(["lint", "claim.json", "--json"])
     payload = json.loads(capsys.readouterr().out)
     assert payload["next_action"].startswith(
-        "fix top warning in place")
+        "fix strength-blocking warning in place")
     assert "repeat_unchanged_lint" not in payload
     cli.main(["lint", "claim.json", "--json"])
     payload = json.loads(capsys.readouterr().out)

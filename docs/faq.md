@@ -100,6 +100,52 @@ What showproof does about it:
   its own gate.
 - The skill orders the agent to write checks that would fail if the
   work were fake, and never to weaken a check to get a PASS.
+- Expected values copied from the deliverable itself (needles,
+  `equals`, entry-point stdout read off the work) pass by
+  construction however specific they are, so a claim with no
+  **independent anchor** caps at 79/100 — below the
+  `--min-strength 80` final gate — and lint/interrogate name the
+  missing second route. An anchor is an assertion whose expected
+  side comes from somewhere other than the deliverable's own text:
+  a runner with verified provenance and `min_tests_passed`, a
+  derived recount/fetch that re-reads the evidence, `consistent_values`
+  or citations against a source, a baseline or pinned commit, an
+  external tool's judgement (compiler/linter/build), or a
+  measured-spec bundle (video/audio/image/screenshot/data shape).
+  Template shape alone is not an anchor — copying a template's slots
+  with copied needles is still own-checks; the templates anchor
+  through the recount/runner/measured checks inside them. Tests the
+  task asked to write, anchored only by their own runner with no
+  acceptance-spec check, cap at 89: green proves the tests pass, not
+  that they test the right thing. One exact value repeated as the
+  expected side of two checks with no recount/source route deriving
+  it warns as self-referential — except a README/report summary
+  number repeated as the entry command's stdout, which is the
+  cross-artifact corroboration deliverable coverage demands.
+  Named deliverables nobody checked
+  are the same hole from the other side: a strong claim whose
+  task/claim names a README, sample, manifest, or artifact file
+  (`report.md`) with no content check covering it — or only a
+  weakened size bound an unfinished stub passes — caps at 79 and
+  lint/interrogate name the gap, however strong the other checks
+  are. Check names and needles elsewhere do not cover a named
+  deliverable. Provided input is the mirror hole: when the task
+  names seed/provided/input/source data, a claim that checks only
+  a self-created sample's exact values, with no seed hash, no
+  sample totals tied to the seed, and README/report numbers
+  carrying no `consistent_values` against the source, caps at 79
+  and lint/interrogate name it — overwriting the seed and
+  inventing the sample otherwise passes at full strength. The
+  claim's own shape triggers it too, task words or not: a command
+  reading existing data files (`data/orders.csv` args) with totals
+  pinned in stdout or generated report/summary/README checks must
+  pin each input by `sha256` and tie the numbers with
+  `consistent_values`, a recount, or sample totals counted from
+  the input. Authored fixtures (test/sample/example paths) and
+  generic conversions pinning no totals stay clear. This is
+  static and claim-only: it
+  cannot prove who wrote a baseline or spec, or that one pre-existed
+  the task — a reviewer still reads the claim.
 
 What it cannot do: force a dishonest agent to write honest checks, or
 stop a human from accepting weak proof. Read the claim. The receipt

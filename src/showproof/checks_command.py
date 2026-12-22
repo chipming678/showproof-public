@@ -19,8 +19,9 @@ _forbidden_norms, _lf, _search_norms) at top level, so there is
 no import cycle. New code should import from here directly.
 Monkeypatch where a name is looked up: _stream_contains resolves
 _forbidden_haystack in this module, so patches aimed at that
-caller belong here, not on checks (whose archive scan resolves
-its own checks._forbidden_haystack).
+caller belong here, not on checks (the archive/data scans
+resolve checks_archive._forbidden_haystack /
+checks_data._forbidden_haystack).
 """
 from __future__ import annotations
 

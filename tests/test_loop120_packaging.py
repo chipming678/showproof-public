@@ -75,7 +75,8 @@ def test_every_src_module_is_findable_package_code():
                  "precommit.py", "checks.py"):
         assert name in modules
     assert os.path.isfile(os.path.join(pkg, "_videofix/__init__.py"))
-    # archive is a check type inside checks.py, not a module.
+    # archive is a check type registered in checks.py; its
+    # runner lives in checks_archive.py (split module).
     assert '"archive"' in _read("src/showproof/checks.py")
 
 

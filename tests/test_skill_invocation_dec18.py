@@ -26,14 +26,13 @@ COMMANDS = _read("skills/showproof/recipes/commands.md")
 def test_core_invocation_picked_once_for_every_command():
     # Dec 22 readability rewrite wording; same pins.
     assert "Use it, env prefix included, for EVERY command" in CORE
-    assert "Bare `showproof` here/in recipes is a placeholder" in CORE
+    assert "Bare `showproof` is a placeholder" in CORE
     assert "Pick one exact form" in CORE
     assert "Never mix forms" in CORE
     # Fallback that works becomes the invocation, final check too.
     assert "First form that works stays chosen for every later " \
         "command, check included" in CORE
-    assert "never drift back to bare `showproof` for the final " \
-        "check" in CORE
+    assert "Bare `showproof` not given? Never use it" in CORE
 
 
 def test_recipes_repeat_chosen_invocation_placeholder():
@@ -60,7 +59,7 @@ def test_init_claim_edited_in_place_never_overwritten():
     assert "Edit in place:" in CORE
     assert "never overwrite it with a hand-written claim" in CORE
     assert "never re-run `init` over it" in CORE
-    assert "claim exists: read and edit it" in CORE
+    assert "claim exists: edit it" in CORE
     assert "Edit the init-generated `claim.json` in place: never " \
         "overwrite it" in WORKFLOW
     assert "`--force` discards your edits" in WORKFLOW
@@ -71,10 +70,12 @@ def test_init_claim_edited_in_place_never_overwritten():
 def test_create_before_lint_order_everywhere():
     assert "create -> lint -> interrogate -> check" in \
         WORKFLOW.lower()
-    # Core rewrite spells the same order out.
-    assert "Order: `doctor` -> `init --suggest` -> fill -> " \
-        "`lint` only after files exist; then interrogate -> " \
-        "check" in CORE
+    # Dec 22 lighter route: doctor/init conditional, but
+    # lint -> interrogate -> check order is unchanged.
+    assert "Doctor only when it can change something" in CORE
+    assert "Template fits" in CORE
+    assert "Lint + interrogate = one pre-check stage" in CORE
+    assert "Follow each `next:`" in CORE
     assert "never lint a claim pointing at files that do not " \
         "exist yet" in WORKFLOW
     assert "Bounds from real files" in CORE

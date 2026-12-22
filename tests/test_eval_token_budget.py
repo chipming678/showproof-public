@@ -121,12 +121,19 @@ def test_token_budget_passes_at_baseline():
     report = token_budget.measure()
     assert report["ok"], report["failures"]
     items = {i["name"]: i for i in report["items"]}
-    # Dec 22: readability rewrite + light route; core shrank
-    # 10643 -> 10609, recipes 74774 after light-line dedupe.
-    assert items["core"]["bytes"] == 10609
-    assert items["core"]["budget"] == 10609
-    assert items["recipes_total"]["bytes"] == 74774
-    assert items["recipes_total"]["budget"] == 74774
+    # Dec 22 route-skill: core 10609 -> 8890 (conditional
+    # doctor/init, lint+interrogate one pre-check stage,
+    # token-saver default); recipes 74774 -> 74633, then the
+    # Dec 22 own-checks merge added the anchor rule to
+    # checks.md (+1374, new content): recipes -> 76007;
+    # Dec 22 lint-trap: core 8890 -> 8881, recipes -> 75990
+    # (warnings-not-a-gate, paid by trims); Dec 22 sweep:
+    # document example pins its provided input (+189) so the
+    # example lints clean under the provided-input guard.
+    assert items["core"]["bytes"] == 8881
+    assert items["core"]["budget"] == 8881
+    assert items["recipes_total"]["bytes"] == 76179
+    assert items["recipes_total"]["budget"] == 76179
     # Saver measures real saver stdout (75), not compact+path.
     assert items["receipt_saver_stdout"]["bytes"] == 75
     assert items["receipt_compact_stdout"]["bytes"] == 141
@@ -202,7 +209,7 @@ def test_token_budget_cli_exit_codes(capsys):
     assert token_budget.main([]) == 0
     out = capsys.readouterr().out
     assert "token budget: PASS" in out
-    assert "core" in out and "10609" in out
+    assert "core" in out and "8881" in out
     assert token_budget.main(["--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["ok"] is True

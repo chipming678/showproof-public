@@ -4059,6 +4059,7 @@ def _engine_lint_explain(name: str, args: dict) -> dict:
     warnings = lint_claim(claim)
     payload = {"claim": args.get("claim_path") or "<inline claim>",
                "warnings": warnings, "ok": not warnings}
+    strength = None
     try:
         from .strength import proof_strength, strength_gate
         strength = proof_strength(claim)
@@ -4077,6 +4078,12 @@ def _engine_lint_explain(name: str, args: dict) -> dict:
                 "drop the gate (reinstall showproof, or call "
                 "without min_strength)")
         pass  # score is advisory; warnings are the verdict
+    # Same next step CLI lint --json carries: warnings are not a
+    # hard gate at strength >= 80, interrogate is next.
+    from .explain import lint_next_action
+    payload["next_action"] = lint_next_action(
+        claim, warnings, args.get("claim_path"),
+        strength=strength)
     return payload
 
 

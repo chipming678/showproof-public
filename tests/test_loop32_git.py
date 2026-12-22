@@ -27,6 +27,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import showproof.checks as checks
+from showproof import checks_git
 from showproof.checks import run_check
 from showproof.claim import ClaimError, parse_claim
 
@@ -333,7 +334,8 @@ def test_dubious_ownership_and_git_dir_classified(tmp_path,
             stderr="fatal: detected dubious ownership in "
                    "repository at '/x'")
 
-    monkeypatch.setattr(checks, "_git", refuse)
+    # _check_git moved to checks_git; patch where it looks up _git.
+    monkeypatch.setattr(checks_git, "_git", refuse)
     result = check(d, clean=True)
     assert not result.passed
     assert any("dubious ownership" in f for f in result.failures)

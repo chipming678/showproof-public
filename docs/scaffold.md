@@ -27,9 +27,12 @@ project, its check structure is reused with every value blanked to
 `REPLACE_ME` -- experience reuse without carrying old paths or
 needles into the new proof. No LLM, no network; the agent fills
 blanks instead of composing a claim shape from scratch. Output is
-one compact routing line (template, why, next commands). Routing
-is the default first step, in this order, before building:
-`doctor` -> `init --suggest` -> fill -> `lint`. A hand-written
+one compact routing line (template, why, next commands). When a
+template fits, routing is the first step, before building:
+`init --suggest` -> fill -> `lint` -> `interrogate` -> `check`
+(`doctor` before that only when tools are uncertain/first use;
+known tools skip it). No template fits: hand-write from the spec
+and say why. A hand-written
 claim that matches a template's shape but omits its stronger
 slots/fields lint-warns as
 `template route: <name> template is stronger (missing ...)` with

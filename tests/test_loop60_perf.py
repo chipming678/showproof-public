@@ -48,7 +48,8 @@ import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import (checks, checks_text, explain, report,  # noqa: E402
+from showproof import (checks, checks_data, checks_text,  # noqa: E402
+                       explain, report,
                        strength, toolpath)
 from showproof.claim import parse_claim  # noqa: E402
 
@@ -276,7 +277,8 @@ def test_is_null_ordinary_cells_skip_regex_walk(monkeypatch):
             return iter(())
 
     real = checks._ASCII_VISIBLE_RE
-    monkeypatch.setattr(checks, "_ASCII_VISIBLE_RE",
+    # _is_null moved to checks_data; patch there.
+    monkeypatch.setattr(checks_data, "_ASCII_VISIBLE_RE",
                         CountingPattern())
     try:
         assert checks._is_null("hello") is False
@@ -286,7 +288,7 @@ def test_is_null_ordinary_cells_skip_regex_walk(monkeypatch):
         assert checks._is_null("n/a") is True
         assert calls == []
     finally:
-        monkeypatch.setattr(checks, "_ASCII_VISIBLE_RE", real)
+        monkeypatch.setattr(checks_data, "_ASCII_VISIBLE_RE", real)
 
 
 def test_is_null_semantics_unchanged():

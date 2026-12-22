@@ -28,7 +28,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks as checks_mod  # noqa: E402
+from showproof import checks_archive  # noqa: E402
 from showproof.checks import run_checks  # noqa: E402
 from showproof.claim import parse_claim  # noqa: E402
 from showproof.explain import explain_claim  # noqa: E402
@@ -468,7 +468,7 @@ def test_nested_structure_and_format_lies_fail(tmp_path):
 
 def test_big_nested_archive_renamed_or_rare_extension_fails(
         tmp_path, monkeypatch):
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_NESTED_CAP", 100_000)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_NESTED_CAP", 100_000)
     inner = _zip_bytes([(".env", b"s"), ("pad.bin", b"\0" * 200_000)])
     _zip(str(tmp_path / "renamed.zip"),
          [("data.bin", inner), ("a.txt", b"x")])
@@ -560,7 +560,7 @@ def test_declared_size_lie_fails_corrupt(tmp_path):
 
 def test_member_cap_exact_and_evidence_listing_cap(
         tmp_path, monkeypatch):
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_MEMBER_CAP", 3)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_MEMBER_CAP", 3)
     _zip(str(tmp_path / "cap3.zip"),
          [(f"f{i}.txt", b"x") for i in range(3)])
     assert _run({"type": "archive", "path": "cap3.zip"},
@@ -569,7 +569,7 @@ def test_member_cap_exact_and_evidence_listing_cap(
          [(f"f{i}.txt", b"x") for i in range(4)])
     assert not _run({"type": "archive", "path": "cap4.zip"},
                     tmp_path).passed
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_MEMBER_CAP", 100_000)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_MEMBER_CAP", 100_000)
     _zip(str(tmp_path / "many.zip"),
          [(f"f{i:05}.txt", b"x") for i in range(5000)])
     result = _run({"type": "archive", "path": "many.zip"}, tmp_path)

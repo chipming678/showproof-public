@@ -20,7 +20,8 @@ from .report import (_bound_echo, _known_secret_values,
                      redact_paths, redact_text,
                      shell_quote_path)
 # Shared calibration: lint and strength must agree on what is trivial.
-from .strength import (VISUAL_WORDS, _GENERIC_EQUALS_WORDS,
+from .strength import (VISUAL_WORDS, _ANCHOR_FIX, _COPIED_FIX,
+                       _GENERIC_EQUALS_WORDS,
                        _claim_coverage_gap, _data_url,
                        _equals_points,
                        _is_sensitive_key, _needle_points,
@@ -33,7 +34,12 @@ from .strength import (VISUAL_WORDS, _GENERIC_EQUALS_WORDS,
                        generated_path, generic_column,
                        generic_equals, generic_header,
                        generic_member, glob_member_factor,
-                       inline_self_carrying, non_web_url,
+                       deliverable_coverage_gap,
+                       deliverable_coverage_message,
+                       git_self_pin_gap,
+                       independent_anchor, inline_self_carrying,
+                       provided_input_gap,
+                       non_web_url,
                        proof_strength, redact_secrets,
                        reserved_example_url,
                        secret_shaped_in,
@@ -2261,8 +2267,11 @@ def lint_claim(claim, strength=None) -> list:
             if check.get("min_tests_passed") == 1:
                 _warn(warnings, "warn", name,
                       "min_tests_passed is 1: a suite filtered down "
-                      "to a single test passes. Set it near the "
-                      "suite's real size.")
+                      "to a single test passes. If the suite really "
+                      "has 1 test, keep 1 -- honest, warning only, "
+                      "move on; never raise it to silence lint. "
+                      "Otherwise set it near the suite's real size "
+                      "or add tests.")
             if check.get("expect_exit", 0) != 0:
                 # Error-path proof is legitimate when the failure
                 # output is pinned: exit code + distinctive needle
@@ -2536,11 +2545,16 @@ def lint_claim(claim, strength=None) -> list:
                       "git check pins no commit "
                       "(contains_commit): a clean tree on the "
                       "claimed branch is also an empty repo. "
-                      "Pin the commit the work landed in.")
+                      "If pinning, pin the parent/pre-claim "
+                      "commit -- never HEAD itself, which "
+                      "committing claim.json changes -- or "
+                      "keep branch+clean only.")
 
         if ctype == "git" and check.get("contains_commit"):
             pin = str(check["contains_commit"]).strip()
             if len(pin) >= 7 and " " not in pin \
+                    and not pin.startswith("HEAD") \
+                    and pin != check.get("branch") \
                     and not _placeholder_search(pin) and (
                     not re.fullmatch(r"[0-9a-fA-F]{7,40}", pin)
                     or len(set(pin.lower())) == 1
@@ -2551,7 +2565,8 @@ def lint_claim(claim, strength=None) -> list:
                       f"like a commit SHA (hex, 7-40 chars): "
                       f"a placeholder pin either fails or "
                       f"proves a commit that is not the work. "
-                      f"Pin the real commit the work landed in.")
+                      f"Pin the parent/pre-claim commit, or "
+                      f"keep branch+clean only.")
         if ctype == "document" and check.get("contains"):
             doc_needles = [n for n in
                            _needles(check.get("contains"))
@@ -3631,6 +3646,75 @@ def lint_claim(claim, strength=None) -> list:
               f"command or other-kind check.")
     if strength is None:
         strength = proof_strength(claim)
+    # Own checks: a strong-looking claim whose every expected
+    # value can be copied from the deliverable itself (needles,
+    # equals, entry-point stdout) passes by construction.
+    # Strength caps it at 79 (89 for own tests anchored only by
+    # their runner); name the missing second route here so the
+    # fix is one anchor check, not a rewrite. Below 75 the
+    # weak/moderate warnings already carry this; warning again
+    # on every small claim would be noise.
+    if strength["score"] >= 75:
+        gaps = deliverable_coverage_gap(claim, checks)
+        if gaps:
+            _warn(warnings, "warn", "claim",
+                  deliverable_coverage_message(gaps))
+        anchor = independent_anchor(claim, checks)
+        input_gaps = provided_input_gap(
+            claim, checks, anchor_kinds=anchor["kinds"])
+        if input_gaps:
+            _warn(warnings, "warn", "claim",
+                  "provided-input coverage gap: "
+                  + "; ".join(input_gaps[:3])
+                  + ", so strength caps at 79. Pin the seed/"
+                    "input data files a command reads with "
+                    "sha256 each (data-file args count as "
+                    "provided even when task/claim never says "
+                    "so), tie sample and README/report totals "
+                    "to it with consistent_values, or recount "
+                    "from the seed -- checking only a "
+                    "self-created sample proves the sample says "
+                    "what was written, not that it matches the "
+                    "provided data.")
+        if not anchor["has_anchor"]:
+            _warn(warnings, "warn", "claim",
+                  "no independent anchor: every expected value "
+                  "can be copied from the deliverable itself "
+                  "(needles/equals/stdout read off the work), "
+                  "so this proves the checks pass, not that "
+                  "the values are right, and strength caps at "
+                  "79. To fix, " + _ANCHOR_FIX + ".")
+        elif anchor["own_tests"]:
+            _warn(warnings, "warn", "claim",
+                  "tests written and claimed in the same task "
+                  "are anchored only by their own runner, with "
+                  "no acceptance-spec check: green proves the "
+                  "tests pass, not that they test the right "
+                  "thing, and strength caps at 89. Name the "
+                  "acceptance spec (a check on the spec/"
+                  "requirements artifact the tests were written "
+                  "against) or add a second independent route "
+                  "(recount, source, baseline).")
+        elif anchor["copied_expected"]:
+            _warn(warnings, "warn",
+                  anchor["copied_expected"][0],
+                  "self-referential expected value: one exact "
+                  "value is repeated as the expected side of "
+                  "more than one check with no recount/source "
+                  "route deriving it, so both copies can come "
+                  "from the same wrong deliverable. To fix, "
+                  + _COPIED_FIX + ".")
+    # Git self-pin: pinning HEAD (or the HEAD SHA beside
+    # clean:true with claim.json inside the repo) moves every
+    # time the claim is committed/amended to satisfy it -- the
+    # amend loop cannot converge, whatever the score. Warn
+    # outside the strength>=75 gate above; strength caps at 79.
+    for gap in git_self_pin_gap(claim, checks):
+        _warn(warnings, "warn", gap["check"],
+              f"git contains_commit self-pin: {gap['check']} "
+              f"pins {gap['pin']!r}, the HEAD/claim commit "
+              f"itself, so strength caps at 79. To fix, "
+              + gap["fix"] + ".")
     # Template routing: a claim matching a template's shape but
     # weaker than it skipped init --suggest/--template. Name the
     # route + missing pieces in one compact line (token-cheap);
@@ -3642,8 +3726,9 @@ def lint_claim(claim, strength=None) -> list:
             _warn(warnings, "warn", "claim",
                   f"template route: {route['template']} template "
                   f"is stronger (missing "
-                  f"{', '.join(route['missing'])}); add those "
-                  f"checks or restart from `showproof init "
+                  f"{', '.join(route['missing'])} -- fields absent "
+                  f"from every check of that type); add those in "
+                  f"place or restart from `showproof init "
                   f"claim.json --suggest`")
     if strength["weak"]:
         _warn(warnings, "warn", "claim",
@@ -3751,16 +3836,33 @@ def _shown_claim_arg(claim, claim_path=None) -> str:
 
 
 def lint_next_action(claim, warnings: list,
-                     claim_path=None) -> str:
+                     claim_path=None, strength=None) -> str:
     """The one exact next step after lint, as a command.
 
     Blind weak-model evals looped on lint (re-running it,
     rewriting the claim wholesale) and never reached
     interrogate/check, because lint output named no next
     command -- and the clean/error footers pointed at `check`,
-    skipping interrogate entirely. Every lint outcome now ends
-    in the same shape: fix the top item in place, re-run lint;
-    clean means interrogate next, check only after that."""
+    skipping interrogate entirely. "Then interrogate when
+    clean" then became its own trap (R2 gate, 0/3 receipts):
+    warnings a weak agent could not satisfy -- fields split
+    across checks, an honest min_tests_passed of 1 -- read as
+    a hard gate, so interrogate never ran. Warnings are advice,
+    not a gate: at strength >= 80 the next step is interrogate
+    even with warnings standing (fix satisfiable ones in place
+    first, keep honest/intended ones). Only [error]s and
+    strength under the 80 gate send the agent back to
+    fix-and-re-lint first, because check cannot pass there
+    anyway -- except the cap-79 deliverable-coverage trap
+    (R2 re-gate 2, lint x10, interrogate never reached): when
+    that cap is the only strength blocker, the warning now
+    names the sufficient bound, so next is fix that bound in
+    place OR interrogate next naming it an honest non-claim;
+    re-linting unchanged is never the next step. Final3 run 1
+    sat at the 79 cap (git HEAD self-pin + README weak bound)
+    editing needles all run and only removed contains_commit
+    on turn 30: a self-pin warning makes next the one-line
+    deletion itself, first, before any coverage/needle work."""
     shown = _shown_claim_arg(claim, claim_path)
     if not warnings:
         return (f"showproof interrogate {shown}; "
@@ -3771,15 +3873,66 @@ def lint_next_action(claim, warnings: list,
                 f"rewrite wholesale); re-run: "
                 f"showproof lint {shown} (advice only: "
                 f"[error] cannot prove yet)")
-    return (f"fix top warning in place (never rewrite "
-            f"wholesale); re-run: showproof lint {shown}, "
-            f"then interrogate when clean")
+    score = strength.get("score") if isinstance(
+        strength, dict) else None
+    messages = [str(w.get("message") or "") for w in warnings
+                if isinstance(w, dict)]
+    # Self-pin first (final3 run 1): the exit is one line, so
+    # name it as next instead of generic strength advice the
+    # weak model spent 30 turns not executing. Same-repo
+    # contains_commit is forbidden outright here -- replacing
+    # HEAD with the current sha/branch is the same loop.
+    if any(m.startswith("git contains_commit self-pin:")
+           for m in messages):
+        also = ("; then fix the named coverage bound in "
+                "place (example numbers in the README "
+                "itself) -- do not chase the 79 cap by "
+                "editing needles/README first"
+                if any(m.startswith(
+                    "deliverable coverage gap:")
+                    for m in messages) else "")
+        return (f"delete the contains_commit line from the "
+                f"git check in {shown} now (one line; keep "
+                f"branch+clean only, never replace it with "
+                f"HEAD/branch/current sha -- same-repo pin "
+                f"forbidden), then re-run: showproof lint "
+                f"{shown}{also}")
+    # Only the coverage cap blocks: no [error] (above), score
+    # exactly at the 79 cap, a coverage warning standing, and
+    # no other cap-79 warning (self-pin / provided-input / no
+    # anchor) also holding it down. Advice warnings (template
+    # route, stock needles, the under-80 gate line itself) do
+    # not block interrogate.
+    if score == 79 and any(
+            m.startswith("deliverable coverage gap:")
+            for m in messages) and not any(
+            m.startswith(("git contains_commit self-pin:",
+                          "provided-input coverage gap:",
+                          "no independent anchor:"))
+            for m in messages):
+        return (f"fix the named coverage bound in place "
+                f"(never rewrite wholesale) OR showproof "
+                f"interrogate {shown} next naming it an "
+                f"honest non-claim (79 stays; "
+                f"--min-strength 80 fails unless moderate "
+                f"proof justified) -- do not loop re-linting")
+    if isinstance(score, (int, float)) \
+            and not isinstance(score, bool) and score < 80:
+        return (f"fix strength-blocking warning in place "
+                f"(never rewrite wholesale); re-run: "
+                f"showproof lint {shown} (<80 blocks; then "
+                f"interrogate)")
+    return (f"showproof interrogate {shown} next -- warnings "
+            f"are not a hard gate: fix satisfiable ones in "
+            f"place first, keep honest/intended ones, do not "
+            f"loop re-linting; check only if interrogate clean")
 
 
 def lint_text(claim, warnings: list, strength=None,
               claim_path=None) -> str:
     if strength is None:
         strength = proof_strength(claim)
+    strength_dict = strength
     strength = redact_secrets(strength_line(strength))
     strength = _scrub_known_secrets(strength, _known_secret_values(
         {"task": claim.task, "claim": claim.claim,
@@ -3793,7 +3946,8 @@ def lint_text(claim, warnings: list, strength=None,
     if not warnings:
         return (f"lint: no warnings ({len(claim.checks)} check(s))."
                 f"\n{strength}\nnext: "
-                + lint_next_action(claim, warnings, claim_path))
+                + lint_next_action(claim, warnings, claim_path,
+                                strength=strength_dict))
     # Count errors as errors: "4 warning(s)" over three [error]
     # lines understated the REPLACE_ME blockers a new user must fix.
     errors = sum(1 for w in warnings if w.get("level") == "error")
@@ -3813,5 +3967,5 @@ def lint_text(claim, warnings: list, strength=None,
     # last warning, and error/clean lint pointed at `check`,
     # skipping interrogate -- the loop weak agents got stuck in.
     lines.append("next: " + lint_next_action(
-        claim, warnings, claim_path))
+        claim, warnings, claim_path, strength=strength_dict))
     return "\n".join(lines)

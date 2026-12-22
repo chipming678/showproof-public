@@ -46,16 +46,16 @@ ROOT = Path(__file__).resolve().parent.parent
 # overall; loaded-prompt budgets price what one task actually
 # loads (core bundle + one routed recipe).
 BUDGETS = {
-    "core": 10609,  # Dec 22 rewrite+light; -5 windows-example trim
-    "recipe:checks.md": 9345,
-    "recipe:code.md": 5281,  # +light-route example (Dec 22)
-    "recipe:commands.md": 3846,  # --light line deduped Dec 22
-    "recipe:document.md": 9193,
+    "core": 8881,  # Dec 22 lint-trap: warnings-not-a-gate, paid by trims
+    "recipe:checks.md": 10719,  # own-checks anchor rule, Dec 22 merge
+    "recipe:code.md": 5190,  # provided-input rule, Dec 22
+    "recipe:commands.md": 3811,  # token-saver default line, Dec 22
+    "recipe:document.md": 9224,  # Dec 22 sweep: example pins provided input (sha256 + consistent tie)
     "recipe:failure-recovery.md": 10473,
     "recipe:video.md": 8030,
     "recipe:visual.md": 11307,
-    "recipe:workflow.md": 17457,
-    "recipes_total": 74774,
+    "recipe:workflow.md": 17425,  # Dec 22 lint-trap warnings-not-a-gate
+    "recipes_total": 76179,  # Dec 22 sweep: document example input pin
     "template:code": 1549,
     "template:video": 2328,
     "template:web": 2634,
@@ -81,7 +81,7 @@ BUDGETS = {
     # Lint text: every fresh template (grouped REPLACE_ME
     # errors), a weak claim, and the clean strong sample.
     "lint_templates_total": 5306,
-    "lint_weak": 1025,
+    "lint_weak": 1023,  # Dec 22 lint-trap next line
     "lint_clean": 129,
 }
 
@@ -92,7 +92,7 @@ BUDGETS = {
 # grows the bundle is visible but the skill text is what is
 # ratcheted. See _loaded_budget().
 
-# Fixed receipt sample: a strong PASS (strength 90, gate 80) with
+# Fixed receipt sample: a strong PASS (strength 91, gate 80) with
 # fixed durations, rendered through the real report functions.
 # Deterministic: no clock, no filesystem, no command runs. The
 # env fingerprint in compact JSON is fixed-length, so its size
@@ -113,7 +113,7 @@ SAMPLE_CLAIM = {
          "command": "python3 tool.py sample.log",
          "expect_exit": 0, "stdout_contains": "errors: 3"},
         {"type": "text", "name": "readme", "path": "README.md",
-         "contains": "errors: 3",
+         "min_length": 2000, "contains": "errors: 3",
          "consistent_values": [
              {"files": ["README.md", "sample.log"],
               "pattern": "errors: (\\d+)"}]},

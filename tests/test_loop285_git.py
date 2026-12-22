@@ -41,6 +41,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import showproof.checks as checks_mod
+from showproof import checks_git
 from showproof.checks import run_check
 from showproof.report import summarize
 
@@ -163,7 +164,7 @@ def test_local_autocrlf_eol_excludes_named(monkeypatch):
                          for scope, entry in entries)
         return subprocess.CompletedProcess(args, 0, stdout, "")
 
-    monkeypatch.setattr(checks_mod, "_git", fake_git)
+    monkeypatch.setattr(checks_git, "_git", fake_git)
     extra = {}
     checks_mod._git_local_config("/repo", extra)
     assert extra["local_autocrlf"] is True
@@ -181,7 +182,7 @@ def test_local_autocrlf_eol_excludes_named(monkeypatch):
                          for scope, entry in entries)
         return subprocess.CompletedProcess(args, 0, stdout, "")
 
-    monkeypatch.setattr(checks_mod, "_git", fake_git_off)
+    monkeypatch.setattr(checks_git, "_git", fake_git_off)
     extra = {}
     checks_mod._git_local_config("/repo", extra)
     # Last value wins; defaults are not named.
@@ -194,7 +195,7 @@ def test_filter_driver_evidence_capped_and_bounded(
         tmp_path, monkeypatch):
     d = repo(tmp_path, "manydrivers")
     monkeypatch.setattr(
-        checks_mod, "_git_local_config",
+        checks_git, "_git_local_config",
         lambda path, extra=None: (
             {f"d{i}" for i in range(30)}, False, set()))
     result = check(d, clean=True)
@@ -205,7 +206,7 @@ def test_filter_driver_evidence_capped_and_bounded(
         "local_filter_drivers_neutralized_truncated"] == 10
 
     monkeypatch.setattr(
-        checks_mod, "_git_local_config",
+        checks_git, "_git_local_config",
         lambda path, extra=None: (
             {f"d{i}" for i in range(300)}, False, set()))
     result = check(d, clean=True)
@@ -213,7 +214,7 @@ def test_filter_driver_evidence_capped_and_bounded(
     assert result.evidence["local_filter_drivers_count"] == 300
 
     monkeypatch.setattr(
-        checks_mod, "_git_local_config",
+        checks_git, "_git_local_config",
         lambda path, extra=None: (
             set(), False, {f"bad={i}" for i in range(30)}))
     result = check(d, clean=True)

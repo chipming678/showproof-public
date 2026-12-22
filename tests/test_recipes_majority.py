@@ -160,7 +160,7 @@ def test_beauty_plus_proof_round3_lessons():
 def test_skill_core_is_slim_and_routes_to_recipes():
     # Token rule: repetition only. Core carries hard rules and
     # routing; task detail lives in exactly one recipe file.
-    assert len(CORE.encode()) < 12000
+    assert len(CORE.encode()) <= 9000
     for name in ("code", "document", "visual", "video",
                  "checks", "workflow", "commands"):
         assert f"recipes/{name}.md" in CORE

@@ -29,7 +29,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks as checks_mod  # noqa: E402
+from showproof import checks_archive  # noqa: E402
 from showproof.checks import run_checks  # noqa: E402
 from showproof.claim import parse_claim  # noqa: E402
 from showproof.explain import explain_claim, lint_claim  # noqa: E402
@@ -495,7 +495,7 @@ def test_nested_archive_scanned_under_outer_path(tmp_path):
 # ---------------------------------------------------------------- caps
 
 def test_verification_budget_is_cumulative(tmp_path, monkeypatch):
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_VERIFY_CAP", 1000)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_VERIFY_CAP", 1000)
     _zip(str(tmp_path / "two.zip"),
          [("a.bin", b"\0" * 800), ("b.bin", b"\0" * 800)])
     result = _run({"type": "archive", "path": "two.zip"}, tmp_path)
@@ -503,7 +503,7 @@ def test_verification_budget_is_cumulative(tmp_path, monkeypatch):
     assert result.evidence["contents_verified"] is False
     assert "verification cap" in _joined(result)
     # A compression bomb against a claimed bound fails on the bound.
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_VERIFY_CAP",
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_VERIFY_CAP",
                         1024 * 1024 * 1024)
     _zip(str(tmp_path / "bomb.zip"), [("big.bin", b"\0" * (5 << 20))])
     result = _run({"type": "archive", "path": "bomb.zip",
@@ -512,7 +512,7 @@ def test_verification_budget_is_cumulative(tmp_path, monkeypatch):
 
 
 def test_member_cap_fails_unverifiable(tmp_path, monkeypatch):
-    monkeypatch.setattr(checks_mod, "_ARCHIVE_MEMBER_CAP", 3)
+    monkeypatch.setattr(checks_archive, "_ARCHIVE_MEMBER_CAP", 3)
     _zip(str(tmp_path / "many.zip"),
          [(f"f{i}.txt", b"x") for i in range(6)])
     result = _run({"type": "archive", "path": "many.zip"}, tmp_path)
