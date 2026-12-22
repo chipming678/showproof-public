@@ -1,6 +1,6 @@
 # Claim format reference
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · **Claim format** · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · **Claim format** · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Done isn't done until there's a receipt. A claim is the receipt
 request: what the agent says it did, plus checks showproof can verify
@@ -2525,8 +2525,13 @@ checks:
   warning binds), a respelled needle
   is the same needle, an image + screenshot of one file is
   one visual group, a video spec stack without `not_static`
-  and a stack of loose audio bounds cap, and `lint` names
-  each of these shapes.
+  and a stack of loose audio bounds cap, strong checks that
+  never mention the claimed work's key terms cap at moderate
+  (74, `cap.reason: claim terms not covered by checks`; check
+  names, absence needles, and echo commands do not count as
+  coverage), and `lint` names each of these shapes. `explain`
+  labels execution risk up front (`execution_risk`) when
+  `check` would run claim-supplied code or fetch claim URLs.
 - Any check fails or errors: verdict `FAIL`, exit `1`. A check that
   crashes counts as failed, with the error as its failure reason.
 - Claim file unreadable, invalid, or bad usage: exit `2`, no verdict.

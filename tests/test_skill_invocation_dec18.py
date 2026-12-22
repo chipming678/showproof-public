@@ -24,16 +24,16 @@ COMMANDS = _read("skills/showproof/recipes/commands.md")
 
 
 def test_core_invocation_picked_once_for_every_command():
-    assert "pick once, use it for EVERY command" in CORE
-    assert "placeholder for the one invocation you choose" in CORE
-    assert "Never mix forms in one task" in CORE
+    # Dec 22 readability rewrite wording; same pins.
+    assert "Use it, env prefix included, for EVERY command" in CORE
+    assert "Bare `showproof` here/in recipes is a placeholder" in CORE
+    assert "Pick one exact form" in CORE
+    assert "Never mix forms" in CORE
     # Fallback that works becomes the invocation, final check too.
-    assert "whichever form first works becomes the chosen " \
-        "invocation for every command after it, check included" in CORE
-    assert "do not drift back to bare `showproof` for the final " \
+    assert "First form that works stays chosen for every later " \
+        "command, check included" in CORE
+    assert "never drift back to bare `showproof` for the final " \
         "check" in CORE
-    # Env prefix is part of the invocation, not droppable.
-    assert "env prefix included" in CORE
 
 
 def test_recipes_repeat_chosen_invocation_placeholder():
@@ -52,15 +52,15 @@ def test_recipes_repeat_chosen_invocation_placeholder():
 def test_explicit_mkdir_cd_working_directory():
     for text in (CORE, WORKFLOW, COMMANDS):
         assert "mkdir -p <workdir> && cd <workdir>" in text
-    assert "stay in it for every command below" in CORE
+    assert "Set workdir first, stay in it" in CORE
     assert "run every command from it" in WORKFLOW
 
 
 def test_init_claim_edited_in_place_never_overwritten():
-    assert "edited in place" in CORE
-    assert "never overwrite it with a hand-written claim, never " \
-        "re-run `init`" in CORE
-    assert "that claim already exists: read and edit it" in CORE
+    assert "Edit in place:" in CORE
+    assert "never overwrite it with a hand-written claim" in CORE
+    assert "never re-run `init` over it" in CORE
+    assert "claim exists: read and edit it" in CORE
     assert "Edit the init-generated `claim.json` in place: never " \
         "overwrite it" in WORKFLOW
     assert "`--force` discards your edits" in WORKFLOW
@@ -69,12 +69,15 @@ def test_init_claim_edited_in_place_never_overwritten():
 
 
 def test_create_before_lint_order_everywhere():
-    for text in (CORE, WORKFLOW):
-        assert "create -> lint -> interrogate -> check" in text.lower()
-    assert "Never lint a claim whose files do not exist yet" in CORE
+    assert "create -> lint -> interrogate -> check" in \
+        WORKFLOW.lower()
+    # Core rewrite spells the same order out.
+    assert "Order: `doctor` -> `init --suggest` -> fill -> " \
+        "`lint` only after files exist; then interrogate -> " \
+        "check" in CORE
     assert "never lint a claim pointing at files that do not " \
         "exist yet" in WORKFLOW
-    assert "set the numeric bounds from the real files" in CORE
+    assert "Bounds from real files" in CORE
 
 
 def test_command_sequence_lint_interrogate_check_in_order():

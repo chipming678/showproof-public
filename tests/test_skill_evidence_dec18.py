@@ -156,6 +156,14 @@ def test_full_example_claims_lint_clean():
             "REPLACE_ME_COMMIT_SHA",
             "9f2c41ab7e03d5f81a6c2b4907de13f5a8c6b201")
         warnings = lint_claim(parse_claim(json.loads(filled)))
+        # Light-shaped examples (exactly file + command, the
+        # `check --light` route) are judged at gate 50: the
+        # under-80 warning is expected, nothing else may warn.
+        if sorted(str(c.get("type")) for c in _checks_of(_data)
+                  if isinstance(c, dict)) == ["command", "file"]:
+            warnings = [w for w in warnings
+                        if "under the --min-strength 80"
+                        not in w["message"]]
         assert warnings == [], (name, i, warnings)
 
 

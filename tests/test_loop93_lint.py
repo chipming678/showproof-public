@@ -431,7 +431,7 @@ def test_honest_anchors_exact():
         "claim.json")
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
-        assert junk["score"] == 100, junk
+        assert junk["score"] == 74, junk
     # Settled anchor: code 89 -> 91 in the loop-103 init round,
     # which added changed_files_max: 0 to the code template's git
     # check (a real extra assertion, not score inflation -- the

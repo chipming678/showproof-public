@@ -26,7 +26,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks  # noqa: E402
+from showproof import checks, checks_network  # noqa: E402
 from showproof.checks import run_check  # noqa: E402
 
 _PROXY_VARS = (
@@ -380,7 +380,7 @@ def test_safe_mode_proxy_asked_for_pinned_address(
                         fake_getaddrinfo)
     real = checks._ip_is_public
     monkeypatch.setattr(
-        checks, "_ip_is_public",
+        checks_network, "_ip_is_public",
         lambda ip: str(ip) == "127.0.0.1" or real(ip))
     monkeypatch.setenv("http_proxy", proxy.url())
     result = run_check(

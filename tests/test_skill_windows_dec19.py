@@ -43,15 +43,16 @@ INTEGRATIONS = _flat("docs/integrations.md")
 class ProbeOrderAndSticky(unittest.TestCase):
     def test_core_probes_before_python3_fallback(self):
         self.assertIn("probe FIRST", CORE)
-        self.assertIn("Microsoft Store stub", CORE)
+        self.assertIn("often a Store stub", CORE)
         # Sticky Python binds claim-internal commands, not just the
         # showproof invocation, template lines included.
         self.assertIn("claim `command` checks and template", CORE)
-        self.assertIn("never mix `python`/`python3`/`py`", CORE)
+        self.assertIn("Never mix `python`/`python3`/`py`", CORE)
 
     def test_core_windows_shapes(self):
         self.assertIn(r".venv\Scripts\showproof.exe", CORE)
-        self.assertIn('$env:PYTHONPATH="..."', CORE)
+        self.assertIn("PYTHONPATH=... python3 -m showproof", CORE)
+        self.assertIn('$env:PYTHONPATH="..."', FAILURE)
         self.assertIn("New-Item -ItemType Directory -Force", CORE)
         self.assertIn("9009", CORE)
         # Claim JSON paths: forward slashes, lone backslash invalid.

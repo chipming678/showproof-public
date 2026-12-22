@@ -151,8 +151,8 @@ total, each starter template as `init` writes it and their
 total, every task's loaded prompt (bundle + routed recipe), and
 a fixed strong-PASS receipt sample (plain terminal, token-saver
 stdout, compact JSON) against ratchet budgets anchored at the
-post-Dec-20-token-swarm sizes (core 10647 bytes, recipes
-total 73921, saver receipt ≤179, compact receipt ≤304). Over budget or missing
+ratcheted sizes (core 10614 bytes after the Dec 22
+readability+light rewrite, recipes total 74910, saver receipt ≤179, compact receipt ≤304). Over budget or missing
 text fails; growing the skill means raising a budget in
 `token_budget.py` in the same change that justifies it. The
 receipt sample must also stay PASS at strength ≥80 with strength

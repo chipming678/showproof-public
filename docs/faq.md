@@ -1,6 +1,6 @@
 # showproof FAQ
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · **FAQ**
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · **FAQ** · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Honest answers, including the ones that make showproof look weaker.
 It verifies checks against evidence. It does not understand your work,

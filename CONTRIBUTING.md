@@ -6,7 +6,7 @@ PRs that change behavior should come with a test or a claim that proves it.
 ## Dev setup
 
 ```bash
-git clone https://github.com/chipming678/showproof-public.git   
+git clone https://github.com/chipming678/showproof-public.git
 cd showproof-public
 python3 -m venv .venv && source .venv/bin/activate
 python3 -m pip install -e ".[yaml]" pytest

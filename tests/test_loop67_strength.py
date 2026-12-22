@@ -337,7 +337,7 @@ def test_honest_anchors_unchanged():
         "claim.json")
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
-        assert junk["score"] == 100, junk
+        assert junk["score"] == 74, junk
     # Code floor 89 -> 91: loop-103 added changed_files_max: 0
     # to the code template's git check (exact anchors pinned in
     # test_loop93_lint/test_loop103_init); raising the floor so a

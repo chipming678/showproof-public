@@ -227,9 +227,9 @@ def test_metadata_entry_points_license_readme():
     owner_files = ("README.md", "CONTRIBUTING.md",
                    "docs/integrations.md",
                    ".pre-commit-hooks.yaml", "claim.schema.json")
-    # 13 pre-launch, 1 after public-export substitution.
+    # 5 left Dec 22 (integrations fixed), 1 after export.
     assert sum(_read(f).count("OWNER")
-               for f in owner_files) in (1, 13)
+               for f in owner_files) in (1, 5)
 
 
 def test_python_floor_and_optional_deps_honesty():

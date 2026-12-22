@@ -62,11 +62,13 @@ INVENTORY = {
     'check': ({'--json': ('flag', ()), '--bundle': ('directory', ()),
                '--max-age-seconds': ('none', ()),
                '--min-strength': ('none', ()),
+               '--light': ('flag', ()),
                '--junit': ('file', ()), '--sarif': ('file', ()),
                '--markdown': ('flag', ()),
                '--github-summary': ('flag', ()),
                '--compact': ('flag', ()), '--since': ('file', ()),
                '--token-saver': ('flag', ()),
+               '--light': ('flag', ()),
                '--receipt-out': ('file', ()),
                '--no-commands': ('flag', ()),
                '--dry-run': ('flag', ()), '--jobs': ('none', ()),
@@ -89,7 +91,8 @@ INVENTORY = {
     'init': ({'--template': ('choices', ('code', 'video', 'web',
                                          'api', 'document', 'data')),
               '--from': ('file', ()), '--task': ('none', ()),
-              '--suggest': ('flag', ()), '--force': ('flag', ())},
+              '--suggest': ('flag', ()), '--light': ('flag', ()),
+              '--force': ('flag', ())},
              [('path', 'file', (), '?')]),
     'verify-dir': ({'--json': ('flag', ()),
                     '--bundle': ('directory', ()),
@@ -333,14 +336,14 @@ def test_zsh_exclusion_lists_and_fish_conditions(tmp_path):
                               capture_output=True, text=True)
         assert proc.returncode == 0, proc.stderr
     for spec in (
-            "'(--compact --markdown --since --token-saver)*--json[",
-            "'(--compact --dry-run --json --since --token-saver)*--markdown[",
+            "'(--compact --light --markdown --since --token-saver)*--json[",
+            "'(--compact --dry-run --json --light --since --token-saver)*--markdown[",
             "'(--bundle --compact --github-summary --junit "
             "--markdown --receipt-out --sarif --since "
             "--token-saver)*--dry-run[",
-            "'(--from --suggest)*--template=[",
-            "'(--suggest --template)*--from=[",
-            "'(--from --template)*--suggest[",
+            "'(--from --light --suggest)*--template=[",
+            "'(--light --suggest --template)*--from=[",
+            "'(--from --light --template)*--suggest[",
             "'(--claim --fail-on-regression --trend)"
             "*--verify-chain[",
             "'(--verify-chain)*--trend[",
@@ -358,14 +361,14 @@ def test_zsh_exclusion_lists_and_fish_conditions(tmp_path):
     assert "function __showproof_no_flag" in fish
     for cond in (
             "'__showproof_cmd check; and __showproof_no_flag "
-            "compact markdown since token-saver' -l json",
+            "compact light markdown since token-saver' -l json",
             "'__showproof_cmd check; and __showproof_no_flag "
             "bundle compact github-summary junit markdown "
             "receipt-out sarif since token-saver' -l dry-run",
             "'__showproof_cmd init; and __showproof_no_flag "
-            "from suggest' -l template",
+            "from light suggest' -l template",
             "'__showproof_cmd init; and __showproof_no_flag "
-            "from template' -l suggest",
+            "from light template' -l suggest",
             "'__showproof_cmd log; and __showproof_no_flag "
             "verify-chain' -l trend",
             "complete -c showproof-precommit "
@@ -479,6 +482,8 @@ def test_docs_and_skill_flag_parity():
     for rel in ("README.md", "docs/completions.md",
                 "docs/claim-format.md", "docs/faq.md",
                 "docs/integrations.md", "docs/scaffold.md",
+                "docs/reference.md", "docs/light-mode.md",
+                "docs/architecture.md", "docs/ab-results.md",
                 "skills/showproof/SKILL.md"):
         with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
             docs[rel] = fh.read()

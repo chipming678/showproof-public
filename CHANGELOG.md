@@ -7,6 +7,36 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Light mode (Dec 22): `check --light` is the explicit tiny
+  low-risk path -- exactly 2 checks (one `file` on the changed
+  file, one `command` running its test; any other shape is
+  refused exit 2 before anything runs), stdout is the compact
+  receipt (so `--json`/`--markdown` stdout conflicts; full
+  receipt via `--receipt-out`/`--bundle`), proof-strength
+  gate is exactly 50 (any `--min-strength` combination is a
+  usage error), and every receipt format plus history is
+  labelled light / not full proof. Visual, release, security,
+  multi-file or uncertain work escalates to the full route
+  (gate 80). Combines with `--compact`/`--since`/
+  `--token-saver`/`--receipt-out`/`--bundle`/`--dry-run`;
+  pre-commit hook refuses it. `init --light` writes the
+  2-check starter (changed-file needle + targeted tests).
+  Docs: `docs/light-mode.md`. Parity: MCP `showproof_check`
+  gains explicit `mode: "light"` (same exact gate, shape
+  refusal and labels; fix/lint/explain have no light form,
+  compare labels light receipts) and the GitHub Action gains
+  a `light` input (default `false`, single claim only,
+  `claims-dir` and `min-strength` combinations refused,
+  `mode` output, gate readback expects exactly 50);
+  completions offer `--light` with its conflicts and never
+  for the pre-commit hooks, which refuse it by name;
+  PR-comment heading labels light. Skill core rewritten for
+  readability (plain headings, short sentences, grouped
+  exceptions; hard rules unchanged, 10643 -> 10614 bytes)
+  with the light route and its escalation limits; light
+  example in `recipes/code.md`, flag in `recipes/commands.md`.
+  Token budgets ratcheted: core down to 10614, recipes up by
+  the light text only.
 - Self-proof fresh receipt (Dec 21): regenerated via sequential
   sharded/resume runner under low RAM, staging first; PASS 7/7,
   strength 90/100, suite 8490 passed, 15 skipped. Receipt/index

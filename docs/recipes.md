@@ -1,6 +1,6 @@
 # Majority recipes: proof for the work agents actually do
 
-[← README](../README.md) · [Install](install.md) · **Recipes** · [Claim format](claim-format.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md)
+[← README](../README.md) · [Install](install.md) · **Recipes** · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Most agent work is not websites or video. It is code changes,
 documents and reports, research with citations, and everyday file

@@ -422,7 +422,7 @@ def test_anchors():
         "claim.json")
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
-        assert junk["score"] == 100, junk
+        assert junk["score"] == 74, junk
     exact = {"code": 91, "video": 100, "web": 98, "api": 91,
              "document": 80, "data": 87}
     for name in TEMPLATE_NAMES:

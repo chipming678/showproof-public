@@ -304,9 +304,9 @@ def test_version_and_owner_placeholders_pinned():
     owner_files = ("README.md", "CONTRIBUTING.md",
                    "docs/integrations.md",
                    ".pre-commit-hooks.yaml", "claim.schema.json")
-    # 13 pre-launch, 1 after public-export substitution.
+    # 5 left Dec 22 (integrations fixed), 1 after export.
     assert sum(_read(f).count("OWNER")
-               for f in owner_files) in (1, 13)
+               for f in owner_files) in (1, 5)
     for clean in ("action.yml", "install.sh", "SECURITY.md",
                   "SPEC.md", "skills/showproof/SKILL.md"):
         assert "OWNER" not in _read(clean), clean

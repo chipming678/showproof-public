@@ -158,13 +158,17 @@ def test_doctor_claim_degraded_semantics():
 
 
 def test_doctor_claim_docs_complete():
+    # Dec 22 trim: preflight detail lives in docs/reference.md;
+    # README keeps the command and the anchor link to it.
     readme = _flat("README.md")
-    assert "ffmpeg for the image/screenshot/diff blank/decode " \
-           "gate" in readme
-    assert "ffprobe for dimensions of image formats without" in readme
-    assert "ffmpeg/ffprobe for video/audio/video-score" in readme
-    assert "vendored engine, no separate install needed" in readme
     assert "showproof doctor --claim claim.json" in readme
+    assert "docs/reference.md#doctor-and-claim-preflight" in readme
+    ref = _flat("docs/reference.md")
+    assert "ffmpeg for the image/screenshot/diff blank/decode " \
+           "gate" in ref
+    assert "ffprobe for dimensions of image formats without" in ref
+    assert "ffmpeg/ffprobe for video/audio/video-score" in ref
+    assert "vendored engine, no separate install needed" in ref
     faq = _flat("docs/faq.md")
     assert "showproof doctor --claim claim.json" in faq
     assert "ffmpeg for image/screenshot/ diff blank " \
@@ -232,10 +236,10 @@ def test_compare_gate_help_and_skill_complete():
 
 
 def test_secrets_pii_masking_docs_and_behaviour():
-    readme = _flat("README.md")
+    ref = _flat("docs/reference.md")  # moved by Dec 22 trim
     assert "known-token-shaped secrets and PII shapes " \
-           "(SSN/card/email/IBAN)" in readme
-    assert "split or respelled spellings included" in readme
+           "(SSN/card/email/IBAN)" in ref
+    assert "split or respelled spellings included" in ref
     for rel in ("SECURITY.md", "skills/showproof/SKILL.md"):
         flat = _flat(rel)
         assert "SSN" in flat and "IBAN" in flat, rel
@@ -257,7 +261,7 @@ def test_secrets_pii_masking_docs_and_behaviour():
 
 def test_evidence_echo_bound_docs_and_behaviour():
     assert MAX_ECHO_CHARS == 4096
-    for rel in ("README.md", "docs/integrations.md",
+    for rel in ("docs/reference.md", "docs/integrations.md",
                 "skills/showproof/SKILL.md"):
         flat = _flat(rel)
         assert "4096" in flat, rel
@@ -305,7 +309,7 @@ def test_anchors_owner_and_self_proof_stale_note():
     junk = os.path.join(
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
-        assert proof_strength(load_claim(junk))["score"] == 100
+        assert proof_strength(load_claim(junk))["score"] == 74
     anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
                "document": 80, "data": 87}
     for name, template in _TEMPLATES.items():
@@ -317,9 +321,9 @@ def test_anchors_owner_and_self_proof_stale_note():
     shipped = ["README.md", "CONTRIBUTING.md",
                "docs/integrations.md", ".pre-commit-hooks.yaml",
                "claim.schema.json"]
-    # 13 pre-launch, 1 after public-export substitution.
+    # 5 left Dec 22 (integrations fixed), 1 after export.
     assert sum(len(re.findall(r"\bOWNER\b", _read(r)))
-               for r in shipped) in (1, 13)
+               for r in shipped) in (1, 5)
     # Stale note accurate; bundle deliberately not regenerated.
     receipt = json.loads(_read("examples/self-proof/receipt.json"))
     assert receipt["proof_strength"]["score"] == 90

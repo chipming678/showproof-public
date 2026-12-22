@@ -21,7 +21,8 @@ from .report import (_bound_echo, _known_secret_values,
                      shell_quote_path)
 # Shared calibration: lint and strength must agree on what is trivial.
 from .strength import (VISUAL_WORDS, _GENERIC_EQUALS_WORDS,
-                       _data_url, _equals_points,
+                       _claim_coverage_gap, _data_url,
+                       _equals_points,
                        _is_sensitive_key, _needle_points,
                        _path_key, _placeholder_search,
                        _prefiltered_search, _regex_any_only,
@@ -1558,6 +1559,32 @@ def explain_claim(claim) -> dict:
             # reviewer can tell which suite asserted what.
             entry["source"] = sources[i]
         checks.append(entry)
+    # Execution-risk label, up front: explain is the safe look
+    # at an untrusted claim, so it must say plainly what
+    # `check` would execute/fetch before anyone runs it. The
+    # per-check NOTE lines say it too, buried; this is the
+    # label a reviewer scanning the top cannot miss.
+    _raw_checks = [c for c in claim.checks if isinstance(c, dict)]
+    _executes = any(
+        c.get("type") == "command"
+        or (c.get("type") == "screenshot"
+            and (c.get("url") or c.get("chromium_path")))
+        for c in _raw_checks)
+    _fetches = any(c.get("type") == "url" or c.get("citations")
+                   for c in _raw_checks)
+    if _executes:
+        execution_risk = (
+            "high: `check` runs claim-supplied code with your "
+            "permissions (command checks / screenshot capture). "
+            "For an untrusted claim use --no-commands (safe "
+            "mode): those checks FAIL blocked, never run.")
+    elif _fetches:
+        execution_risk = (
+            "network: `check` fetches claim-supplied URLs. "
+            "For an untrusted claim use --no-commands (safe "
+            "mode), which fetches public addresses only.")
+    else:
+        execution_risk = None
     # Explain output gets pasted into issues/chat: source/includes
     # and any path embedded in task/name/needles go through the
     # same redaction as a receipt, and labelled credentials
@@ -1576,6 +1603,8 @@ def explain_claim(claim) -> dict:
         "includes": list(getattr(claim, "includes", []) or []),
         "max_age_seconds": claim.max_age_seconds,
         "checks": checks,
+        **({"execution_risk": execution_risk}
+           if execution_risk else {}),
         "note": "Nothing was run. This is what `showproof check` would "
                 "verify, and how it could fail. PASS requires every "
                 "check to pass and the judged evidence to still be "
@@ -1601,6 +1630,8 @@ def explain_text(claim) -> str:
                      + ", ".join(info["includes"]))
     lines.append(f"{len(info['checks'])} check(s) will be verified. "
                  f"Nothing has been run yet.")
+    if info.get("execution_risk"):
+        lines.append(f"Execution risk: {info['execution_risk']}")
     for entry in info["checks"]:
         lines.append("")
         lines.append(f"{entry['index'] + 1}. [{entry['type']}] "
@@ -1871,6 +1902,24 @@ def lint_claim(claim, strength=None) -> list:
               f"diff). A file existing does not prove it looks right — "
               f"add a screenshot, image, or video check and view the "
               f"evidence.")
+
+    # Claim-term coverage: strong checks about other work are
+    # shallow proof of this claim (strength caps them moderate).
+    # Name the uncovered terms so the fix is one check, not a
+    # rewrite; names/absence needles/echo do not count.
+    coverage_gap = _claim_coverage_gap(claim, checks)
+    if coverage_gap is not None:
+        _warn(warnings, "warn", "claim",
+              "checks do not mention the claimed work's key "
+              "terms ("
+              + ", ".join(coverage_gap["uncovered"][:6])
+              + "): proof strength cannot exceed 74 (moderate) "
+              "however strong the checks are, because they "
+              "could pass with the claimed work missing. Add a "
+              "check asserting on the claimed artifact, output, "
+              "or behaviour, or narrow task/claim to what is "
+              "checked. Check names, absence needles, and echo "
+              "commands do not count as coverage.")
 
     # Freshness: file-like evidence with no age limit can be recycled.
     fresh_checks = [

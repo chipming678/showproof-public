@@ -1,6 +1,6 @@
 # Shell completions
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · **Completions** · [Chain](chain.md) · [FAQ](faq.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · **Completions** · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 `showproof completions <shell>` prints a completion script for **bash**,
 **zsh**, or **fish** to stdout. The script is generated from the
@@ -84,7 +84,8 @@ choice values, claim files, and directories complete with descriptions.
   `showproof-precommit` and `showproof-precommit-lint`: claim files
   complete repeatably, plus exactly the flags each hook forwards
   (derived from the parser filtered by the hook allowlist, so
-  `--dry-run` and `--history-file` never complete there). Both entry
+  `--dry-run`, `--history-file`, and `--light` never complete
+  there — the hook refuses light mode). Both entry
   points answer `--help`/`--version` when run manually with no claim
   files; with claim files those flags stay refused, so hook `args:`
   can never exit 0 past a FAIL claim.
@@ -92,7 +93,9 @@ choice values, claim files, and directories complete with descriptions.
   deliberately complete nothing instead of offering filenames.
 - Flags the CLI rejects together stop completing once the first
   is on the line: `--json`/`--markdown` (check, verify-dir, and
-  the check hook), `--dry-run` against the report writers
+  the check hook), `--light` against `--json`/`--markdown`/`--min-strength`
+  on `check` and against `--template`/`--from`/`--suggest` on
+  `init`, `--dry-run` against the report writers
   (`--bundle`/`--junit`/`--sarif`/`--markdown`/
   `--github-summary`), `init --template`/`--from`,
   `log --verify-chain` against `--trend`/`--fail-on-regression`/

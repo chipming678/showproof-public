@@ -103,18 +103,20 @@ def test_action_inputs_outputs_and_docs_agree():
     inputs = _section_keys(action, "inputs")
     assert inputs == [
         "claim", "claims-dir", "bundle-dir", "max-age-seconds",
-        "min-strength", "no-commands", "jobs", "sarif", "junit",
+        "min-strength", "light", "no-commands", "jobs", "sarif",
+        "junit",
         "python-version", "install-ffmpeg", "upload-bundle",
         "pr-comment", "pr-number", "github-token",
         "artifact-name"], inputs
     outputs = _section_keys(action, "outputs")
     assert outputs == ["verdict", "exit-code", "strength",
-                       "strength-gate", "bundle-dir",
+                       "strength-gate", "mode", "bundle-dir",
                        "sarif", "junit"], outputs
     # Every input reaches the verify step through env:, and the
     # report outputs resolve to the bundle defaults when unset.
     for env_name in ("CLAIM:", "CLAIMS_DIR:", "BUNDLE_DIR:", "MAX_AGE:",
-                     "MIN_STRENGTH:", "NO_COMMANDS:", "JOBS:",
+                     "MIN_STRENGTH:", "LIGHT:", "NO_COMMANDS:",
+                     "JOBS:",
                      "SARIF:", "JUNIT:"):
         assert env_name in action, env_name
     assert "inputs.sarif || format('{0}/showproof.sarif'" in action

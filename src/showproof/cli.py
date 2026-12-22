@@ -67,6 +67,21 @@ TEMPLATE = {
 }
 
 
+# Light mode (`check --light`): explicit tiny low-risk path.
+# Exactly 2 checks -- one `file` on the changed file, one
+# `command` running its test -- refused pre-run in any other
+# shape. Both checks still run (light skips no evidence), but
+# stdout is the compact receipt and the proof-strength gate
+# is exactly 50: any --min-strength combination is a usage
+# error, so the label and the bar can never disagree. A
+# different bar is what a full check (no --light) is for, and
+# its receipt does not carry the light label. Visual, release,
+# security, multi-file or uncertain work escalates to the full
+# route (--min-strength 80). Every light receipt is labelled
+# not-full-proof (report.py).
+LIGHT_MIN_STRENGTH = 50
+
+
 def _normalize(result) -> dict:
     """CheckResult dataclass or dict -> {type,name,status,detail,evidence}."""
     if isinstance(result, dict):
@@ -630,7 +645,7 @@ def _assert_outputs_safe(args, claim_paths, bundle_dirs=(),
     return loaded
 
 def _dry_run_payload(claim_path: str, no_commands: bool = False,
-                     min_strength=None) -> dict:
+                     min_strength=None, light: bool = False) -> dict:
     """What `check` WOULD run, without executing or opening anything.
 
     Built on explain_claim (which runs nothing): no commands, no URL
@@ -692,6 +707,7 @@ def _dry_run_payload(claim_path: str, no_commands: bool = False,
     # whole payload like a receipt.
     return _scrub_known_secrets({
         "dry_run": True,
+        **({"mode": "light"} if light else {}),
         "executed": False,
         "verdict": None,
         "claim_file": display_path(claim_path),
@@ -702,7 +718,10 @@ def _dry_run_payload(claim_path: str, no_commands: bool = False,
         **gate_fields,
         "checks": checks,
         "note": "Dry run: nothing was executed and no verdict was "
-                "reached. This is not a PASS.",
+                "reached. This is not a PASS."
+                + (" Light mode: a real --light run is a "
+                   "small-fix check, not full proof."
+                   if light else ""),
     }, _known_secret_values({"task": claim.task,
                             "claim": claim.claim,
                             "agent": claim.agent,
@@ -710,7 +729,10 @@ def _dry_run_payload(claim_path: str, no_commands: bool = False,
 
 
 def _dry_run_text(payload: dict) -> str:
-    lines = [f"Dry run: {payload['claim_file']} — nothing executed, "
+    light_note = (" (light mode, not full proof)"
+                  if payload.get("mode") == "light" else "")
+    lines = [f"Dry run{light_note}: {payload['claim_file']} "
+             f"— nothing executed, "
              f"no verdict (this is not a PASS)"]
     if payload["task"]:
         lines.append(f"Task: {payload['task']}")
@@ -759,6 +781,8 @@ def _dry_run_text(payload: dict) -> str:
             + "; this dry run reaches no verdict)")
     lines.append("Run for real with: showproof check "
                  f"{payload['claim_file']}"
+                 + (" --light" if payload.get("mode") == "light"
+                    else "")
                  + (" --no-commands" if payload["no_commands"] else ""))
     return "\n".join(lines)
 
@@ -839,15 +863,29 @@ def _check_output_conflicts(args) -> None:
     if getattr(args, "json", False) and getattr(args, "markdown", False):
         raise ValueError("--json and --markdown both write to stdout; "
                          "pick one")
-    compact = getattr(args, "compact", False) \
-        or getattr(args, "since", None) \
-        or getattr(args, "token_saver", False)
+    # Dry-run --light prints the dry-run payload (text or
+    # --json), no compact receipt, so it does not claim stdout
+    # the way a real light run does.
+    compact = (getattr(args, "compact", False)
+               or getattr(args, "since", None)
+               or getattr(args, "token_saver", False)
+               or (getattr(args, "light", False)
+                   and not getattr(args, "dry_run", False)))
     if compact and (getattr(args, "json", False)
                     or getattr(args, "markdown", False)):
         fmt = "--json" if getattr(args, "json", False) else "--markdown"
+        # Light implies the compact receipt, so it conflicts
+        # exactly like --compact; the full JSON receipt is
+        # still available via --receipt-out/--bundle (labelled
+        # light there too).
+        who = "--light" if getattr(args, "light", False) \
+            else "--compact/--since"
         raise ValueError(
-            f"--compact/--since and {fmt} both write to stdout; "
-            "pick one")
+            f"{who} and {fmt} both write to stdout; "
+            "pick one"
+            + (" (for the full JSON receipt use --receipt-out "
+               "FILE or --bundle DIR with --light)"
+               if who == "--light" else ""))
     if (getattr(args, "github_summary", False)
             and not os.environ.get("GITHUB_STEP_SUMMARY")
             and (getattr(args, "json", False)
@@ -855,6 +893,7 @@ def _check_output_conflicts(args) -> None:
                  or compact)):
         fmt = "--json" if getattr(args, "json", False) else \
             "--markdown" if getattr(args, "markdown", False) \
+            else "--light" if getattr(args, "light", False) \
             else "--compact"
         raise ValueError(
             f"--github-summary prints to stdout when "
@@ -862,8 +901,67 @@ def _check_output_conflicts(args) -> None:
             f"{fmt} output; set $GITHUB_STEP_SUMMARY or drop one flag")
 
 
+def _apply_light_gate(args) -> None:
+    """Resolve --light's strength gate onto args.min_strength.
+
+    Exactly 50, always: any explicit --min-strength (lower,
+    equal, or higher) is a usage error before anything runs,
+    so a light label can never sit on a different bar and
+    light cannot become the weak-PASS loophole. Wanting a
+    different gate means the full route. Mutating args keeps
+    every downstream consumer (history, bundle, JUnit/SARIF,
+    GitHub summary, receipt, exit code) on the same gate.
+    """
+    if not getattr(args, "light", False):
+        return
+    if getattr(args, "min_strength", None) is not None:
+        raise ValueError(
+            f"--light already sets the strength gate to "
+            f"exactly {LIGHT_MIN_STRENGTH}; drop "
+            f"--min-strength, or drop --light for the full "
+            f"route (--min-strength 80)")
+    args.min_strength = LIGHT_MIN_STRENGTH
+
+
+def light_shape_error(checks, label="--light"):
+    """Why a claim is not light-shaped, or None if it is.
+
+    Light is exactly 2 checks: one `file` check on the changed
+    file and one `command` check running its test. Anything
+    else is not the tiny route -- escalate instead of
+    stretching the label. Shared by CLI check and MCP
+    mode="light" so both refuse the same shapes pre-run.
+    """
+    checks = list(checks or [])
+    types = sorted(str(c.get("type")) for c in checks
+                   if isinstance(c, dict))
+    if types == ["command", "file"] and len(checks) == 2:
+        return None
+    return (f"{label} is only for a tiny low-risk change: "
+            f"exactly 2 checks, one file check on the changed "
+            f"file and one command check running its test; "
+            f"this claim has {len(checks)} check(s) "
+            f"({', '.join(types) or 'none'}). Escalate to the "
+            f"full route (doctor/init/lint/interrogate, "
+            f"--min-strength 80) -- visual, release, security, "
+            f"multi-file or uncertain work is never light")
+
+
+def _assert_light_claim(claim_path: str) -> None:
+    """Refuse a non-light-shaped claim before anything runs
+    (dry-run included: it would preview a run that can never
+    happen)."""
+    from .claim import load_claim
+    error = light_shape_error(load_claim(claim_path).checks)
+    if error:
+        raise ValueError(error)
+
+
 def cmd_check(args) -> int:
     _check_output_conflicts(args)
+    _apply_light_gate(args)
+    if getattr(args, "light", False):
+        _assert_light_claim(args.claim)
     if getattr(args, "dry_run", False):
         # Print the checks, execute nothing, write nothing (no bundle,
         # junit, sarif, markdown, github summary, or history), no verdict.
@@ -883,7 +981,8 @@ def cmd_check(args) -> int:
                 f"combine with {', '.join(writers)}")
         payload = _dry_run_payload(
             args.claim, no_commands=getattr(args, "no_commands", False),
-            min_strength=getattr(args, "min_strength", None))
+            min_strength=getattr(args, "min_strength", None),
+            light=getattr(args, "light", False))
         if args.json:
             print(json.dumps(payload, indent=2))
         else:
@@ -996,6 +1095,12 @@ def cmd_check(args) -> int:
     _guard = _interrogate_guard_result(args.claim)
     if _guard is not None:
         results.append(_guard)
+    if getattr(args, "light", False):
+        # Private run-state mark: every emitter labels the
+        # receipt light/not-full-proof from it (report.py);
+        # claim_hash excludes "_" keys, a claim file cannot
+        # set it.
+        claim["_light_mode"] = True
     _drift = drift_warnings(_prior_receipts, claim, results,
                             claim_dir=claim_dir)
     if _drift:
@@ -1034,7 +1139,7 @@ def cmd_check(args) -> int:
             evidence_map=(summary or {}).get("evidence_map"),
             min_strength=min_strength))
     elif getattr(args, "compact", False) or since is not None \
-            or saver_compact:
+            or saver_compact or getattr(args, "light", False):
         if getattr(args, "receipt_out", None):
             # Full receipt saved; stdout stays compact. Nothing
             # is lost, only repetition is cut.
@@ -1356,6 +1461,13 @@ def cmd_init(args) -> int:
               "do not combine it with --from or --template",
               file=sys.stderr)
         return 2
+    light = getattr(args, "light", False)
+    if light and (from_artifact or getattr(args, "template", None)
+                  or getattr(args, "suggest", False)):
+        print("error: --light writes the small 2-check claim "
+              "itself; do not combine it with --from, "
+              "--template or --suggest", file=sys.stderr)
+        return 2
     if task is not None and (not task.strip() or any(
             ord(c) < 32 or 127 <= ord(c) <= 159
             # Line separators made init write a claim its own
@@ -1432,6 +1544,11 @@ def cmd_init(args) -> int:
                                             else "")
         if task is not None:
             claim["task"] = task
+    elif light:
+        from .templates import get_light_template
+        claim = get_light_template()
+        if task is not None:
+            claim["task"] = task
     elif getattr(args, "template", None):
         from .templates import get_template
         claim = get_template(args.template)
@@ -1501,7 +1618,14 @@ def cmd_init(args) -> int:
         return 2
     from .saver import saver_enabled as _saver_enabled
     _saver = _saver_enabled(False)
-    if _saver:
+    if light:
+        print(f"Wrote {shown_path}{outside_note} "
+              f"({len(claim['checks'])} checks, light mode); "
+              f"fill REPLACE_ME in place (never rewrite it "
+              f"wholesale), review bounds, then: showproof "
+              f"check {check_hint} --light (small-fix check, "
+              f"not full proof)")
+    elif _saver:
         # Saver mode: the lint/interrogate/check chain and the
         # git tip are repeat advice a saver user has seen; one
         # compact next line carries the same steps.
@@ -1553,7 +1677,7 @@ def cmd_init(args) -> int:
               "will not discover it; `showproof check` on the "
               "path still works. Rename it to e.g. claim.json "
               "for discovery.")
-    if not _saver and not route_label and not any(
+    if not _saver and not light and not route_label and not any(
             c.get("type") == "git" for c in claim["checks"]):
         # Inside a git repo, committed-work claims are common and
         # no template/scaffold except code suggests proving it.
@@ -4025,6 +4149,8 @@ def build_parser() -> argparse.ArgumentParser:
                "list checks, run nothing\n"
                "  showproof check claim.json --min-strength 75    "
                "FAIL a weak PASS\n"
+               "  showproof check claim.json --light              "
+               "small fix: compact, gate 50, not full proof\n"
                "\nexit codes: 0 PASS, 1 FAIL (fix the failing "
                "checks, re-run),\n2 usage/claim error (fix the "
                "claim file or the invocation).\n"
@@ -4082,10 +4208,31 @@ def build_parser() -> argparse.ArgumentParser:
                               "(SHOWPROOF_TOKEN_SAVER=1 makes it "
                               "the default; cannot combine with "
                               "--json/--markdown)")
+    p_check.add_argument("--light", action="store_true",
+                         help="light mode, explicit tiny low-risk "
+                              "path: exactly 2 checks (one file "
+                              "check on the changed file, one "
+                              "command check running its test; "
+                              "any other shape is refused "
+                              "before running), stdout is the "
+                              "compact receipt, and the "
+                              "proof-strength gate is exactly "
+                              "50 (cannot combine with "
+                              "--min-strength/--json/"
+                              "--markdown); the receipt is "
+                              "labelled light mode, not full "
+                              "proof -- visual, release, "
+                              "security, multi-file or "
+                              "uncertain work escalates to the "
+                              "full route (--min-strength 80) "
+                              "(combines with --compact/"
+                              "--since/--token-saver/"
+                              "--receipt-out/--bundle)")
     p_check.add_argument("--receipt-out", metavar="FILE",
                          help="write the full JSON receipt to FILE "
-                              "(with --token-saver/--compact the "
-                              "stdout receipt stays compact)")
+                              "(with --token-saver/--compact/"
+                              "--light the stdout receipt stays "
+                              "compact)")
     p_check.add_argument("--no-commands", action="store_true",
                          help="safe mode for untrusted claims: command "
                               "checks and screenshot url capture "
@@ -4179,6 +4326,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="examples:\n"
                "  showproof init claim.json\n"
                "  showproof init claim.json --template code\n"
+               "  showproof init claim.json --light\n"
                "  showproof init claim.json --suggest\n"
                "  showproof init claim.json --from out/final.mp4 "
                "--task \"Rendered it\"\n"
@@ -4217,6 +4365,14 @@ def build_parser() -> argparse.ArgumentParser:
                              "docs) or reuse a previous claim's "
                              "check structure blanked; prints why "
                              "(cannot combine with --from/--template)")
+    p_init.add_argument("--light", action="store_true",
+                        help="write the small 2-check light-mode "
+                             "claim (changed-file needle + "
+                             "targeted tests) for "
+                             "`check --light`; fails until "
+                             "REPLACE_ME placeholders are real "
+                             "(cannot combine with --from/"
+                             "--template/--suggest)")
     p_init.add_argument("--force", action="store_true",
                         help="overwrite the claim file if it exists "
                              "(default: refuse)")

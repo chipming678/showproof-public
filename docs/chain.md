@@ -1,6 +1,6 @@
 # Tamper-evident history chain
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · **Chain** · [FAQ](faq.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · **Chain** · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 `showproof log` answers "what passed, when". The hash chain answers
 the harder question: "is this history the one that was actually

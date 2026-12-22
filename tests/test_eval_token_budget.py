@@ -121,11 +121,12 @@ def test_token_budget_passes_at_baseline():
     report = token_budget.measure()
     assert report["ok"], report["failures"]
     items = {i["name"]: i for i in report["items"]}
-    # +10: restored pinned "SFX restraint" phrase (Dec 22).
-    assert items["core"]["bytes"] == 10643
-    assert items["core"]["budget"] == 10647
-    assert items["recipes_total"]["bytes"] == 73763
-    assert items["recipes_total"]["budget"] == 73921
+    # Dec 22: readability rewrite + light route; core shrank
+    # 10643 -> 10609, recipes 74774 after light-line dedupe.
+    assert items["core"]["bytes"] == 10609
+    assert items["core"]["budget"] == 10609
+    assert items["recipes_total"]["bytes"] == 74774
+    assert items["recipes_total"]["budget"] == 74774
     # Saver measures real saver stdout (75), not compact+path.
     assert items["receipt_saver_stdout"]["bytes"] == 75
     assert items["receipt_compact_stdout"]["bytes"] == 141
@@ -201,7 +202,7 @@ def test_token_budget_cli_exit_codes(capsys):
     assert token_budget.main([]) == 0
     out = capsys.readouterr().out
     assert "token budget: PASS" in out
-    assert "core" in out and "10647" in out
+    assert "core" in out and "10609" in out
     assert token_budget.main(["--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["ok"] is True

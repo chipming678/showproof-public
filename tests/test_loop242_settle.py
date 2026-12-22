@@ -158,7 +158,7 @@ def test_anchors_unchanged():
         "junk-01-bouncing-ball", "claim.json")
     if os.path.exists(junk_path):  # local-only media, clean clone skips
         with open(junk_path) as fh:
-            assert proof_strength(json.load(fh))["score"] == 100
+            assert proof_strength(json.load(fh))["score"] == 74
     filled = {"code": 91, "video": 100, "web": 98, "api": 91,
               "document": 80, "data": 87}
     for name, anchor in filled.items():

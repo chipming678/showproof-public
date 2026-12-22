@@ -150,21 +150,34 @@ def test_no_score_trend_or_gate_lowered_omission_in_docs():
 
 
 def test_readme_before_after_matches_printed_claim():
+    # Dec 22 trim: the printed claim is the strong form (exact
+    # needles, counted tests, sized non-blank shot, freshness),
+    # run for real both ways; receipts must match its score.
     readme = _read("README.md")
     claim = {"task": "Build the landing page",
              "claim": "Page exists with hero and CTA, tests pass, "
                       "screenshot is not blank",
+             "max_age_seconds": 3600,
              "checks": [
                  {"type": "file", "path": "index.html",
-                  "min_bytes": 100, "contains": "Get started"},
+                  "min_bytes": 2000,
+                  "contains": ["Get started with your free trial",
+                               "Pricing plans for every team"],
+                  "not_contains": ["TODO", "Lorem ipsum"]},
                  {"type": "command",
                   "command": "python3 -m unittest discover -s tests",
-                  "expect_exit": 0},
+                  "expect_exit": 0, "min_tests_passed": 12,
+                  "max_tests_skipped": 0,
+                  "stderr_contains": "Ran 12 tests",
+                  "stderr_not_contains": ["FAILED", "Traceback"]},
                  {"type": "image", "path": "shot.png",
-                  "min_width": 800}]}
+                  "min_width": 1280, "min_height": 800,
+                  "not_blank": True, "no_edge_clipping": True,
+                  "safe_margin_px": 16,
+                  "max_empty_band_ratio": 0.2}]}
     score = proof_strength(parse_claim(claim))["score"]
-    assert score == 59
-    assert readme.count("Proof strength: 59/100 (moderate)") == 2
+    assert score == 94
+    assert readme.count("Proof strength: 94/100 (excellent)") == 2
     assert "[FAIL] command: python3 -m unittest discover -s tests" \
         in readme
     assert "last stderr line:" in readme  # fresh-eyes r6 quote
@@ -275,7 +288,7 @@ def test_strength_anchors():
     junk = os.path.join(
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
-        assert proof_strength(load_claim(junk))["score"] == 100
+        assert proof_strength(load_claim(junk))["score"] == 74
     assert proof_strength(load_claim(os.path.join(
         ROOT, "examples/self-proof/claim.json")))["score"] == 90
     anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
@@ -302,10 +315,11 @@ def test_owner_placeholders_and_no_publish_claims():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    # 13 pre-launch placeholders; the public export substitutes
+    # 5 placeholders left (CONTRIBUTING/pre-commit/schema;
+    # integrations fixed Dec 22); the public export substitutes
     # the real owner/repo, leaving only the CONTRIBUTING prose
     # mention (1). Either state is exact, nothing between.
-    assert count in (1, 13), count
+    assert count in (1, 5), count
     for rel in DOCS:
         text = _read(rel)
         assert "showproof.io" not in text, rel

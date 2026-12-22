@@ -27,13 +27,14 @@ class OtherAgentGaps(unittest.TestCase):
     def test_both_task_and_claim_fields(self):
         self.assertIn("BOTH `task`", self.core)
         self.assertIn("AND `claim`", self.core)
-        self.assertIn("`task`-only draft is incomplete", self.core)
+        self.assertIn("`task`-only = incomplete", self.core)
 
     def test_min_strength_80_default_check(self):
         self.assertIn(
             "check claim.json --min-strength 80 --bundle evidence/",
             self.core)
-        self.assertIn("`--min-strength 80` is the default", self.core)
+        self.assertIn("`--min-strength 80` always on the final check",
+                      self.core)
 
     def test_consistent_values_not_readme_only(self):
         self.assertIn("README-only proves nothing",
@@ -51,7 +52,7 @@ class OtherAgentGaps(unittest.TestCase):
 
     def test_windows_python_sticky(self):
         self.assertIn("py -3 --version", self.core)
-        self.assertIn("never mix `python`/`python3`/`py`", self.core)
+        self.assertIn("Never mix `python`/`python3`/`py`", self.core)
         self.assertIn(r".venv\Scripts\showproof.exe", self.workflow)
 
 

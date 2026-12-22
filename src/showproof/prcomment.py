@@ -51,7 +51,11 @@ def render_pr_comment(summary: dict) -> str:
     strength = summary.get("proof_strength") or {}
     score = strength.get("score") if isinstance(strength, dict) else None
     grade = strength.get("grade") if isinstance(strength, dict) else None
-    lines = [MARKER, f"## showproof: {verdict}"]
+    # A light receipt's sticky comment must not headline as a
+    # full PASS (the non-claims already lead with the label).
+    light_suffix = (" (light mode, not full proof)"
+                    if summary.get("mode") == "light" else "")
+    lines = [MARKER, f"## showproof: {verdict}{light_suffix}"]
     task = _clean(summary.get("task"), 200)
     if task:
         lines.append(f"**Task:** {task}")

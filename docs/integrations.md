@@ -1,6 +1,6 @@
 # Integrations
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Scaffold](scaffold.md) · **Integrations** · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · **Integrations** · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 showproof is a gate. These integrations put the gate where "done" gets
 claimed: your commits, your CI, your agent.
@@ -85,6 +85,10 @@ Notes:
   `showproof-precommit-lint`). The hook never records
   history (no `.showproof/history.jsonl` write mid-commit), so
   `--history-file` is rejected rather than silently ignored.
+  `--light` is rejected too (abbreviations included): light
+  mode is a small-fix check, not full proof, and a commit
+  gate judges in full or not at all
+  ([light-mode.md](light-mode.md)).
 - `--bundle`/`--junit`/`--sarif`/`--json` write one report, so they
   are rejected when several claim files are staged (each claim
   would overwrite the previous report, and `--json` documents
@@ -139,6 +143,7 @@ Inputs:
 | `bundle-dir` | `showproof-evidence` | Where the evidence bundle is written (dedicated directory; workspace root refused while uploading, allowed with the upload off — see below) |
 | `max-age-seconds` | `""` | Freshness limit; empty = claim's own limit |
 | `min-strength` | `""` | Proof-strength gate 0–100 (`--min-strength`): FAIL if the claim scores below it, even when every check passes; empty = advisory only |
+| `light` | `false` | Light mode (CLI `check --light`): explicit tiny low-risk check, not full proof — compact log receipt, exactly 2 checks (file + command, refused pre-run otherwise), strength gate exactly 50 (combining with `min-strength` is exit 2), summary/bundle/JUnit/SARIF/PR comment labelled light; single claim only, `claims-dir` + `light` is exit 2 ([light-mode.md](light-mode.md)) |
 | `no-commands` | `false` | Safe mode for untrusted claims: command checks and screenshot `url` capture FAIL blocked, never executed; `url` checks fetch public addresses only |
 | `jobs` | `""` | Parallel checks, 1–64; empty = sequential |
 | `sarif` | `""` | SARIF report path; empty = `<bundle-dir>/showproof.sarif` |
@@ -166,7 +171,7 @@ wrong Python or fails before verification.
 
 Boolean inputs take `true`/`false` (case-insensitive); any other
 value than `true` skips the ffmpeg install / bundle upload, and a
-bad `no-commands` value is an exit-2 error. The numeric inputs
+bad `no-commands` or `light` value is an exit-2 error. The numeric inputs
 (`max-age-seconds`, `min-strength`, `jobs`) take plain ASCII
 decimal only — a padded or signed spelling (`" 75"`, `"+5"`,
 `"1_000"`) is exit 2, never a silently different gate. The ffmpeg install is
@@ -177,12 +182,15 @@ ffmpeg fail — instead of killing the job before verification.
 Outputs: `verdict` (`PASS`/`FAIL`), `exit-code` (0 PASS, 1 FAIL,
 2 usage/tool error), `strength` (proof-strength score 0–100; for
 `claims-dir`, the weakest claim's), `strength-gate` (`PASS`/`FAIL`
-for the `min-strength` gate), `bundle-dir`, `sarif`, `junit`
+for the proof-strength gate — `min-strength`, or light mode's exact 50), `mode` (`light` for a light tiny low-risk verdict;
+empty for a full check or no/unreadable verdict),
+`bundle-dir`, `sarif`, `junit`
 (report paths; on exit 2 — missing or invalid claim — no reports
 are produced, but the job summary still gets an error note).
 `strength`/`strength-gate` are read back strictly from the verdict
 receipt and only on a real verdict (exit-code 0 or 1): on exit 2,
-when no `min-strength` gate ran (`strength-gate` only), or when the
+when no gate ran (`strength-gate` only: neither `min-strength`
+nor `light` set), or when the
 receipt cannot be trusted, they are empty — empty is unknown, not
 0 and not `PASS`, so enforce with the `min-strength` input and use
 the outputs for reporting. If an earlier step (Python setup,
@@ -686,13 +694,19 @@ usage error (exit 2), never a silently started server.
 
 | Tool | What it does |
 |---|---|
-| `showproof_check` | Verify a claim file (`claim_path`) or inline claim (`claim`) against real evidence; optional `outdir` for the evidence bundle, `jobs` for parallel checks, `sarif`/`junit` report paths, `max_age_seconds` (CLI `--sarif`/`--junit`/`--max-age-seconds`), `min_strength` (0–100 proof-strength gate, CLI `--min-strength`: verdict FAILs below it even when every check passes), `compact: true` for a one-line verdict listing only failed checks, `since_receipt` for a delta receipt against a prior receipt path, and `no_commands: true` for safe mode on untrusted claims (command checks and screenshot `url` capture FAIL blocked without executing, `url` checks fetch public addresses only, like CLI `--no-commands`). Report/bundle outputs that would overwrite the claim, its evidence, or each other — or that cannot be written (unwritable parent/bundle, a file at `outdir/evidence`, a report inside the bundle) — are refused before any check runs; output spellings normalise like the CLI. MCP verdicts do not append to `.showproof/history.jsonl`. `isError` on a FAIL verdict. |
+| `showproof_check` | Verify a claim file (`claim_path`) or inline claim (`claim`) against real evidence; optional `outdir` for the evidence bundle, `jobs` for parallel checks, `sarif`/`junit` report paths, `max_age_seconds` (CLI `--sarif`/`--junit`/`--max-age-seconds`), `min_strength` (0–100 proof-strength gate, CLI `--min-strength`: verdict FAILs below it even when every check passes), `mode: "light"` for the explicit tiny low-risk check (CLI `check --light`: compact payload, exactly 2 checks (file + command, refused pre-run otherwise), strength gate exactly 50 and any `min_strength` combination is an error, receipt labelled `mode: "light"` / not full proof; omitted/`"full"` is the unchanged full check), `compact: true` for a one-line verdict listing only failed checks, `since_receipt` for a delta receipt against a prior receipt path, and `no_commands: true` for safe mode on untrusted claims (command checks and screenshot `url` capture FAIL blocked without executing, `url` checks fetch public addresses only, like CLI `--no-commands`). Report/bundle outputs that would overwrite the claim, its evidence, or each other — or that cannot be written (unwritable parent/bundle, a file at `outdir/evidence`, a report inside the bundle) — are refused before any check runs; output spellings normalise like the CLI. MCP verdicts do not append to `.showproof/history.jsonl`. `isError` on a FAIL verdict. |
 | `showproof_fix` | Repair measurable video/audio failures via slopgone, then re-check; `claim_path` required (inline claims are rejected), originals never overwritten, optional `outdir` for the after-fix bundle, `jobs`, and `min_strength` (proof-strength gate on the before/after verdicts, CLI `fix --min-strength`). Each `fixes` entry carries the CLI label: `FIXED` only when the checks judging that file pass on the re-check (and the gate passes); an encode whose file still fails is `RE-ENCODED` with `still_failing: true` — `ok: true` alone means the encode ran, not that the file is repaired — and cap legs (picture-area, decode-errors, structural-change, stream-coverage) and taste bounds (finale/charge-up spike, flat-topped clipping) are named not auto-fixable with the human redo. The before/after checks execute command checks unless `no_commands: true` (safe mode, like CLI `fix --no-commands`: blocked checks FAIL in both verdicts; media repair still writes new `.fixed` files). `isError` when the after verdict is not PASS, the gate fails, or any entry is still failing. |
 | `showproof_lint` | Warn on weak proof (visual task with no visual evidence, echo-only commands, trivial needles, no freshness limit) plus a proof-strength score, **without running anything** — no commands executed, no URLs fetched. Takes `claim_path` or an inline `claim`, plus optional `min_strength` (0–100 gate: `ok=false`/`isError` below it, even with no warnings); `isError` when warnings exist. Run it before `showproof_check` to strengthen the claim first. |
 | `showproof_explain` | Explain in plain language what each check will verify and how it could fail, **without running anything**. Takes `claim_path` or an inline `claim`; safe on untrusted claims, so use it to sanity-check a claim before executing it with `showproof_check`. |
 | `showproof_compare` | Diff two receipts (`old_path` -> `new_path`, bundle directories or `receipt.json` files) **without running anything**: regressed/fixed/removed/added checks, claim-hash and proof-strength change, verdicts recomputed from the check lists (a hand-edited PASS is flagged inconsistent). Safe on untrusted receipts; detail/evidence never echoed. Optional `fail_on_regression: true` adds the CLI gate result (`gate.exit_code` 0/1/2); `ok`/`isError` mirror that gate even without it — `isError` when the new verdict is not PASS, a check regressed or was removed, proof strength dropped, the strength gate was lowered/removed below the old bar, or the diff cannot be trusted (inconsistent receipt, including an unknown `receipt_version`; missing claim hash; claim changed with no recorded strength; strength stripped from the new receipt; swapped/missing/future timestamps). |
 
 Tools carry `outputSchema` (open object schema pinning the common receipt keys, so clients can validate `structuredContent` without rejecting additive fields), `title`, and honest `annotations`: lint/explain/compare are read-only and closed-world, check/fix are not read-only and open-world because they execute command checks and may fetch URLs or write files. `initialize` returns server `instructions` stating the PASS-before-done rule.
+
+Light mode is `showproof_check`-only over MCP: `showproof_fix`
+repairs then re-proves done (that verdict must be full), and
+`showproof_lint`/`showproof_explain` run nothing, so there is no
+verdict to label; `showproof_compare` labels a light receipt on
+either side of the diff ([light-mode.md](light-mode.md)).
 
 There is no MCP badge tool: `badge` (including `badge --check`),
 `watch`, `doctor`, `init`, `verify-dir`, `log`, and

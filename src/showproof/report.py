@@ -49,6 +49,34 @@ BUNDLE_HTML_CARDS_MAX_CHARS = 8_000_000
 # present. Bump only on a breaking shape change; additive keys
 # keep the version.
 RECEIPT_VERSION = 1
+# Light mode (`check --light`, cli.py): a tiny low-risk preset
+# -- exactly 2 checks (file + command), compact receipt, and a
+# proof-strength gate of exactly 50 --
+# explicitly NOT full proof. The CLI marks the run by setting
+# ``_light_mode`` on the claim dict (private run state like
+# ``_drift_warnings``; claim_hash excludes ``_`` keys and a claim
+# file cannot set it), and every emitter below labels the
+# receipt from that one mark, so no format can present a light
+# PASS as a full one. Full receipts carry no ``mode`` key.
+LIGHT_NON_CLAIM = (
+    "Light mode (tiny low-risk check only, strength gate 50): "
+    "not full proof -- visual, release, security, multi-file "
+    "or uncertain work needs the full route (gate 80); run a "
+    "full `showproof check` without --light before claiming "
+    "the work done.")
+
+
+def _is_light(claim) -> bool:
+    return isinstance(claim, dict) \
+        and claim.get("_light_mode") is True
+
+
+def _light_suffix(summary) -> str:
+    """Verdict-line label for light receipts, else empty."""
+    return (" (light mode, not full proof)"
+            if summary.get("mode") == "light" else "")
+
+
 # Extensions _safe_dest_name restores after a secret scrub eats
 # them with the credential value (see there).
 _DEST_KEEP_EXTS = frozenset({
@@ -2012,15 +2040,18 @@ def non_claims(claim: dict, results: list, strength=None,
     if verdict_str is None:
         verdict_str = verdict(results)
     if verdict_str != "PASS":
-        return ["This FAIL does not prove the work is wrong "
-                "everywhere — only that the checks above did "
-                "not pass as written."]
+        items = [LIGHT_NON_CLAIM] if _is_light(claim) else []
+        return items + ["This FAIL does not prove the work is "
+                        "wrong everywhere — only that the "
+                        "checks above did not pass as written."]
     checks = [c for c in (claim.get("checks") or [])
               if isinstance(c, dict)] \
         if isinstance(claim, dict) else []
     types = [str(c.get("type") or "") for c in checks]
     present = set(types)
-    items = []
+    # First, so the six-line cap can never truncate the label
+    # that qualifies the whole receipt.
+    items = [LIGHT_NON_CLAIM] if _is_light(claim) else []
 
     score = strength.get("score") if isinstance(strength, dict) \
         else None
@@ -2035,6 +2066,27 @@ def non_claims(claim: dict, results: list, strength=None,
                 f"Proof strength is moderate ({score:g}/100): "
                 "the checks are real, but they leave room a "
                 "stronger claim would close.")
+    # Shallow-PASS label: no check mentions the claimed work's
+    # key terms. Keyed on the coverage gap itself, not the
+    # strength cap: a claim already scoring 50-74 (light route)
+    # is never capped, but its PASS is just as shallow and must
+    # be named. Name the terms in the receipt itself, near the
+    # front, so the PASS cannot be read as proving work nothing
+    # checked.
+    _gap = None
+    try:
+        from .strength import _claim_coverage_gap
+        _gap = _claim_coverage_gap(claim, checks)
+    except Exception:
+        _gap = None
+    if _gap is not None:
+        _terms = (" (" + ", ".join(_gap["uncovered"][:6]) + ")") \
+            if _gap.get("uncovered") else ""
+        items.append(
+            "No check mentions the claimed work's key terms"
+            f"{_terms}: this PASS proves the listed checks, "
+            "not that the claimed work itself is present or "
+            "correct.")
 
     # One compact auto-suggested line for areas the claim shape
     # implies but no check covers (see _unchecked_area_line).
@@ -2256,6 +2308,7 @@ def summarize(claim: dict, results: list,
         "showproof_version": __version__,
         "task": claim.get("task", ""),
         "verdict": verdict_str,
+        **({"mode": "light"} if _is_light(claim) else {}),
         # What the verdict does not prove, derived from the
         # claim shape (see non_claims): every emitter renders
         # it, so a PASS cannot be over-read in any format.
@@ -2347,7 +2400,8 @@ def terminal_verdict(claim: dict, results: list,
                      f"({timing})")
     lines.extend(_dedupe_lines(check_lines))
     lines.append(
-        f"Verdict: {summary['verdict']} "
+        f"Verdict: {summary['verdict']}"
+        f"{_light_suffix(summary)} "
         f"({summary['passed']}/{summary['total']} checks passed, "
         f"{format_duration(summary['duration_seconds'])} check time)")
     lines.append(strength_line(summary["proof_strength"]))
@@ -2560,6 +2614,8 @@ def compact_summary(claim: dict, results: list,
     non_claims = summary.get("non_claims") or []
     payload = {
         "verdict": summary["verdict"],
+        **({"mode": "light"}
+           if summary.get("mode") == "light" else {}),
         "passed": summary["passed"],
         "total": summary["total"],
         "proof_strength": {
@@ -2659,7 +2715,8 @@ def compact_verdict(claim: dict, results: list,
     payload = compact_summary(claim, results,
                               min_strength=min_strength, since=since)
     strength = payload["proof_strength"]
-    head = (f"{payload['verdict']} "
+    head = (f"{'LIGHT ' if payload.get('mode') == 'light' else ''}"
+            f"{payload['verdict']} "
             f"{payload['passed']}/{payload['total']} "
             f"strength {strength['score']}/100 "
             f"({strength['grade']})")
@@ -4055,7 +4112,7 @@ border:1px solid CanvasText}} .card{{border-left-width:6px}}}}
 <p class="tagline">Done isn't done until there's a receipt.</p>
 <h1>{task}</h1>
 <section class="banner {banner_cls}" aria-label="Verdict">
-<p class="verdict"><span aria-hidden="true">{icon}</span> {summary['verdict']}</p>
+<p class="verdict"><span aria-hidden="true">{icon}</span> {summary['verdict']}{' (light mode)' if summary.get('mode') == 'light' else ''}</p>
 <p>{counts}</p>
 <p>{html.escape(strength_line(summary['proof_strength']))}</p>
 {('<p>' + html.escape(strength_gate_line(summary['strength_gate'])) + '</p>') if summary.get('strength_gate') else ''}
@@ -4065,7 +4122,7 @@ border:1px solid CanvasText}} .card{{border-left-width:6px}}}}
 <li>Checked <time datetime="{html.escape(summary['checked_at'], quote=True)}"><code>{html.escape(summary['checked_at'])}</code></time></li>
 <li>Claim sha256 <code>{summary['claim_hash'][:16]}…</code></li>
 <li>{len(summary['evidence_files'])} evidence file(s) in bundle</li>{missing_meta}
-<li>Check time <code>{format_duration(summary['duration_seconds'])}</code></li>
+<li>Check time <code>{format_duration(summary['duration_seconds'])}</code></li>{'<li>Light mode — not full proof</li>' if summary.get('mode') == 'light' else ''}
 </ul>
 <div class="cards">{''.join(cards)}</div>
 </main>
@@ -4154,7 +4211,8 @@ def junit_xml(claim: dict, results: list, min_strength=None) -> str:
         "timestamp": summary["checked_at"],
     })
     props = ET.SubElement(suite, "properties")
-    for key in ("task", "verdict", "claim_hash", "checked_at"):
+    for key in ("task", "verdict", "claim_hash", "checked_at",
+                *(("mode",) if summary.get("mode") else ())):
         # JUnit files get uploaded to CI reporters: redact like the
         # bundle, never emit the raw task/detail/evidence paths.
         ET.SubElement(props, "property", {
@@ -4539,6 +4597,8 @@ def sarif_report(claim: dict, results: list, claim_path=None,
                 "total": summary["total"],
                 "claimHash": summary["claim_hash"],
                 "checkedAt": summary["checked_at"],
+                **({"mode": summary["mode"]}
+                   if summary.get("mode") else {}),
             },
         }],
     }
@@ -4762,7 +4822,8 @@ def github_summary_md(claim: dict, results: list,
     summary = summarize(claim, results, min_strength=min_strength)
     icon = "✅" if summary["verdict"] == "PASS" else "❌"
     lines = [
-        f"## {icon} showproof: {summary['verdict']} "
+        f"## {icon} showproof: {summary['verdict']}"
+        f"{_light_suffix(summary)} "
         f"({summary['passed']}/{summary['total']} checks passed)",
         "",
         f"**Task:** {_md_cell(summary['task'] or '(no task stated)')}",
@@ -4844,7 +4905,8 @@ def _markdown_receipt_summary(summary, has_results,
     from .strength import strength_gate_line, strength_line
     icon = "✅" if summary["verdict"] == "PASS" else "❌"
     lines = [
-        f"## {icon} showproof receipt: {summary['verdict']} "
+        f"## {icon} showproof receipt: {summary['verdict']}"
+        f"{_light_suffix(summary)} "
         f"({summary['passed']}/{summary['total']} checks passed)",
         "",
         f"**Task:** {_md_cell(summary['task'] or '(no task stated)')}",

@@ -48,7 +48,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest
 
-from showproof import checks, mcp
+from showproof import checks_command, mcp
 from showproof.checks import (
     _parse_test_counts, _poll_relay, _run_check, _scrub_secret_values,
     _stream_contains)
@@ -236,13 +236,16 @@ def test_invisible_only_needle_is_invalid(tmp_path):
 
 def test_needle_cache_builds_haystack_once(monkeypatch):
     calls = []
-    real = checks._forbidden_haystack
+    real = checks_command._forbidden_haystack
 
     def counting(text, fold_ws=True):
         calls.append(text)
         return real(text, fold_ws=fold_ws)
 
-    monkeypatch.setattr(checks, "_forbidden_haystack", counting)
+    # _stream_contains moved to checks_command; patch where it
+    # looks _forbidden_haystack up.
+    monkeypatch.setattr(checks_command, "_forbidden_haystack",
+                        counting)
     text = "héllo wörld " * 1000
     cache = {}
     for i in range(10):

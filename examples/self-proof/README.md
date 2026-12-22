@@ -25,6 +25,13 @@ showproof check examples/self-proof/claim.json --bundle examples/self-proof/
 The bundle (`index.html`, `receipt.json`, `receipt.md`, `evidence/`) is
 written into this same folder, next to the claim.
 
+Note (2026-12-22): `evidence/README.md` is the README snapshot
+bundled at regeneration time; its showcase receipts show the
+old 59/100 strength. The current README showcase claim scores
+94/100 (verified by running it). The snapshot is left as-is —
+it is evidence of what was checked then, not current docs;
+the next regeneration replaces it.
+
 Fresh receipt: regenerated 2026-12-21, PASS 7/7, strength
 90/100, suite 8490 passed, 15 skipped (8505 collected) in 16
 sequential resumable shards. Receipt/index carry no local

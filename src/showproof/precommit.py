@@ -89,6 +89,8 @@ _FORBIDDEN_FLAGS = {
                      "blocked commit shows every check, and its "
                      "cache/receipt writes would dirty the tree "
                      "mid-commit",
+    "--light": "light mode is a small-fix check, not full "
+               "proof; the hook must judge the claim in full",
     "--receipt-out": "the hook writes no receipt file mid-commit "
                      "(it would dirty the tree, and several "
                      "claims would overwrite one path)",

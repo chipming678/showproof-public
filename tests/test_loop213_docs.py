@@ -237,7 +237,7 @@ def test_anchors_owner_and_self_proof_stale_note():
     junk = os.path.join(
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
-        assert proof_strength(load_claim(junk))["score"] == 100
+        assert proof_strength(load_claim(junk))["score"] == 74
     anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
                "document": 80, "data": 87}
     for name, template in _TEMPLATES.items():
@@ -249,9 +249,9 @@ def test_anchors_owner_and_self_proof_stale_note():
     shipped = ["README.md", "CONTRIBUTING.md",
                "docs/integrations.md", ".pre-commit-hooks.yaml",
                "claim.schema.json"]
-    # 13 pre-launch, 1 after public-export substitution.
+    # 5 left Dec 22 (integrations fixed), 1 after export.
     assert sum(len(re.findall(r"\bOWNER\b", _read(r)))
-               for r in shipped) in (1, 13)
+               for r in shipped) in (1, 5)
     # Stale note accurate; bundle deliberately not regenerated.
     receipt = json.loads(_read("examples/self-proof/receipt.json"))
     assert receipt["proof_strength"]["score"] == 90

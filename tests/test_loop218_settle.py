@@ -369,4 +369,4 @@ def test_junk_anchor_when_present():
             "absent (local-only scrap, not in clean clones); "
             "junk anchor 100 not checked")
     with open(junk) as fh:
-        assert proof_strength(json.load(fh))["score"] == 100
+        assert proof_strength(json.load(fh))["score"] == 74

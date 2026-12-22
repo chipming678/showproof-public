@@ -48,7 +48,8 @@ import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, explain, report, strength, toolpath  # noqa: E402
+from showproof import (checks, checks_text, explain, report,  # noqa: E402
+                       strength, toolpath)
 from showproof.claim import parse_claim  # noqa: E402
 
 
@@ -307,13 +308,15 @@ def test_is_null_semantics_unchanged():
 def test_contains_failures_normalizes_haystack_once(monkeypatch):
     text = "caf\u00e9 d\u00e9j\u00e0 vu, SECRET-free zone"
     calls = []
-    real = checks._search_norm
+    real = checks_text._search_norm
 
     def counting(value):
         calls.append(value)
         return real(value)
 
-    monkeypatch.setattr(checks, "_search_norm", counting)
+    # _contains_failures moved to checks_text; patch where it
+    # looks _search_norm up.
+    monkeypatch.setattr(checks_text, "_search_norm", counting)
     failures = checks._contains_failures(
         text, {"contains": "caf\u00e9",
                "not_contains": "SECRET"}, "file")

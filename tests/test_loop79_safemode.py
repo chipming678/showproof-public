@@ -31,7 +31,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, mcp  # noqa: E402
+from showproof import checks, checks_network, mcp  # noqa: E402
 from showproof.checks import run_check, safe_mode_url_block_reason  # noqa: E402
 from showproof.report import (  # noqa: E402
     GITHUB_SUMMARY_MAX_BYTES, github_summary_md, markdown_receipt,
@@ -186,7 +186,7 @@ def test_redirect_to_private_blocked_at_hop(server, monkeypatch):
         # re-validated and refused before connecting.
         real = checks._ip_is_public
         monkeypatch.setattr(
-            checks, "_ip_is_public",
+            checks_network, "_ip_is_public",
             lambda ip: str(ip) == "127.0.0.1" or real(ip))
         result = run_check(
             _url_check(server.url("/redir"),
@@ -222,7 +222,7 @@ def test_connection_pinned_no_reresolve_proxy_gets_pinned_ip(
     monkeypatch.setattr(checks.socket, "getaddrinfo", fake_getaddrinfo)
     real = checks._ip_is_public
     monkeypatch.setattr(
-        checks, "_ip_is_public",
+        checks_network, "_ip_is_public",
         lambda ip: str(ip) == "127.0.0.1" or real(ip))
     proxy = _Server()
     try:

@@ -27,7 +27,8 @@ from showproof.cli import build_parser  # noqa: E402
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DOCS = ["README.md", "docs/claim-format.md", "docs/faq.md",
         "docs/integrations.md", "docs/completions.md", "docs/chain.md",
-        "docs/scaffold.md", "skills/showproof/SKILL.md"]
+        "docs/scaffold.md", "docs/reference.md", "docs/ab-results.md",
+        "skills/showproof/SKILL.md"]
 
 
 def _read(rel):

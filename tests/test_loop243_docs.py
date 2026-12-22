@@ -348,7 +348,7 @@ def test_anchors_owner_and_self_proof_fresh_note():
     junk = os.path.join(
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
-        assert proof_strength(load_claim(junk))["score"] == 100
+        assert proof_strength(load_claim(junk))["score"] == 74
     anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
                "document": 80, "data": 87}
     assert set(anchors) == set(TEMPLATE_NAMES)

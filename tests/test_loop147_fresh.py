@@ -244,19 +244,30 @@ def test_doc_json_examples_parse_verbatim(rel):
 
 
 def test_readme_printed_strength_is_exact():
+    # Dec 22: README prints the strong form of this claim.
     claim = {"task": "Build the landing page",
              "claim": "Page exists with hero and CTA, tests pass, "
                       "screenshot is not blank",
+             "max_age_seconds": 3600,
              "checks": [
                  {"type": "file", "path": "index.html",
-                  "min_bytes": 100, "contains": "Get started"},
+                  "min_bytes": 2000,
+                  "contains": ["Get started with your free trial",
+                               "Pricing plans for every team"],
+                  "not_contains": ["TODO", "Lorem ipsum"]},
                  {"type": "command",
                   "command": "python3 -m unittest discover -s tests",
-                  "expect_exit": 0},
+                  "expect_exit": 0, "min_tests_passed": 12,
+                  "max_tests_skipped": 0,
+                  "stderr_contains": "Ran 12 tests",
+                  "stderr_not_contains": ["FAILED", "Traceback"]},
                  {"type": "image", "path": "shot.png",
-                  "min_width": 800}]}
-    assert proof_strength(claim)["score"] == 59
-    assert "Proof strength: 59/100 (moderate)" in \
+                  "min_width": 1280, "min_height": 800,
+                  "not_blank": True, "no_edge_clipping": True,
+                  "safe_margin_px": 16,
+                  "max_empty_band_ratio": 0.2}]}
+    assert proof_strength(claim)["score"] == 94
+    assert "Proof strength: 94/100 (excellent)" in \
         open(os.path.join(ROOT, "README.md")).read()
 
 

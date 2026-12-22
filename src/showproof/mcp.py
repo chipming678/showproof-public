@@ -76,6 +76,15 @@ _INLINE_CLAIM_SCHEMA = {
     "additionalProperties": False,
 }
 
+# Light mode gate, mirroring cli.LIGHT_MIN_STRENGTH (pinned equal
+# by tests): mode="light" is the explicit tiny low-risk path
+# (CLI check --light) -- exactly 2 checks (file + command,
+# refused pre-run otherwise), compact payload, gate exactly 50
+# (any min_strength combination is an error), and the receipt
+# is labelled mode="light" / not full proof. Omitted mode is a
+# full check, unchanged.
+_LIGHT_MIN_STRENGTH = 50
+
 TOOLS = [
     {
         "name": "showproof_check",
@@ -113,7 +122,23 @@ TOOLS = [
                        "--min-strength): the verdict FAILs if "
                        "the claim scores below it even when "
                        "every check passes, so a weak PASS "
-                       "cannot read as done. compact=true returns "
+                       "cannot read as done. mode=\"light\" is the "
+                       "explicit tiny low-risk path (CLI check "
+                       "--light): exactly 2 checks (one file "
+                       "check on the changed file, one command "
+                       "check running its test; any other shape "
+                       "is refused before running), the payload "
+                       "is compact, the proof-strength gate is "
+                       "exactly 50 (combining with min_strength "
+                       "is an error before anything runs), and "
+                       "the receipt is labelled mode=\"light\" / "
+                       "not full proof, so a light PASS never "
+                       "reads as done; visual, release, "
+                       "security, multi-file or uncertain work "
+                       "escalates to the full route "
+                       "(min_strength 80); omitted mode is a "
+                       "full check. "
+                       "compact=true returns "
                        "a one-line verdict listing only failed "
                        "checks; since_receipt=<path> returns a "
                        "delta receipt against that prior receipt "
@@ -180,6 +205,30 @@ TOOLS = [
                                            "counts, strength, failed "
                                            "checks only; passing "
                                            "checks stay silent"},
+                "mode": {"type": "string",
+                         "enum": ["full", "light"],
+                         "default": "full",
+                         "description": "Explicit tiny "
+                                        "low-risk mode (CLI "
+                                        "check --light): "
+                                        "\"light\" requires "
+                                        "exactly 2 checks "
+                                        "(file on the changed "
+                                        "file + command "
+                                        "running its test), "
+                                        "returns the compact "
+                                        "receipt, gates proof "
+                                        "strength at exactly "
+                                        "50 (no min_strength "
+                                        "combination), and "
+                                        "labels the receipt "
+                                        "mode=\"light\" / not "
+                                        "full proof; visual, "
+                                        "release, security, "
+                                        "multi-file or "
+                                        "uncertain work uses "
+                                        "\"full\" (default, "
+                                        "min_strength 80)"},
                 "since_receipt": {"type": "string",
                                   "description": "Prior receipt.json "
                                                  "path for a delta "
@@ -416,6 +465,9 @@ _OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
         "verdict": {"type": "string", "enum": ["PASS", "FAIL"]},
+        # Present only on a light receipt (mode="light" request);
+        # a full receipt carries no mode key.
+        "mode": {"type": "string", "enum": ["light"]},
         "ok": {"type": "boolean"},
         "passed": {"type": "integer"},
         "total": {"type": "integer"},
@@ -3908,10 +3960,35 @@ def _engine_verify(args: dict) -> dict:
                              write_sarif)
     except ImportError as exc:
         raise _EngineUnavailable(str(exc)) from exc
+    # Light gate resolves before anything runs, like CLI
+    # _apply_light_gate: any min_strength with light is a usage
+    # error (gate is exactly 50), never a relabelled bar
+    # (direct _engine_verify callers get the same refusal
+    # _call validation gives).
+    mode = args.get("mode", "full")
+    if mode not in ("full", "light"):
+        raise ValueError(
+            f'mode must be "full" or "light", got {_echo(repr(mode))}')
+    light = mode == "light"
+    explicit_gate = args.get("min_strength")
+    if light and explicit_gate is not None:
+        raise ValueError(
+            f'mode="light" already sets the strength gate to '
+            f'exactly {_LIGHT_MIN_STRENGTH}; drop min_strength, '
+            f'or omit mode for the full route '
+            f'(min_strength 80)')
     # Delta baseline loads before checks run (usage error first).
     since = load_since_receipt(args["since_receipt"]) \
         if args.get("since_receipt") else None
     claim = _resolve_claim(args)
+    if light:
+        # Same shape refusal as CLI check --light, before any
+        # check runs (inline claims included).
+        from .cli import light_shape_error
+        error = light_shape_error(claim.checks,
+                                  label='mode="light"')
+        if error:
+            raise ValueError(error)
     _assert_outputs_safe(args, claim)
     ceiling = args.get("max_age_seconds")
     outdir = args.get("outdir")
@@ -3929,8 +4006,16 @@ def _engine_verify(args: dict) -> dict:
         claim_dict["_claim_max_age_seconds"] = own
         claim_dict["max_age_seconds"] = (
             ceiling if own is None else min(own, ceiling))
-    min_strength = args.get("min_strength")
-    if args.get("compact") or since is not None:
+    min_strength = explicit_gate
+    if light:
+        # Private run-state mark, exactly like CLI check --light:
+        # every emitter (compact payload, bundle, JUnit, SARIF)
+        # labels the receipt light / not full proof from it, and
+        # a claim file cannot set it (claim_hash excludes "_").
+        claim_dict["_light_mode"] = True
+        if min_strength is None:
+            min_strength = _LIGHT_MIN_STRENGTH
+    if args.get("compact") or since is not None or light:
         # Bundle still written when outdir set; stdout payload
         # stays compact either way.
         if outdir:
@@ -4316,6 +4401,12 @@ def _call(name: str, args: dict) -> dict:
             # redirect). Name the real fix, not a difflib guess.
             folded = key.casefold().replace("-", "_") \
                 if isinstance(key, str) else ""
+            if folded == "light" and "mode" in _TOOL_ARGS[name]:
+                return (' (light mode is mode="light" on '
+                        'showproof_check, like CLI check --light)')
+            if folded == "mode" and "mode" not in _TOOL_ARGS[name]:
+                return (' (mode="light" is showproof_check only; '
+                        'fix/lint/explain/compare judge in full)')
             if folded == "bundle" and "outdir" in _TOOL_ARGS[name]:
                 return " (CLI --bundle is the MCP outdir argument)"
             if folded.startswith("badge") or folded == "label":
@@ -4444,6 +4535,10 @@ def _call(name: str, args: dict) -> dict:
         raise ValueError(
             f"compact must be a boolean, "
             f"got {_echo(repr(args['compact']))}")
+    if "mode" in args and args["mode"] not in ("full", "light"):
+        raise ValueError(
+            f'mode must be "full" or "light", '
+            f'got {_echo(repr(args["mode"]))}')
     min_strength = args.get("min_strength")
     if isinstance(min_strength, float) \
             and min_strength.is_integer():
@@ -4455,6 +4550,12 @@ def _call(name: str, args: dict) -> dict:
         raise ValueError(
             f"min_strength must be an integer 0-100, "
             f"got {_echo(repr(min_strength))}")
+    if args.get("mode") == "light" and min_strength is not None:
+        raise ValueError(
+            f'mode="light" already sets the strength gate to '
+            f'exactly {_LIGHT_MIN_STRENGTH}; drop min_strength, '
+            f'or omit mode for the full route '
+            f'(min_strength 80)')
     max_age = args.get("max_age_seconds")
     if max_age is not None:
         try:
@@ -4487,6 +4588,10 @@ def _call(name: str, args: dict) -> dict:
         dropped = [key for key in ("sarif", "junit", "max_age_seconds",
                                    "outdir", "min_strength")
                    if args.get(key) is not None]
+        if args.get("mode") == "light":
+            # The builtin cannot honour the exact gate-50 or the
+            # light label; a plain verdict would read as full.
+            dropped.append("mode")
         if dropped:
             raise ValueError(
                 f"showproof engine unavailable; builtin verifier "
@@ -5057,7 +5162,9 @@ def main(argv=None) -> int:
                         "Proof-of-done receipts for AI agents. "
                         "Before claiming a task is done, write a "
                         "claim and verify it with showproof_check; "
-                        "only claim done on a PASS verdict. Use "
+                        "only claim done on a PASS verdict "
+                        "(a mode=\"light\" PASS is a tiny low-risk "
+                        "check, not full proof and not done). Use "
                         "showproof_lint first to strengthen weak "
                         "claims, showproof_explain to preview what "
                         "will run, showproof_fix for failing video "

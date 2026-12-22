@@ -614,9 +614,17 @@ def test_watch_verify_dir_and_fix_interaction(tmp_path):
 
 def test_docs_and_skill_cover_scaffold_and_nested():
     for rel in ("docs/claim-format.md", "docs/scaffold.md",
-                "skills/showproof/SKILL.md", "CHANGELOG.md"):
+                "CHANGELOG.md"):
         text = open(os.path.join(ROOT, rel)).read()
         assert "archive" in text, rel
+    # Skill core routes extra check types to recipes/checks.md.
+    import glob as _g
+    skill = open(os.path.join(
+        ROOT, "skills/showproof/SKILL.md")).read()
+    for _f in sorted(_g.glob(os.path.join(
+            ROOT, "skills/showproof/recipes/*.md"))):
+        skill += open(_f).read()
+    assert "archive" in skill
     scaffold_doc = open(os.path.join(ROOT, "docs/scaffold.md")).read()
     assert "nested" in scaffold_doc or "secret" in scaffold_doc
     claim_doc = open(os.path.join(ROOT, "docs/claim-format.md")).read()

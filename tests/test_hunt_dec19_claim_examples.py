@@ -110,8 +110,20 @@ def test_filled_full_claims_lint_clean_and_clear_80():
         # reserved-domain warning is the documented fill-me signal.
         warnings = [w for w in warnings
                     if "reserved example domain" not in w]
+        # Light-shaped examples (exactly file + command, the
+        # `check --light` route in recipes/code.md) are judged
+        # at light's exact gate 50, not the full-route 80: the
+        # under-80 lint warning is expected there, every other
+        # warning still fails.
+        light = sorted(str(c.get("type")) for c in _checks(data)
+                       if isinstance(c, dict)) == \
+            ["command", "file"]
+        if light:
+            warnings = [w for w in warnings
+                        if "under the --min-strength 80" not in w]
         assert warnings == [], (rel, line, warnings)
-        assert proof_strength(claim)["score"] >= 80, (
+        gate = 50 if light else 80
+        assert proof_strength(claim)["score"] >= gate, (
             rel, line, proof_strength(claim)["score"])
 
 

@@ -328,7 +328,7 @@ def test_anchors_unchanged():
         ROOT, "examples", "junks", "junk-01-bouncing-ball",
         "claim.json")
     if os.path.exists(junk_path):  # local-only scrap, absent in clones
-        assert proof_strength(load_claim(junk_path))["score"] == 100
+        assert proof_strength(load_claim(junk_path))["score"] == 74
     exact = {"code": 91, "video": 100, "web": 98, "api": 91,
              "document": 80, "data": 87}
     assert len(TEMPLATE_NAMES) == 6

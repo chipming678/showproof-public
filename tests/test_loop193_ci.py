@@ -384,6 +384,7 @@ def test_action_inputs_parity_with_cli_flags():
         "--jobs": "jobs",
         "--sarif": "sarif",
         "--junit": "junit",
+        "--light": "light",
     }
     excluded = {
         "-h", "--help",          # argparse, no verdict

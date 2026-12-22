@@ -231,6 +231,10 @@ def make_entry(claim: dict, results: list, claim_path: str = "",
         # reflects it, and this says which bar it was judged by.
         **({"strength_gate": summary["strength_gate"]}
            if summary.get("strength_gate") else {}),
+        # A light-mode PASS in the log must not read as a full
+        # one later (report.LIGHT_NON_CLAIM).
+        **({"mode": summary["mode"]}
+           if summary.get("mode") else {}),
         "source": source,
         "checks": [
             {"type": r.get("type"),
@@ -1241,6 +1245,8 @@ def format_log(entries: list) -> str:
                               else entry.get("claim"))
         suffix = f"  ({claim})" if claim else ""
         gate, _malformed = _strength_gate(entry)
+        if entry.get("mode") == "light":
+            suffix += "  [light mode, not full proof]"
         if gate is not None and not gate["passed"]:
             # FAIL at n/n is otherwise unexplained in the log line.
             suffix += (f"  [strength gate FAILED: {gate['score']} "

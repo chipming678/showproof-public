@@ -93,10 +93,11 @@ def test_owner_placeholders_untouched_count():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(rel)))
                 for rel in shipped)
-    # 13 pre-launch placeholders; the public export substitutes
+    # 5 placeholders left (CONTRIBUTING/pre-commit/schema;
+    # integrations fixed Dec 22); the public export substitutes
     # the real owner/repo, leaving only the CONTRIBUTING prose
     # mention (1). Either state is exact, nothing between.
-    assert count in (1, 13), f"OWNER placeholders: {count}"
+    assert count in (1, 5), f"OWNER placeholders: {count}"
 
 
 def test_demo_selfproof_template_strengths():

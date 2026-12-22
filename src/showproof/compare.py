@@ -466,6 +466,10 @@ def _side(receipt: dict, source: str, check_map=None) -> dict:
     }
     if gate is not None:
         side["strength_gate"] = gate
+    if receipt.get("mode") == "light":
+        # A light PASS diffed against a full one must not read
+        # as full proof on either side (CLI text + MCP payload).
+        side["mode"] = "light"
     if chain is not None:
         side["chain"] = chain
     return side
@@ -675,7 +679,9 @@ def _side_line(word: str, side: dict) -> str:
                      f"{'passed' if gate['passed'] else 'FAILED'} "
                      f"({gate['score']} vs min "
                      f"{gate['min_strength']})")
-    return (f"  {word}: {side['verdict']} "
+    light_text = (" [light mode, not full proof]"
+                  if side.get("mode") == "light" else "")
+    return (f"  {word}: {side['verdict']}{light_text} "
             f"{side['passed']}/{side['total']} at "
             f"{_display_text(side.get('checked_at'), '?', limit=64)}"
             f"{strength_text}{gate_text}"

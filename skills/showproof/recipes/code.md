@@ -42,3 +42,26 @@ drop, added skip/xfail markers, lost tests. Allowances require a `reason`, recor
 pre-task commit or committed weakening is unguarded. showproof's own untracked artifacts (claim, bundle, `.showproof/history.jsonl`) are excluded from the clean-tree count, so `clean: true` works without committing the claim first. A tracked file you modified — tracked claim included — still breaks `clean: true`.
 
 Error path: `expect_exit: 1` + distinctive `stderr_contains` = clean; bare exit warns.
+
+## Light route (tiny fix, one file)
+
+Core limits apply, else full route. Skip doctor/init/lint/
+interrogate; exactly 2 checks; `showproof check claim.json --light`
+(gate 50, labelled light, never full proof):
+
+```json
+{"task": "Fix add() returning a - b",
+ "claim": "add returns the sum and its test passes",
+ "max_age_seconds": 3600,
+ "checks": [
+  {"type": "file", "path": "src/calc.py",
+   "contains": ["def add(a, b):", "return a + b"],
+   "not_contains": ["TODO", "NotImplementedError"]},
+  {"type": "command", "expect_exit": 0, "min_tests_passed": 3,
+   "max_tests_skipped": 0,
+   "command": "python3 -m pytest tests/test_calc.py -q"}]}
+```
+
+`max_age_seconds` is load-bearing: without freshness a 2-check claim
+scores under 50 and FAILs honestly. `min_tests_passed` = measured
+count. Other shapes exit 2 before running: escalate to full route.

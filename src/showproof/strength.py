@@ -137,6 +137,23 @@ credit), a constant `test 1 = 1` / `[[ abc == abc ]]` /
 command (`! pytest`) is named in lint/explain and earns no
 test-count bonus (it passes when the suite fails), while
 `! ! pytest` scores like the honest command.
+Round 11 (claim-term coverage): strong checks about other
+work cap at moderate (74) when under a quarter of the salient
+task/claim terms appear in the assertion corpus (paths,
+positive needles, values, a real command line); check names,
+absence needles, echo/trivial/masked commands, inline
+self-carrying text and vendored/fixture/self-referential
+artifacts do not cover a term. The agent cannot mark its own
+homework strong with an unrelated generic suite. Audit of
+that guard: label text beside a real run (echo segment,
+shell/SQL comment, env assignment, --deselect, report-file
+name, cwd), absence fields (exists:false, not_expect_headers),
+claimant labels (viewport name, consistent_values label,
+test_guard reason, headers_from_env names), reserved
+example.* slugs and regex alternation branches covered terms
+without asserting them; all closed, and the stemmer now joins
+plural/singular spellings (messages/message, cookies/cookie)
+that read uncovered before.
 """
 from __future__ import annotations
 
@@ -3916,8 +3933,11 @@ def _protect_windows_paths(text: str) -> str:
             out.append(ch)
             i += 1
             continue
-        match = _WIN_PATH_TOKEN.match(text, i)
-        if match and (i == 0 or text[i - 1] in " \t;&|(") \
+        # Boundary first: attempting the token regex at every
+        # offset of a 200k single-token command is quadratic.
+        match = _WIN_PATH_TOKEN.match(text, i) \
+            if i == 0 or text[i - 1] in " \t;&|(" else None
+        if match \
                 and re.search(
                     r"(?i)(?:^[A-Za-z]:|\\(?:Scripts|bin)\\"
                     r"|\.(?:exe|bat|cmd|ps1|py|sh)$)",
@@ -7157,6 +7177,563 @@ def _visual_quality_raw(check, base=None) -> float:
     return min(13.5, quality)
 
 
+# ------------------------------------------- claim-term coverage --
+# The agent marking its own homework: every component above
+# scores how hard the CHECKS are to fake, none asks whether the
+# checks are about the CLAIMED work. A strong generic suite
+# (pytest count + a specific needle in an unrelated file +
+# freshness) scored 81/strong for "password reset email with
+# expiry token and rate limiting" while no assertion mentioned
+# any of it. Deterministic guard: salient terms from task+claim
+# must appear in the assertion corpus -- paths, positive
+# needles, equals values, urls, sections, columns, members, a
+# non-trivial command line. Check NAMES do not count (a label
+# the claimant writes), absence needles do not count (asserting
+# "password" is absent is not proof it works), echo/trivial/
+# masked/negated commands, inline self-carrying text, data:
+# URLs and vendored/fixture/self-referential artifacts do not
+# count. Near-zero coverage caps the score at moderate (74):
+# the PASS still stands, it just cannot read as strong proof
+# of work nothing checked. Paraphrase is the false-positive
+# risk, so the bar is deliberately low (>=4 salient terms and
+# under a quarter covered) and stemming plus a small synonym
+# map absorb the common respellings (login/auth/session,
+# email/mail, limiting/limit).
+_CLAIM_STOPWORDS = frozenset("""
+the and for with that this from into when then than have has had
+will would should must can cannot could shall may might not all
+any each every per via using use used uses make made making add
+added adding implement implemented implementation fix fixed
+fixing build built building create created creating update
+updated updating change changed changing work works working done
+complete completed feature task claim check checks test tests
+testing pass passes passed passing proof prove proves proved
+file files code real really new now also support supports
+supported ensure ensures verify verified verifying run runs
+running output result results value values content data system
+app application service page pages user users account accounts
+thing things way ways one two first second get gets set sets
+put show shows shown include includes including based need needs
+needed want wants like just only over under after before during
+without within across about above below between through against
+their there these those they them then what which while where
+been being were was are is be to of in on at by as it its an a
+or if so no yes do does did done how why who whom your yours our
+ours his her hers he she we you i me my mine
+realistic filled entry stream spec duration range score serves
+served claimed fields field error errors status saved length
+title titles sections section extracted columns column types
+type rows row summary recount agree agrees matching match
+matches exact exactly least most more less much many few
+properly correctly successfully success successful final
+version versions release ready ship shipped deliver delivered
+handle handles handling handled allow allows allowed prevent
+prevents prevented improve improves improved improvement
+refactor cleanup clean polish tweak adjust adjusted
+here blank placeholder placeholders source sources fail fails
+failed failure recheck free empty stale fresh freshness visual
+render renders rendered live deployed deployment correct
+incorrect valid invalid broken missing present absent exists
+existence actual actually itself own independent independently
+evidence receipt verdict strength strong weak moderate
+excellent gate lint interrogate showproof behaviour behavior
+input inputs whole entire full fully named naming names name
+hour hours day days week weeks second seconds minute minutes
+percent percentage non only just also still already yet ever
+never always often sometimes now then once twice again
+distinct inside within without across around behind front
+contains expect expected require required requires min max
+minimum maximum threshold bound bounds ratio fraction count
+counts total amount number numbers coverage static
+helper helpers define defines defined defining definition
+unit units call calls calling called return returns returning
+returned compute computes computed calculate calculates
+function functions method methods class classes module modules
+variable variables parameter parameters argument arguments
+pinned near far plus says said intact shared suite
+""".split())
+# Short terms that are still the claimed work ("add JWT auth"
+# is not generic because jwt is three letters).
+_CLAIM_SHORT_TERMS = frozenset({
+    "api", "css", "sql", "jwt", "otp", "pdf", "csv", "url",
+    "dns", "tls", "ssh", "xml", "svg", "png", "mp4", "gif",
+    "ios", "sdk", "cli", "gpu", "cpu", "ram", "sso", "oauth",
+    "sms", "qr", "ai", "ml", "ui", "ux"})
+_CLAIM_SYNONYMS = {}
+for _group in (
+        ("login", "signin", "auth", "authentication", "session",
+         "logout", "signout", "authenticated", "authenticating"),
+        ("password", "passwd", "passphrase"),
+        ("email", "mail", "smtp", "inbox"),
+        ("delete", "remove", "destroy", "erase"),
+        ("image", "picture", "photo", "screenshot", "thumbnail"),
+        ("video", "movie", "clip", "film", "animation",
+         "animated"),
+        ("package", "release", "bundle", "archive", "zip",
+         "tarball"),
+        ("audible", "silent", "silence", "sound", "audio",
+         "narration", "voice", "music"),
+        ("vertical", "portrait", "landscape", "horizontal",
+         "aspect"),
+        ("loudness", "lufs", "volume"),
+        ("payment", "checkout", "billing", "invoice"),
+        ("search", "query", "filtering"),
+        ("expiry", "expire", "expired", "expiration"),
+        ("limit", "limiting", "throttle", "throttling",
+         "ratelimit"),
+        ("upload", "uploaded", "uploading"),
+        ("download", "downloaded", "downloading"),
+        ("notification", "notify", "alert", "alerts", "notified"),
+        ("database", "db", "postgres", "postgresql", "mysql",
+         "sqlite"),
+        ("cache", "caching", "cached"),
+        ("encrypt", "encryption", "encrypted", "decrypt"),
+        ("permission", "permissions", "authorization",
+         "authorisation", "role", "roles", "authorized",
+         "authorised"),
+        ("cart", "basket"),
+        ("order", "orders", "ordering"),
+        ("report", "reports", "reporting"),
+        ("chart", "graph", "plot"),
+        ("document", "doc", "docs", "documentation"),
+        ("website", "site", "homepage", "webpage"),
+        ("mobile", "phone", "android"),
+        ("desktop", "windows", "macos", "linux"),
+        ("child", "children"),
+        ("person", "people"),
+        ("index", "indices"),
+        ("matrix", "matrices"),
+        ("analysis", "analyses"),
+        ("lens", "lenses"),
+):
+    for _word in _group:
+        _CLAIM_SYNONYMS[_word] = _group[0]
+del _group, _word
+
+
+def _claim_stem_raw(word: str) -> str:
+    """Suffix stem without the synonym map. Plural first, then
+    -ing/-ed, then a trailing -e/-y fold, so the spellings a
+    claim and a check naturally use land together: messages/
+    message, images/image, archives/archive, cookies/cookie,
+    policies/policy, settings/setting, deleting/delete,
+    expiring/expire. The old one-suffix stem split every one
+    of those pairs (messages->messag vs message), so a plural
+    claim term read uncovered beside its singular check, and
+    plural stopwords (services, features, files) inflated the
+    salient denominator instead of dropping out."""
+    stem = word
+    if len(stem) > 4 and stem.endswith("ies"):
+        stem = stem[:-3] + "i"
+    elif len(stem) > 4 and stem.endswith("es") and (
+            stem[-3] in "sxz" or stem.endswith(("ches", "shes"))):
+        stem = stem[:-2]
+    elif len(stem) > 3 and stem.endswith("s") \
+            and not stem.endswith(("ss", "us", "is", "as")):
+        stem = stem[:-1]
+    if len(stem) > 6 and stem.endswith("ing"):
+        stem = stem[:-3]
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            stem = stem[:-1]
+    elif len(stem) > 5 and stem.endswith("ed"):
+        stem = stem[:-2]
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            stem = stem[:-1]
+    if len(stem) > 3 and stem.endswith("e"):
+        stem = stem[:-1]
+    elif len(stem) > 3 and stem.endswith("y") \
+            and stem[-2] not in "aeiou":
+        stem = stem[:-1] + "i"
+    return stem
+
+
+# Synonym words by their stem too: expiring stems to "expir",
+# which is expire's stem, so it joins the expiry group without
+# listing every inflection; archives -> archive -> package.
+_CLAIM_SYNONYM_STEMS = {}
+for _word, _head in _CLAIM_SYNONYMS.items():
+    _CLAIM_SYNONYM_STEMS.setdefault(
+        _claim_stem_raw(_word), _head)
+del _word, _head
+# Stems that are different common words, not inflections:
+# windows->window and site->sit must not let a needle saying
+# "window"/"sit" cover a desktop/website claim (the synonym
+# spellings themselves still match directly).
+_CLAIM_SYNONYM_STEMS.pop("window", None)
+_CLAIM_SYNONYM_STEMS.pop("sit", None)
+
+
+def _claim_stem(word: str) -> str:
+    if word in _CLAIM_SYNONYMS:
+        return _CLAIM_SYNONYMS[word]
+    stem = _claim_stem_raw(word)
+    if stem in _CLAIM_SYNONYMS:
+        return _CLAIM_SYNONYMS[stem]
+    return _CLAIM_SYNONYM_STEMS.get(stem, stem)
+
+
+# Stopwords by stem too: "services"/"features"/"pages" stem to
+# the stopword's stem and must drop out like the singular.
+_CLAIM_STOPWORD_STEMS = frozenset(
+    _claim_stem_raw(w) for w in _CLAIM_STOPWORDS)
+
+
+def _claim_tokens(text: str) -> list:
+    """Lowercase word tokens, camelCase/snake_case split."""
+    if not isinstance(text, str) or not text:
+        return []
+    folded = _fold_lookalikes(text[:20000])
+    spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", folded)
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", spaced)
+    return [w.lower() for w in re.findall(r"[A-Za-z]+", spaced)]
+
+
+def _salient_claim_terms(task_text: str) -> list:
+    """[(display, canonical)] salient terms, order preserved."""
+    seen = {}
+    for word in _claim_tokens(task_text):
+        if word in _CLAIM_STOPWORDS:
+            continue
+        if len(word) < 4 and word not in _CLAIM_SHORT_TERMS:
+            continue
+        canon = _claim_stem(word)
+        if canon in _CLAIM_STOPWORDS \
+                or canon in _CLAIM_STOPWORD_STEMS:
+            continue
+        seen.setdefault(canon, word)
+    return [(display, canon) for canon, display in seen.items()]
+
+
+# Corpus keys that never prove the claimed work: labels the
+# claimant writes, absence assertions, secrets carriers, hash
+# pins (hex gibberish), and declared-identity fields.
+_COVERAGE_EXCLUDED_KEYS = frozenset({
+    "name", "not_contains", "stdout_not_contains",
+    "stderr_not_contains", "env", "headers", "sha256",
+    "contains_commit", "chromium_path", "expect_runner",
+    "profile", "type",
+    # Absence assertions and claimant-written labels/carriers
+    # in other clothing: headers that must NOT be present, the
+    # env-var names a secret header is read from (the claimant
+    # names the variable), the directory a command merely runs
+    # in (a cheap mkdir named for the claim), and a test_guard
+    # reason (free prose explaining an allowance).
+    "not_expect_headers", "headers_from_env", "cwd", "reason"})
+_COVERAGE_TYPE_TERMS = {
+    "video": ("video", "animation", "movie", "clip", "film"),
+    "video-score": ("video", "animation", "score"),
+    "audio": ("audio", "sound", "narration", "voice", "music"),
+    "image": ("image", "picture", "photo"),
+    "screenshot": ("screenshot", "image", "page", "website"),
+    "archive": ("archive", "package", "release", "bundle"),
+    "url": ("url", "endpoint", "website", "site", "page"),
+    "document": ("document", "doc"),
+    "data": ("data", "dataset"),
+    "git": ("git", "repo", "repository", "commit", "branch"),
+    "diff": ("diff", "baseline"),
+    "json": ("json",),
+    "text": ("text",),
+}
+
+
+def claim_term_coverage(claim, checks=None):
+    """Salient claim terms vs the assertion corpus.
+
+    Returns None when the claim text carries fewer than four
+    salient terms (too generic to judge), else {terms, covered,
+    uncovered, ratio} with display terms in claim order.
+    Deterministic, static: reads the claim only."""
+    if isinstance(claim, dict):
+        task_text = f"{claim.get('task', '')} {claim.get('claim', '')}"
+    else:
+        task_text = (f"{getattr(claim, 'task', '')} "
+                     f"{getattr(claim, 'claim', '')}")
+    salient = _salient_claim_terms(task_text)
+    if len(salient) < 4:
+        return None
+    wanted = {canon for _display, canon in salient}
+    if checks is None:
+        checks = _checks_of(claim)
+    covered = set()
+    budget = [4_000_000]  # corpus chars scanned; see below
+
+    def scan(text):
+        if budget[0] <= 0 or covered >= wanted:
+            return
+        # _claim_tokens reads at most 20k chars; charging the
+        # full length let one multi-MB needle exhaust the
+        # budget and starve every later, genuinely covering
+        # check into a false shallow cap.
+        budget[0] -= min(len(text), 20000)
+        for word in _claim_tokens(text):
+            canon = _claim_stem(word)
+            if canon in wanted:
+                covered.add(canon)
+
+    def scan_regex(text):
+        """A regex asserts only what every alternative asserts:
+        "password|reset|email" proves one of them is present,
+        not all three, and a negative lookahead is an absence
+        needle. Cover the terms common to all top-level
+        branches, with negative groups removed."""
+        if budget[0] <= 0 or covered >= wanted:
+            return
+        budget[0] -= min(len(text), 20000)
+        text = re.sub(r"\(\?<![^)]*\)|\(\?![^)]*\)", " ", text)
+        branches, depth, in_class, current = [], 0, False, []
+        i = 0
+        while i < len(text):
+            ch = text[i]
+            if ch == "\\" and i + 1 < len(text):
+                current.append(text[i:i + 2])
+                i += 2
+                continue
+            if ch == "[":
+                in_class = True
+            elif ch == "]":
+                in_class = False
+            elif not in_class and ch == "(":
+                depth += 1
+            elif not in_class and ch == ")":
+                depth = max(0, depth - 1)
+            elif ch == "|" and not in_class and depth == 0:
+                branches.append("".join(current))
+                current = []
+                i += 1
+                continue
+            current.append(ch)
+            i += 1
+        branches.append("".join(current))
+        common = None
+        for branch in branches:
+            canons = {_claim_stem(w)
+                      for w in _claim_tokens(branch)}
+            common = canons if common is None \
+                else common & canons
+        covered.update((common or set()) & wanted)
+
+    def walk(value, top=False, parent_key=None):
+        if covered >= wanted or budget[0] <= 0:
+            return
+        if isinstance(value, str):
+            if parent_key == "regex":
+                scan_regex(value)
+            elif parent_key == "query":
+                # SQL comments are labels, like shell comments:
+                # SELECT 1 -- password reset asserts nothing.
+                scan(re.sub(r"--[^\n]*|/\*.*?\*/", " ",
+                            value, flags=re.S))
+            else:
+                scan(value)
+        elif isinstance(value, dict):
+            if parent_key == "json_assertions" \
+                    and value.get("exists") is False:
+                return  # absence assertion, not coverage
+            for key, item in value.items():
+                if key in _COVERAGE_EXCLUDED_KEYS and (
+                        top or key != "name"):
+                    # The check's own name is a claimant label.
+                    # A nested name counts only where the engine
+                    # asserts it (an equals value); a viewport
+                    # name is a pure label for a size the width/
+                    # height already assert, and a
+                    # consistent_values label names a number
+                    # without asserting the words anywhere.
+                    continue
+                if key == "name" and parent_key == "viewports":
+                    continue
+                if key == "label" \
+                        and parent_key == "consistent_values":
+                    continue
+                if isinstance(key, str) and item is not False \
+                        and item is not None:
+                    # Assertion field names are coverage too:
+                    # captions_burned / min_subject_coverage /
+                    # expect_headers assert exactly those claimed
+                    # properties (validation rejects invented
+                    # fields, so a field name cannot be stuffed).
+                    # An explicit opt-out (not_blank: false)
+                    # asserts the opposite and does not count.
+                    scan(key)
+                walk(item, parent_key=key)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                walk(item, parent_key=parent_key)
+
+    # Command-line corpus, segment by segment. Scanning the
+    # raw string let label text cover the claim beside a real
+    # run: `pytest tests/test_app.py && echo password reset`,
+    # a trailing `# password reset` comment, `: password`,
+    # `PASSWORD_RESET=1 pytest ...`, `--deselect` naming the
+    # very tests not run, `--junitxml=password-reset.xml`
+    # naming the report file. Only non-trivial, non-negated
+    # segments count, unwrapped of env assignments, with
+    # comments, redirections and label-valued flags removed.
+    _LABEL_FLAGS = frozenset({
+        "--deselect", "--ignore", "--ignore-glob",
+        "--junitxml", "--junit-xml", "--html",
+        "--json-report-file", "--cov-report", "-o"})
+    _LABEL_SEGMENTS = frozenset({
+        "cd", "pushd", "declare", "local", "readonly",
+        "typeset"})
+
+    def scan_command(command, depth=0):
+        if depth > 4 or covered >= wanted or budget[0] <= 0:
+            return
+        for _op, words in _segments(command):
+            if covered >= wanted or budget[0] <= 0:
+                return
+            # A shell comment runs to the end of the segment.
+            for at, word in enumerate(words):
+                if word.startswith("#"):
+                    words = words[:at]
+                    break
+            negations = 0
+            while words and words[0] == "!":
+                words = words[1:]
+                negations += 1
+            if not words or negations % 2:
+                continue  # negated: passes when the work fails
+            if _segment_class(words) == "trivial":
+                continue  # echo/printf/ls/cat/true/export/...
+            words = _unwrap(words)
+            if not words:
+                continue
+            program, args = _program_args(words)
+            if program in _LABEL_SEGMENTS:
+                continue
+            inner = _shell_inner(program, args)
+            if inner is not None:
+                if inner:
+                    scan_command(inner, depth + 1)
+                continue
+            scan(words[0])
+            # grep/rg: the pattern is the assertion (alternation
+            # covers only the common terms); an inverted grep
+            # asserts absence, so its pattern covers nothing.
+            pattern_at = None
+            if program in ("grep", "rg", "egrep", "fgrep"):
+                inverted = any(
+                    a == "--invert-match" or (
+                        a.startswith("-")
+                        and not a.startswith("--")
+                        and "v" in a[1:]) for a in args)
+                plain = [i for i, a in enumerate(args)
+                         if not a.startswith("-")]
+                if plain:
+                    pattern_at = plain[0]
+                    if not inverted:
+                        scan_regex(args[pattern_at])
+            skip_next = False
+            for i, arg in enumerate(args):
+                if skip_next:
+                    skip_next = False
+                    continue
+                if i == pattern_at:
+                    continue
+                if re.match(r"^\d*>>?$", arg):
+                    skip_next = True  # redirection target
+                    continue
+                if re.match(r"^\d*(?:>>?|>&)\S+$", arg):
+                    continue
+                if arg.strip().lower().startswith(
+                        ("data:", "javascript:", "about:",
+                         "file://")) or reserved_example_url(
+                             {"url": arg}):
+                    continue  # self-carrying / stock-page slug
+                flag, eq, _val = arg.partition("=")
+                if flag in _LABEL_FLAGS:
+                    skip_next = not eq
+                    continue
+                if (program == "pytest" or "pytest" in args) \
+                        and (arg == "-k" or arg.startswith("-k")
+                             and len(arg) > 2):
+                    # Test selection asserts the selected tests
+                    # exist and pass -- unless the expression
+                    # can select anything ("password or not
+                    # password") or selects by absence.
+                    expr = args[i + 1] if arg == "-k" \
+                        and i + 1 < len(args) else arg[2:]
+                    if not re.search(r"\b(?:or|not)\b", expr):
+                        scan(expr)
+                    skip_next = arg == "-k"
+                    continue
+                scan(arg)
+
+    for check in checks:
+        if covered >= wanted or budget[0] <= 0:
+            break
+        if not isinstance(check, dict):
+            continue
+        # Self-carrying / discounted evidence is the claimant
+        # quoting itself; it cannot cover the claim terms.
+        # An exists:false check asserts absence (a path named
+        # for the claimed work proves it is NOT there), a
+        # reserved example.* page is stock text under a
+        # claimant-chosen slug, and a non-web url is not a
+        # served page at all.
+        if inline_self_carrying(check) or _data_url(check) \
+                or _check_discounted(check) \
+                or check.get("exists") is False \
+                or reserved_example_url(check) \
+                or non_web_url(check):
+            continue
+        # The check type is evidence about that medium: a video
+        # check covers "animation", an archive covers
+        # "package", a url check covers "endpoint".
+        for term in _COVERAGE_TYPE_TERMS.get(
+                check.get("type"), ()):
+            canon = _claim_stem(term)
+            if canon in wanted:
+                covered.add(canon)
+        if check.get("type") == "command":
+            assessed = command_assessment(check)
+            if assessed.get("trivial"):
+                continue  # echo/print: the whole check is a label
+            # Output needles the command prints itself are the
+            # echo shape in needle clothing; they do not cover.
+            printed = set(assessed.get("self_printed") or [])
+            rest = {}
+            for key, value in check.items():
+                if key == "command":
+                    continue
+                if key in ("stdout_contains",
+                           "stderr_contains") and printed:
+                    if isinstance(value, list):
+                        value = [v for v in value
+                                 if v not in printed]
+                    elif value in printed:
+                        continue
+                rest[key] = value
+            walk(rest, top=True)
+            if not (assessed.get("masked")
+                    or assessed.get("negated")):
+                # Failure cannot fail a masked/negated command;
+                # its line is decoration. Otherwise only its
+                # real segments cover (see scan_command).
+                scan_command(check.get("command", ""))
+            continue
+        walk(check, top=True)
+    terms = [display for display, _canon in salient]
+    covered_terms = [display for display, canon in salient
+                     if canon in covered]
+    uncovered = [display for display, canon in salient
+                 if canon not in covered]
+    return {"terms": terms, "covered": covered_terms,
+            "uncovered": uncovered,
+            "ratio": len(covered_terms) / len(terms)}
+
+
+def _claim_coverage_gap(claim, checks=None):
+    """The coverage dict when it is a shallow-proof gap
+    (>=4 salient terms, under a quarter covered), else None.
+    Shared by strength (cap), lint (warning) and report
+    (non-claim) so the three surfaces never disagree."""
+    coverage = claim_term_coverage(claim, checks)
+    if coverage is not None and coverage["ratio"] < 0.25:
+        return coverage
+    return None
+
 
 def proof_strength(claim) -> dict:
     """Score a claim dict or Claim object. Pure static analysis.
@@ -7673,6 +8250,30 @@ def proof_strength(claim) -> dict:
         suggestions.insert(0, "replace every REPLACE_ME placeholder "
                               "with the real artifact/assertion; an "
                               "unfilled scaffold is capped weak")
+    # Claim-term coverage ceiling: strong checks about other
+    # work are still shallow proof of THIS claim (the agent
+    # marking its own homework with an easy generic suite).
+    # Near-zero coverage of the salient task/claim terms caps
+    # at moderate; the PASS stands, labelled. See
+    # claim_term_coverage for what counts as covering.
+    coverage_gap = _claim_coverage_gap(
+        {"task": task_text, "claim": ""}, checks)
+    if coverage_gap is not None:
+        shown_terms = ", ".join(coverage_gap["uncovered"][:6])
+        advice = ("checks do not mention the claimed work's key "
+                  f"terms ({shown_terms}): assert on the claimed "
+                  "work itself (a check naming its artifact, "
+                  "output, or behaviour), or narrow task/claim "
+                  "to what is actually checked; check names, "
+                  "absence needles, and echo commands do not "
+                  "count as coverage")
+        if score > 74:
+            score = 74
+            cap = {"points": 74,
+                   "reason": "claim terms not covered by checks"}
+            suggestions.insert(0, advice)
+        elif score >= 50:
+            suggestions.append(advice)
     grade = ("weak" if score < 50 else
              "moderate" if score < 75 else
              "strong" if score < 90 else "excellent")
@@ -7804,6 +8405,8 @@ def next_best_check(strength) -> dict | None:
         if est >= 1:
             token = ("replace-placeholders"
                      if "REPLACE_ME" in cap["reason"]
+                     else "cover-claim-terms"
+                     if "claim terms" in cap["reason"]
                      else "substantial-check")
             candidates.append((est, 5, token, "cap"))
     points, maximum, detail = parsed["command"]

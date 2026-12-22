@@ -12,8 +12,9 @@ only fill a spare slot beside one; a stock-only document or
 generic text file is refused like a trivial-only one instead
 of emitting the warned claim. The scaffolded single-artifact
 claim still scores 72-75 on these small fixtures, so lint's
-under-80 final-gate warning is a true positive and the only
-warning allowed below: no stock/generic-needle warning may
+under-80 final-gate warning is a true positive (the generic
+fixture task also earns the claim-coverage warning) and the
+only warnings allowed below: no stock/generic-needle warning may
 ride along, and silencing the gate warning by stacking
 duplicate checks on one artifact would be score padding.
 
@@ -61,12 +62,18 @@ def _lint(claim_dict, tmp_path):
 
 
 def _assert_only_under_80_warning(claim_dict, tmp_path):
-    # Exactly one warning, the honest under-80 gate warning:
-    # a stock/generic-needle (or any other) warning here is
-    # the regression this file exists to pin shut.
+    # Only honest warnings: the under-80 gate warning, plus
+    # the claim-coverage warning (the fixture task is generic
+    # -- "prove the artifact was produced" -- so its key terms
+    # rightly do not appear in the body needles). A
+    # stock/generic-needle (or any other) warning here is the
+    # regression this file exists to pin shut.
     warnings = _lint(claim_dict, tmp_path)
-    assert len(warnings) == 1, warnings
-    assert "--min-strength 80" in warnings[0]["message"], warnings
+    messages = [w["message"] for w in warnings]
+    assert any("--min-strength 80" in m for m in messages), warnings
+    assert all("--min-strength 80" in m
+               or "do not mention the claimed work" in m
+               for m in messages), warnings
     assert 70 <= proof_strength(claim_dict)["score"] < 80
 
 

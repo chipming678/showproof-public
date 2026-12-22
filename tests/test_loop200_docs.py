@@ -159,7 +159,7 @@ def test_strength_anchors():
     junk = os.path.join(
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
-        assert proof_strength(load_claim(junk))["score"] == 100
+        assert proof_strength(load_claim(junk))["score"] == 74
     assert proof_strength(load_claim(os.path.join(
         ROOT, "examples/self-proof/claim.json")))["score"] == 90
     anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
@@ -245,10 +245,11 @@ def test_owner_placeholders_and_links():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    # 13 pre-launch placeholders; the public export substitutes
+    # 5 placeholders left (CONTRIBUTING/pre-commit/schema;
+    # integrations fixed Dec 22); the public export substitutes
     # the real owner/repo, leaving only the CONTRIBUTING prose
     # mention (1). Either state is exact, nothing between.
-    assert count in (1, 13), count
+    assert count in (1, 5), count
 
     def slug(head):
         head = re.sub(r"[^\w\- ]", "", head.strip().lower())

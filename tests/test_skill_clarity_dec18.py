@@ -46,36 +46,36 @@ def _flat(text):
 CORE_HARD_RULES = [
     "No receipt = not complete",
     "Manual verification never substitutes",
-    "your own reading of your own output is not evidence",
+    "your own output is not evidence",
     "Exit 1 = FAIL",
     "Exit 2 = usage/claim error",
     "exit 127",
-    "never excuses delivering without a receipt",
-    "TEMPLATE ROUTING, BEFORE ANYTHING ELSE",
+    "never excuses no-receipt delivery",
+    "Route to a template first",
     "showproof doctor",
     "init claim.json --suggest",
     "REPLACE_ME",
     "template route:",
-    "never reverse-engineered from the output",
-    "unknown fields are an error, never ignored",
-    "Strength under 50 is weak proof",
-    "Never accept it silently",
+    "never reverse-engineered from output",
+    "unknown = error, never ignored",
+    "Strength under 50 = weak proof",
+    "Never accept silently",
     "--min-strength 80",
     "strengthen the check, never pad the score",
     "Fix the work, not the claim",
-    "Weakening a check to pass falsifies the receipt",
+    "weakening a check falsifies the receipt",
     "interrogate claim.json",
-    "never make a check print secrets",
+    "Never make a check print secrets",
     "python3 -m pytest --version",
     "stdlib `unittest`",
-    "Same checks, strength, verdict",
-    "Never delete or overwrite the evidence bundle",
+    "same checks, strength, verdict",
+    "delete/overwrite the evidence bundle",
     "Fresh evidence only",
     "SFX restraint",
     "When NOT to auto-fix",
-    "Looping forever on taste is not rigor",
-    "never overwrite, trim in place, or delete the original",
-    "one task recipe (+ add-ons)",
+    "Looping on taste is not rigor",
+    "never overwrite/trim/delete the original",
+    "One task recipe + add-ons only when they apply",
 ]
 
 VISUAL_HARD_RULES = [
@@ -126,7 +126,7 @@ class TestHardRulesPresent(unittest.TestCase):
     def test_auto_fix_canonical_once(self):
         # The full block used to be duplicated verbatim in both
         # recipes; now core owns it and recipes point at it.
-        total = sum(_read(p).count("Looping forever on taste")
+        total = sum(_read(p).count("Looping on taste is not rigor")
                     for p in (CORE, VISUAL, VIDEO))
         self.assertEqual(total, 1)
 
@@ -138,12 +138,16 @@ class TestByteBudgets(unittest.TestCase):
 
     def test_recipes_total_at_least_20pct_under_dec20_baseline(self):
         # Dec 20 token swarm baseline (c386be1): recipes totalled
-        # 92,419 bytes. Repetition-only savings must keep the total
-        # at least 20% under that; proof/quality rules stay.
+        # 92,419 bytes. Repetition-only savings kept the total
+        # 20% under that (73,935) until Dec 22, when the light
+        # route added new content (code.md example + commands
+        # line, ~1.0KB after dedupe): cap is now the Dec 22
+        # total, 74,774 = 19.1% under baseline. New content may
+        # raise it with a note like this; repetition may not.
         import glob
         total = sum(os.path.getsize(p) for p in glob.glob(
             os.path.join(ROOT, "skills/showproof/recipes/*.md")))
-        self.assertLessEqual(total, 73935, total)
+        self.assertLessEqual(total, 74774, total)
 
 
 class TestRouting(unittest.TestCase):

@@ -50,6 +50,25 @@ inputs:
       Empty = no gate (strength stays advisory).
     required: false
     default: ""
+  light:
+    description: >-
+      Light mode (true/false, CLI check --light): explicit
+      tiny low-risk check only, not full proof. The claim must
+      have exactly 2 checks (one file check on the changed
+      file, one command check running its test; any other
+      shape is refused before running), the log receipt is
+      compact (LIGHT PASS/FAIL), the proof-strength gate is
+      exactly 50 (combining with min-strength is an exit-2
+      error), and the job summary, bundle, JUnit/SARIF and PR
+      comment are labelled light. Single claim only:
+      combining with claims-dir is an exit-2 error
+      (verify-dir judges in full). Default false = full check,
+      unchanged. Visual, release, security, multi-file or
+      uncertain work escalates to the full route
+      (min-strength 80); a light PASS must not gate a
+      merge/release as full proof.
+    required: false
+    default: "false"
   no-commands:
     description: >-
       Safe mode for untrusted claims (true/false): command checks
@@ -163,11 +182,20 @@ outputs:
     value: ${{ steps.check.outputs.strength }}
   strength-gate:
     description: >-
-      PASS or FAIL for the min-strength gate. Empty when no
-      min-strength input was set (no gate ran), no verdict was
+      PASS or FAIL for the proof-strength gate (the
+      min-strength input, or light mode's exact gate of 50;
+      the two inputs cannot combine). Empty when no gate
+      ran (neither input set), no verdict was
       produced, or the receipt gate does not match the input --
       empty is not PASS.
     value: ${{ steps.check.outputs.strength-gate }}
+  mode:
+    description: >-
+      light when the verdict receipt is a light-mode
+      tiny low-risk check (not full proof). Empty for a full
+      check, when no verdict was produced, or when the
+      receipt could not be read back.
+    value: ${{ steps.check.outputs.mode }}
   bundle-dir:
     description: Directory containing the evidence bundle
     value: ${{ inputs.bundle-dir }}
@@ -260,6 +288,7 @@ runs:
         BUNDLE_DIR: ${{ inputs.bundle-dir }}
         MAX_AGE: ${{ inputs.max-age-seconds }}
         MIN_STRENGTH: ${{ inputs.min-strength }}
+        LIGHT: ${{ inputs.light }}
         NO_COMMANDS: ${{ inputs.no-commands }}
         JOBS: ${{ inputs.jobs }}
         SARIF: ${{ inputs.sarif }}
@@ -447,6 +476,26 @@ runs:
           false|"") ;;
           *) note_error "showproof no-commands input must be true or false" ;;
         esac
+        # Light is explicit opt-in only (default false): a bad
+        # value is an error, never a silent full/light flip, and
+        # claims-dir (verify-dir) has no light mode -- refusing
+        # beats quietly judging many claims light, or full when
+        # light was asked for. Light's gate is exactly 50:
+        # combining with min-strength is refused here (exit 2,
+        # nothing runs), exactly as the CLI refuses it.
+        case "$(printf '%s' "$LIGHT" | tr '[:upper:]' '[:lower:]')" in
+          true)
+            if [ -n "$CLAIMS_DIR" ]; then
+              note_error "showproof light input cannot combine with claims-dir (verify-dir judges in full); use a single claim for a light tiny low-risk check, or drop light"
+            fi
+            if [ -n "$MIN_STRENGTH" ]; then
+              note_error "showproof light input already sets the strength gate to exactly 50; drop min-strength, or drop light for the full route (min-strength 80)"
+            fi
+            args+=(--light)
+            ;;
+          false|"") ;;
+          *) note_error "showproof light input must be true or false" ;;
+        esac
         # Snapshot the runner file-command files before the claim
         # runs. Command checks no longer inherit these variables
         # (the engine withholds them), but other claim-shaped
@@ -554,8 +603,11 @@ runs:
         # and its score must not read as this run's strength), so
         # both stay empty, as they do when an earlier step failed.
         # The receipt is read back strictly -- score an int
-        # 0-100, a gate present exactly when min-strength was set
-        # and naming that same minimum and score -- and anything
+        # 0-100, a gate present exactly when a gate ran
+        # (min-strength set, or light mode's exact 50; never
+        # both) and naming that effective minimum
+        # and score, and a mode label matching the light input
+        # -- and anything
         # else (missing/oversize/tampered receipt) leaves the
         # outputs empty with a warning rather than guessing. The
         # verdict above never comes from the receipt: it is the
@@ -564,17 +616,24 @@ runs:
         # enforced gate; these outputs are for reporting/trends.
         if [ "$code" -eq 0 ] || [ "$code" -eq 1 ]; then
           strength_py=$(command -v python || command -v python3 || true)
-          strength_out=$("$strength_py" -c 'import json, os, sys; path = os.path.join(os.environ["BUNDLE_DIR"], "receipt.json"); raw = open(path, "rb").read(67108865); assert len(raw) <= 67108864; receipt = json.loads(raw); score = receipt["proof_strength"]["score"]; assert type(score) is int and 0 <= score <= 100; minimum = os.environ.get("MIN_STRENGTH", ""); gate = receipt.get("strength_gate"); assert (gate is None) == (not minimum); label = ""; label = ("PASS" if gate["passed"] is True else "FAIL" if gate["passed"] is False else sys.exit(1)) if gate is not None else ""; assert gate is None or (gate["min_strength"] == int(minimum) and gate["score"] == score); print(score, label)' 2>/dev/null)
+          strength_out=$("$strength_py" -c 'import json, os, sys; path = os.path.join(os.environ["BUNDLE_DIR"], "receipt.json"); raw = open(path, "rb").read(67108865); assert len(raw) <= 67108864; receipt = json.loads(raw); score = receipt["proof_strength"]["score"]; assert type(score) is int and 0 <= score <= 100; minimum = os.environ.get("MIN_STRENGTH", ""); light = os.environ.get("LIGHT", "").lower() == "true"; assert not (light and minimum); expected = 50 if light else int(minimum) if minimum else None; gate = receipt.get("strength_gate"); assert (gate is None) == (expected is None); label = ""; label = ("PASS" if gate["passed"] is True else "FAIL" if gate["passed"] is False else sys.exit(1)) if gate is not None else ""; assert gate is None or (gate["min_strength"] == expected and gate["score"] == score); assert (receipt.get("mode") == "light") == light; print(score, label or "-", "light" if light else "full")' 2>/dev/null)
           case "$strength_out" in
-            [0-9]*" PASS"|[0-9]*" FAIL"|[0-9]*" ")
+            [0-9]*" PASS light"|[0-9]*" PASS full"|[0-9]*" FAIL light"|[0-9]*" FAIL full"|[0-9]*" - full")
               echo "strength=${strength_out%% *}" >> "$GITHUB_OUTPUT" || exit 1
-              gate_out=${strength_out#* }
-              if [ -n "$gate_out" ]; then
+              rest_out=${strength_out#* }
+              gate_out=${rest_out%% *}
+              if [ "$gate_out" != "-" ]; then
                 echo "strength-gate=$gate_out" >> "$GITHUB_OUTPUT" || exit 1
+              fi
+              # Additive only, like strength-gate: mode is
+              # written only for a light verdict, so full-run
+              # outputs are byte-identical to before light.
+              if [ "${rest_out#* }" = "light" ]; then
+                echo "mode=light" >> "$GITHUB_OUTPUT" || exit 1
               fi
               ;;
             *)
-              echo "::warning::showproof could not read a trustworthy proof strength from the evidence bundle receipt; the strength/strength-gate outputs are empty (verdict and exit-code are unaffected)"
+              echo "::warning::showproof could not read a trustworthy proof strength from the evidence bundle receipt; the strength/strength-gate/mode outputs are empty (verdict and exit-code are unaffected)"
               ;;
           esac
         fi

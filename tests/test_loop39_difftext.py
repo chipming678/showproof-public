@@ -42,7 +42,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, mcp, visual  # noqa: E402
+from showproof import checks, checks_text, mcp, visual  # noqa: E402
 from showproof.checks import run_check  # noqa: E402
 from showproof.claim import ClaimError, parse_claim  # noqa: E402
 
@@ -338,6 +338,10 @@ def test_contains_list_every_entry_must_hold(tmp_path):
 def test_regex_nfc_and_catastrophic_timeout(tmp_path, monkeypatch):
     assert _text(tmp_path, "cafe\u0301 open",
                  {"regex": "café"}).passed
+    # _regex_search lives in checks_text now; _extract_consistent
+    # in checks.py reads the same constant from its own namespace,
+    # so shrink both, as the single pre-split patch did.
+    monkeypatch.setattr(checks_text, "_REGEX_TIMEOUT", 1)
     monkeypatch.setattr(checks, "_REGEX_TIMEOUT", 1)
     start = time.time()
     verdict = _text(tmp_path, "a" * 40 + "b",

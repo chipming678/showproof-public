@@ -115,8 +115,8 @@ class SkillPins(unittest.TestCase):
         core = self._flat("SKILL.md")
         self.assertIn("Baseline FAIL", core)
         self.assertIn("weak-bound non-claim never covers", core)
-        self.assertIn("Never widen `max_age_seconds`", core)
-        self.assertIn("dropping pin while claiming numbers match",
+        self.assertIn("Never widen it to pass stale files", core)
+        self.assertIn("dropping pin = numbers-match unproven",
                       core)
 
     def test_recipes(self):

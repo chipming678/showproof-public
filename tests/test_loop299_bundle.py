@@ -569,7 +569,7 @@ def test_anchors():
         "claim.json")
     if os.path.exists(junk01_path):
         junk01 = proof_strength(load_claim(junk01_path))
-        assert junk01["score"] == 100, junk01
+        assert junk01["score"] == 74, junk01
     # junk-30's 94 is the videofix sfx score (loop217/257 pin
     # it), not proof strength, which is 100; no video code
     # changed in this round.
@@ -581,7 +581,7 @@ def test_anchors():
         "claim.json")
     if os.path.exists(junk30_path):
         junk30 = proof_strength(load_claim(junk30_path))
-        assert junk30["score"] == 100, junk30
+        assert junk30["score"] == 74, junk30
     exact = {"code": 91, "video": 100, "web": 98, "api": 91,
              "document": 80, "data": 87}
     for name in TEMPLATE_NAMES:

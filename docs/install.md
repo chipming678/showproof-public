@@ -1,6 +1,6 @@
 # Install showproof (CLI + skill, any AI runtime)
 
-[← README](../README.md) · **Install** · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md)
+[← README](../README.md) · **Install** · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 showproof is two parts: the **CLI** (deterministic checker, Python
 3.10+, zero core dependencies) and the **skill**
@@ -62,7 +62,7 @@ PEP 668. Activate a venv first (or use `pipx install .`, which
 manages its own venv):
 
 ```bash
-git clone <showproof-repo-url> showproof && cd showproof
+git clone https://github.com/chipming678/showproof-public.git && cd showproof-public
 python3 --version   # must be 3.10+; if older, make the venv with
                     # a newer binary, e.g. python3.11 -m venv .venv
 python3 -m venv .venv && source .venv/bin/activate
@@ -80,7 +80,7 @@ that winner everywhere; no `source`, and `&&` is a parse error in
 PowerShell 5.1, so separate commands with `;`):
 
 ```powershell
-git clone <showproof-repo-url> showproof; Set-Location showproof
+git clone https://github.com/chipming678/showproof-public.git; Set-Location showproof-public
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install .
 .venv\Scripts\showproof.exe --version
@@ -157,7 +157,7 @@ one to update refreshes files in place instead of nesting a second
 Plugin (this repo carries `.claude-plugin/` manifests):
 
 ```text
-/plugin marketplace add <owner>/showproof
+/plugin marketplace add chipming678/showproof-public
 /plugin install showproof@showproof
 ```
 
@@ -220,7 +220,7 @@ Copy-Item -Recurse -Force skills\showproof\* .claude\skills\showproof\
 ```
 
 Skill installers that read the Agent Skills format also work once the
-repo is public, e.g. `npx skills add <owner>/showproof`.
+repo is public, e.g. `npx skills add chipming678/showproof-public`.
 
 ## 3. Confirm the agent actually uses it
 

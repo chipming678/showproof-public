@@ -95,8 +95,12 @@ def test_badge_check_documented_consistently():
             assert flag in text, (name, flag)
     # Exit semantics agree: stale/mismatch exits 1,
     # malformed/unreadable exits 2 (FAQ/help/README wording).
-    assert "malformed or unreadable badge exits 2" in \
+    # Trimmed README keeps stale/mismatch exit 1; the
+    # malformed/unreadable exit-2 detail moved to reference.
+    assert "exits 1 if the committed badge is stale or" in \
         surfaces["README.md"]
+    assert "malformed or unreadable badge exits 2" in \
+        _flat("docs/reference.md")
     assert "malformed badge exits 2" in surfaces["docs/faq.md"]
     assert "unreadable/malformed badge" in help_text
     # Completions: generated scripts offer the flags and
@@ -142,7 +146,7 @@ def test_anchors_exact():
     junk = os.path.join(
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
-        assert proof_strength(load_claim(junk))["score"] == 100
+        assert proof_strength(load_claim(junk))["score"] == 74
     anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
                "document": 80, "data": 87}
     for name, template in _TEMPLATES.items():

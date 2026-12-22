@@ -46,16 +46,16 @@ ROOT = Path(__file__).resolve().parent.parent
 # overall; loaded-prompt budgets price what one task actually
 # loads (core bundle + one routed recipe).
 BUDGETS = {
-    "core": 10647,
+    "core": 10609,  # Dec 22 rewrite+light; -5 windows-example trim
     "recipe:checks.md": 9345,
-    "recipe:code.md": 4430,
-    "recipe:commands.md": 3686,
+    "recipe:code.md": 5281,  # +light-route example (Dec 22)
+    "recipe:commands.md": 3846,  # --light line deduped Dec 22
     "recipe:document.md": 9193,
     "recipe:failure-recovery.md": 10473,
     "recipe:video.md": 8030,
     "recipe:visual.md": 11307,
     "recipe:workflow.md": 17457,
-    "recipes_total": 73921,
+    "recipes_total": 74774,
     "template:code": 1549,
     "template:video": 2328,
     "template:web": 2634,

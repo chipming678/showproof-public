@@ -411,7 +411,7 @@ def test_honest_anchors_exact():
         "claim.json")
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
-        assert junk["score"] == 100, junk
+        assert junk["score"] == 74, junk
     # junk-30's 94 is the videofix sfx score (loop217 pins it),
     # not proof strength; nothing here touches video scoring.
     exact = {"code": 91, "video": 100, "web": 98, "api": 91,

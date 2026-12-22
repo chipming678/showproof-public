@@ -34,8 +34,11 @@ def test_recipe_exists_and_is_routed_from_core():
     assert "`recipes/failure-recovery.md`" in table
     row = [ln for ln in table.splitlines()
            if "failure-recovery" in ln][0]
-    for trigger in ("FAIL", "strength under 80", "interrogate",
-                    "stale", "exit 127", "missing tool"):
+    # Dec 22 readability rewrite condensed the row; the
+    # interrogate/missing-tool routes live in the core steps
+    # (interrogate STOP, doctor preflight) and the recipe.
+    for trigger in ("FAIL", "weak strength", "stale",
+                    "exit 127"):
         assert trigger in row, trigger
 
 

@@ -362,6 +362,44 @@ _TEMPLATES = {
 }
 
 
+# Light-mode starter (`init --light`): exactly two checks for a
+# small fix -- the changed file carries a distinctive needle,
+# and the targeted tests actually ran and passed. Sized to
+# clear light mode's default strength gate (50) once filled in
+# honestly, and to FAIL untouched like every template. It is
+# deliberately not in TEMPLATE_NAMES / --template: light is a
+# mode with its own check path (`check --light`, receipt
+# labelled not-full-proof), not a task type.
+_LIGHT_TEMPLATE = {
+    "task": "REPLACE_ME: small fix done",
+    "claim": "Changed file carries the fix, targeted tests "
+             "ran+pass (light mode, not full proof)",
+    "max_age_seconds": 3600,
+    "checks": [
+        {"type": "file",
+         "name": "fix real, not stub (distinctive signature/line, "
+                 "not short or generic)",
+         "path": "REPLACE_ME/src/module.py", "min_bytes": 200,
+         "contains": "REPLACE_ME_FUNCTION_OR_CLASS_NAME",
+         "not_contains": "TODO"},
+        {"type": "command",
+         "name": "targeted tests pass+ran: min_tests_passed=real "
+                 "targeted count, max_tests_skipped 0 unless "
+                 "skips claimed",
+         "command": "python3 -m pytest REPLACE_ME/tests -q",
+         "stdout_contains": "passed",
+         "stdout_not_contains": "Traceback",
+         "min_tests_passed": 1, "max_tests_skipped": 0,
+         "timeout": 600},
+    ],
+}
+
+
+def get_light_template() -> dict:
+    """Deep copy of the 2-check light-mode starter claim."""
+    return apply_sticky_python(copy.deepcopy(_LIGHT_TEMPLATE))
+
+
 def get_template(name: str) -> dict:
     """Return a deep copy of a starter claim template by name.
 
