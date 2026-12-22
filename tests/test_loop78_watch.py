@@ -276,6 +276,65 @@ def test_stop_handler_installed_restored_and_custom_respected():
             signal.signal(signal.SIGTERM, before)
 
 
+def test_sigint_default_handler_replaced_and_never_restored_to_dfl():
+    """SIGINT's normal disposition is default_int_handler, not
+    SIG_DFL, so a SIG_DFL-only install never owned SIGINT (the
+    banner fix was a no-op for SIGINT) and restore could put
+    SIG_DFL back for the shutdown window, where a second Ctrl-C
+    dies by signal (-SIGINT) instead of exiting cleanly."""
+    if not hasattr(signal, "SIGINT") or \
+            not hasattr(signal, "default_int_handler"):
+        return
+    from showproof.watch import (_install_stop_handlers,
+                                 _restore_stop_handlers)
+
+    before = signal.getsignal(signal.SIGINT)
+    try:
+        # Normal CPython disposition: replaced during watch,
+        # restored exactly afterwards.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        with tempfile.TemporaryDirectory() as tmp:
+            claim_path = _write(os.path.join(tmp, "claim.json"),
+                                "{}")
+            seen = []
+
+            def run_once(path):
+                seen.append(signal.getsignal(signal.SIGINT))
+                return {"task": "t"}, [{"status": "pass"}], \
+                    [path], "PASS"
+
+            watch(claim_path, interval=0.05, run_once=run_once,
+                  sleep=lambda _s: None, emit=lambda *a: None,
+                  max_runs=1)
+            assert seen[0] is not signal.default_int_handler, seen
+            assert seen[0] is not signal.SIG_DFL, seen
+        assert signal.getsignal(signal.SIGINT) is \
+            signal.default_int_handler
+
+        # Started from SIG_DFL: restore lands on
+        # default_int_handler, never back on the kill disposition.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        installed = _install_stop_handlers()
+        assert signal.SIGINT in installed
+        _restore_stop_handlers(installed)
+        assert signal.getsignal(signal.SIGINT) is \
+            signal.default_int_handler
+
+        # A caller's own handler and SIG_IGN are still respected.
+        def custom(signum, frame):
+            pass
+
+        for disposition in (custom, signal.SIG_IGN):
+            signal.signal(signal.SIGINT, disposition)
+            installed = _install_stop_handlers()
+            assert signal.SIGINT not in installed
+            assert signal.getsignal(signal.SIGINT) is disposition
+            _restore_stop_handlers(installed)
+            assert signal.getsignal(signal.SIGINT) is disposition
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
 # --------------------------------------------------------- storm recovery
 
 def test_storm_cap_recovers_on_poll_change_and_verifies_final():

@@ -994,6 +994,14 @@ hanging subresource, download response) stalls virtual time and
 the capture FAILs at `timeout` with no shot claimed; take that
 screenshot yourself and use `path`. A nonzero Chromium exit FAILs even if a partial PNG was
 written, and a capture timeout kills the whole browser process tree.
+The one exception is a browser that writes the complete PNG and
+then hangs on exit: the finished shot stands (the receipt records
+`browser_hung_after_capture`), because the pixels were captured
+inside the budget and only the shutdown overran it. Capture launch
+also disables the browser's background networking/component
+updates and pins the light colour scheme and sRGB output, so a
+fresh-profile browser's housekeeping cannot stall virtual time
+until the timeout and the scheme does not follow the host OS theme.
 Capture is viewport-only (device scale factor pinned to 1, no
 full-page mode; pixels must match the claimed viewport exactly) and
 the captured PNG is capped at 64MiB — a larger capture FAILs instead

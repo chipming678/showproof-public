@@ -369,6 +369,97 @@ def test_safe_mode_blocks_file_url_capture(tmp_path, page, good_png):
     assert not marker.exists()
 
 
+# ------------------------------------------- capture hang / pins --
+
+@needs_ffmpeg
+def test_complete_png_then_hung_exit_still_captures(tmp_path, page,
+                                                    good_png):
+    # CI flake (run 51026585329): Chrome wrote the shot, then
+    # hung on exit and the 30s capture timeout discarded a
+    # complete PNG, FAILing a page that rendered fine. A whole
+    # PNG (IEND on disk, unchanged across the grace window) is
+    # the finished capture; the hung browser is killed and the
+    # receipt says so. No retry: the timeout still bounds the
+    # whole capture.
+    fake = tmp_path / "fakehangafter"
+    fake.write_text(
+        f"#!{sys.executable}\nimport shutil, sys, time\n"
+        "for arg in sys.argv:\n"
+        "    if arg.startswith('--screenshot='):\n"
+        f"        shutil.copy({str(good_png)!r}, "
+        "arg.split('=', 1)[1])\n"
+        "time.sleep(30)\n", encoding="utf-8")
+    fake.chmod(0o755)
+    started = time.monotonic()
+    result = _capture(tmp_path, page, str(fake), "shot.png",
+                      timeout=30)
+    elapsed = time.monotonic() - started
+    assert result.passed, result.failures
+    assert result.evidence["browser_hung_after_capture"] is True
+    assert elapsed < 10, elapsed
+
+
+@needs_ffmpeg
+def test_partial_png_then_hang_still_times_out(tmp_path, page,
+                                               good_png):
+    # The recovery above must not weaken the timeout: a torn /
+    # partial PNG (no IEND) over a hung browser is not a capture,
+    # FAILs at the timeout, and publishes nothing over the
+    # previous file at the destination.
+    dest = tmp_path / "shot.png"
+    dest.write_bytes(b"previous")
+    partial = good_png.read_bytes()[:100]
+    fake = tmp_path / "fakehangpartial"
+    fake.write_text(
+        f"#!{sys.executable}\nimport sys, time\n"
+        "for arg in sys.argv:\n"
+        "    if arg.startswith('--screenshot='):\n"
+        f"        open(arg.split('=', 1)[1], 'wb')"
+        f".write({partial!r})\n"
+        "time.sleep(30)\n", encoding="utf-8")
+    fake.chmod(0o755)
+    started = time.monotonic()
+    result = _capture(tmp_path, page, str(fake), "shot.png",
+                      timeout=3)
+    elapsed = time.monotonic() - started
+    assert not result.passed
+    assert any("timed out" in f for f in result.failures), \
+        result.failures
+    assert dest.read_bytes() == b"previous"
+    assert elapsed < 10, elapsed
+
+
+@needs_ffmpeg
+def test_capture_argv_pins_light_and_quiet_startup(tmp_path, page,
+                                                   good_png):
+    # Light scheme was documented as pinned but never actually
+    # pinned (headless Chrome follows the OS theme), and fresh-
+    # profile background networking/component updates could
+    # stall virtual time until the capture timeout. Pin both in
+    # argv so a flag cleanup cannot silently unpin them.
+    argv_file = tmp_path / "argv.json"
+    fake = tmp_path / "fakeargv131"
+    fake.write_text(
+        f"#!{sys.executable}\nimport json, shutil, sys\n"
+        f"open({str(argv_file)!r}, 'w').write(json.dumps(sys.argv))\n"
+        "for arg in sys.argv:\n"
+        "    if arg.startswith('--screenshot='):\n"
+        f"        shutil.copy({str(good_png)!r}, "
+        "arg.split('=', 1)[1])\n", encoding="utf-8")
+    fake.chmod(0o755)
+    result = _capture(tmp_path, page, str(fake), "shot.png")
+    assert result.passed, result.failures
+    argv = json.loads(argv_file.read_text(encoding="utf-8"))
+    for flag in ("--blink-settings=preferredColorScheme=1",
+                 "--force-device-scale-factor=1",
+                 "--force-color-profile=srgb",
+                 "--disable-background-networking",
+                 "--disable-component-update",
+                 "--password-store=basic",
+                 "--use-mock-keychain"):
+        assert flag in argv, flag
+
+
 # --------------------------------------------------- real Chromium --
 
 @needs_chromium

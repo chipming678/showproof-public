@@ -7,7 +7,8 @@ actually changed (PASS/FAIL, pass count, any check's identity/status,
 or the claim itself), so a long editing session produces a short,
 readable log instead of a wall of identical receipts. Ctrl-C stops
 cleanly, and so do SIGTERM/SIGHUP (converted to the same clean stop
-when their disposition is the default, so a command check's child
+when their disposition is the default -- for SIGINT that includes
+CPython's default_int_handler -- so a command check's child
 process is terminated instead of orphaned; a caller's own handler
 or SIG_IGN is respected).
 
@@ -568,7 +569,17 @@ def _install_stop_handlers() -> dict:
     KeyboardInterrupt instead runs the same cleanup Ctrl-C does.
     A caller-installed handler or SIG_IGN (nohup) is respected;
     off the main thread signals cannot be installed at all.
-    Returns {signal: previous handler} to restore."""
+    Returns {signal: previous handler} to restore.
+
+    SIGINT's normal disposition is not SIG_DFL: CPython installs
+    signal.default_int_handler at startup, so a SIG_DFL-only test
+    never installed our handler for SIGINT at all -- adding SIGINT
+    to the list below was a no-op for the signal it named, and the
+    watcher never owned the disposition it claimed to. Treat
+    default_int_handler as the default it is and replace it too,
+    so the recorded previous handler is default_int_handler and
+    restoring it can never reintroduce SIG_DFL (see
+    _restore_stop_handlers)."""
     installed = {}
     if threading.current_thread() is not threading.main_thread():
         return installed
@@ -581,11 +592,38 @@ def _install_stop_handlers() -> dict:
         if sig is None:
             continue
         try:
-            if signal.getsignal(sig) is signal.SIG_DFL:
+            current = signal.getsignal(sig)
+            if current is signal.SIG_DFL or (
+                    name == "SIGINT" and current is getattr(
+                        signal, "default_int_handler", None)):
                 installed[sig] = signal.signal(sig, _stop)
         except (OSError, ValueError):
             installed.pop(sig, None)
     return installed
+
+
+def _restore_stop_handlers(installed: dict) -> None:
+    """Restore handlers _install_stop_handlers replaced.
+
+    SIGINT is never restored to SIG_DFL: a process that started
+    with SIG_DFL (embedded interpreter, handlers not installed)
+    would otherwise regain a kill disposition for the whole
+    shutdown window after "Stopped watching." -- a second Ctrl-C
+    landing there dies by signal (exit -SIGINT) instead of
+    exiting cleanly. default_int_handler is CPython's own
+    default, so restoring it keeps standard Ctrl-C semantics
+    (KeyboardInterrupt) without the kill window."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    for sig, previous in installed.items():
+        if sig == getattr(signal, "SIGINT", None) \
+                and previous is signal.SIG_DFL:
+            previous = getattr(signal, "default_int_handler",
+                               previous)
+        try:
+            signal.signal(sig, previous)
+        except (OSError, ValueError):
+            pass
 
 
 def _default_emit(text, claim_dict, results) -> None:
@@ -661,9 +699,9 @@ def watch(claim_path: str, interval: float = 2.0, run_once=None,
     clock is the monotonic time source for freshness-expiry
     scheduling (tests pair a fake clock with a fake sleep).
     KeyboardInterrupt propagates to the caller for a clean exit
-    message; it is never swallowed as an ERROR verdict. SIGTERM /
-    SIGHUP with the default disposition raise it too (see
-    _install_stop_handlers), so no check child is orphaned.
+    message; it is never swallowed as an ERROR verdict. SIGINT /
+    SIGTERM / SIGHUP with the default disposition raise it too
+    (see _install_stop_handlers), so no check child is orphaned.
     """
     if not isinstance(claim_path, str) or not claim_path:
         raise ValueError("claim_path must be a non-empty string")
@@ -703,11 +741,7 @@ def watch(claim_path: str, interval: float = 2.0, run_once=None,
             claim_path, claim_abs, effective, settle_interval,
             run_once, sleep, emit, max_runs, settle_polls, clock)
     finally:
-        for sig, previous_handler in stop_handlers.items():
-            try:
-                signal.signal(sig, previous_handler)
-            except (OSError, ValueError):
-                pass
+        _restore_stop_handlers(stop_handlers)
 
 
 def _watch_loop(claim_path, claim_abs, effective, settle_interval,

@@ -3219,15 +3219,36 @@ def cmd_interrogate(args) -> int:
 
 
 def cmd_watch(args) -> int:
-    """Re-verify on every evidence change; print verdict changes only."""
+    """Re-verify on every evidence change; print verdict changes only.
+
+    Stop handlers are installed before any setup, not just before
+    the banner: a Ctrl-C landing during claim loading / output
+    safety / the banner must take the same clean exit 0 as one
+    landing in the poll loop, never the generic interrupted 130
+    and never a kill disposition. The wrapper owns install /
+    restore so every early return in _cmd_watch restores too."""
+    from .watch import (_install_stop_handlers,
+                        _restore_stop_handlers)
+
+    stop_handlers = _install_stop_handlers()
+    try:
+        return _cmd_watch(args)
+    except KeyboardInterrupt:
+        print("\nStopped watching.", flush=True)
+        return 0
+    finally:
+        _restore_stop_handlers(stop_handlers)
+
+
+def _cmd_watch(args) -> int:
     import time as _time
 
     from .claim import load_claim
     from .report import (display_path, log_safe, redact_text,
                          terminal_verdict)
     from .watch import (MAX_POLL_INTERVAL, MIN_POLL_INTERVAL,
-                        _install_stop_handlers, capture_paths,
-                        snapshot, watch, watched_paths)
+                        capture_paths, snapshot, watch,
+                        watched_paths)
 
     if not math.isfinite(args.interval) or args.interval <= 0:
         print("error: --interval must be a finite number > 0 seconds",
@@ -3319,27 +3340,15 @@ def cmd_watch(args) -> int:
     if gate is not None:
         safe += (f"; --min-strength {gate} gate: a PASS weaker "
                  "than the gate reports FAIL")
-    # Install stop handlers before the banner: a Ctrl-C landing
-    # between "Watching" and watch()'s own install must still
-    # exit cleanly (inherited SIG_DFL has no KeyboardInterrupt).
-    stop_handlers = _install_stop_handlers()
-    try:
-        print(f"Watching {log_safe(display_path(args.claim))} "
-              f"every {effective:g}s "
-              f"(verdict changes only, Ctrl-C to stop{safe})",
-              flush=True)
-        watch(args.claim, interval=args.interval,
-              run_once=run_once, emit=emit)
-    except KeyboardInterrupt:
-        print("\nStopped watching.", flush=True)
-        return 0
-    finally:
-        import signal as _signal
-        for sig, previous in stop_handlers.items():
-            try:
-                _signal.signal(sig, previous)
-            except (OSError, ValueError):
-                pass
+    # Stop handlers were installed by cmd_watch before setup, so
+    # a Ctrl-C between this banner and watch()'s own install
+    # still exits cleanly via cmd_watch's KeyboardInterrupt arm.
+    print(f"Watching {log_safe(display_path(args.claim))} "
+          f"every {effective:g}s "
+          f"(verdict changes only, Ctrl-C to stop{safe})",
+          flush=True)
+    watch(args.claim, interval=args.interval,
+          run_once=run_once, emit=emit)
     return 0
 
 

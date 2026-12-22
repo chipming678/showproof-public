@@ -330,19 +330,102 @@ MAX_CAPTURE_BYTES = 64 * 1024 * 1024
 _OUTPUT_TAIL_BYTES = 64 * 1024
 _MAX_TIMEOUT_SECONDS = 86_400  # mirrors claim._MAX_TIMEOUT_SECONDS
 
+# Launch flags that keep a capture deterministic and keep the
+# browser's own housekeeping out of the shot's way. Without them
+# a fresh-profile Chrome on a CI runner does first-run component
+# updates, variations/safe-browsing fetches, sync and keyring
+# access at startup: virtual time does not advance while network
+# fetches are pending, so a background fetch that stalls parks
+# even a trivial file:// capture until the capture timeout
+# (observed in CI: a light/DPR-1 probe page timed out at 30s on
+# one shard while the same test passed elsewhere). None of these
+# change what the page renders, except the two pins the docs
+# already promise: light colour scheme (preferredColorScheme=1;
+# 0 is dark — without the pin, headless Chrome follows the OS
+# theme, so "pinned light" was only true on light machines) and
+# sRGB output. --password-store=basic/--use-mock-keychain stop
+# a keyring prompt from hanging startup on a headless Linux box.
+_CHROMIUM_CAPTURE_FLAGS = (
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-sync",
+    "--disable-extensions",
+    "--disable-default-apps",
+    "--disable-client-side-phishing-detection",
+    "--disable-features=Translate,MediaRouter,OptimizationHints",
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--no-default-browser-check",
+    "--mute-audio",
+    "--password-store=basic",
+    "--use-mock-keychain",
+    "--force-color-profile=srgb",
+    "--blink-settings=preferredColorScheme=1",
+)
+
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+# The IEND chunk is always the last 12 bytes of a complete PNG.
+_PNG_IEND = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+# How long a complete PNG may sit unchanged while the browser
+# still has not exited before the capture is taken as done and
+# the hung browser is killed (see _run_capture). Normal exit
+# after writing the shot is near-instant; 2s is generous grace,
+# and it only ever shortens a hang, never a healthy capture.
+_CAPTURE_EXIT_GRACE_SECONDS = 2.0
+
+
+def _capture_png_complete(path: str, size: int) -> bool:
+    """True when `path` is a regular, unlinked file holding a
+    whole PNG (signature + trailing IEND). Chromium writes the
+    screenshot in one pass at the end of the capture, so a
+    complete IEND means the pixels are all on disk; anything
+    short of that (partial write, torn bytes) is not complete
+    and a hang over it stays an honest timeout."""
+    import stat as _stat
+    if size < len(_PNG_SIGNATURE) + len(_PNG_IEND) \
+            or size > MAX_CAPTURE_BYTES:
+        return False
+    try:
+        info = os.lstat(path)
+        if not _stat.S_ISREG(info.st_mode) or info.st_nlink != 1 \
+                or info.st_size != size:
+            return False
+        with open(path, "rb") as fh:
+            if fh.read(len(_PNG_SIGNATURE)) != _PNG_SIGNATURE:
+                return False
+            fh.seek(size - len(_PNG_IEND))
+            return fh.read(len(_PNG_IEND)) == _PNG_IEND
+    except OSError:
+        return False
+
 
 def _run_capture(proc, out_path: str, timeout: float):
     """Wait for the browser, draining output with a bounded tail.
 
-    Returns (stdout_tail, stderr_tail, timed_out, oversize).
-    communicate() had three holes: it buffered unbounded stdout/
-    stderr in memory, it waited for pipe EOF — a grandchild that
-    inherited the pipes held a finished capture (parent exited 0,
-    PNG written) until the timeout FAILed it — and nothing stopped
-    the browser writing an unbounded PNG to disk. Here reader
-    threads keep only the tail, the wait is on the process itself,
-    leftover children are killed before the readers are joined,
-    and the capture file is size-polled while it grows.
+    Returns (stdout_tail, stderr_tail, timed_out, oversize,
+    completed). communicate() had three holes: it buffered
+    unbounded stdout/stderr in memory, it waited for pipe EOF —
+    a grandchild that inherited the pipes held a finished capture
+    (parent exited 0, PNG written) until the timeout FAILed it —
+    and nothing stopped the browser writing an unbounded PNG to
+    disk. Here reader threads keep only the tail, the wait is on
+    the process itself, leftover children are killed before the
+    readers are joined, and the capture file is size-polled
+    while it grows.
+
+    `completed` covers the sibling hang: the browser writes the
+    whole PNG, then never exits (shutdown stall, seen on CI
+    Chrome). The shot is already finished — IEND on disk,
+    unchanged across the grace window — so the hung process tree
+    is killed and the capture stands, instead of the timeout
+    discarding a complete screenshot and FAILing a page that
+    rendered fine. A partial PNG never completes: a page whose
+    network never settles writes nothing and still FAILs at the
+    timeout, exactly as before. No retry is layered on top: a
+    blind re-run would either break the timeout the claim set
+    (long-poll pages would burn it twice) or split it and kill
+    slow-but-honest captures that needed the full budget.
     """
     import threading
     import time
@@ -380,23 +463,48 @@ def _run_capture(proc, out_path: str, timeout: float):
             reader.start()
             readers.append(reader)
     deadline = time.monotonic() + timeout
-    timed_out = oversize = False
+    timed_out = oversize = completed = False
+    complete_size = None
+    complete_since = None
     while True:
         remaining = deadline - time.monotonic()
         try:
             proc.wait(timeout=max(0.0, min(0.05, remaining)))
             break
         except subprocess.TimeoutExpired:
+            now = time.monotonic()
             try:
-                if os.path.getsize(out_path) > MAX_CAPTURE_BYTES:
-                    oversize = True
-                    break
+                size = os.path.getsize(out_path)
             except OSError:
-                pass
-            if remaining <= 0:
-                timed_out = True
+                size = 0
+            if size > MAX_CAPTURE_BYTES:
+                oversize = True
                 break
-    if timed_out or oversize:
+            if size and _capture_png_complete(out_path, size):
+                if complete_size != size:
+                    complete_size = size
+                    complete_since = now
+                elif now - complete_since \
+                        >= _CAPTURE_EXIT_GRACE_SECONDS:
+                    # Whole PNG on disk, unchanged for the grace
+                    # window, browser still alive: the capture is
+                    # done and only the exit is hung.
+                    completed = True
+                    break
+            else:
+                complete_size = None
+                complete_since = None
+            if remaining <= 0:
+                # At the deadline a PNG already seen complete and
+                # unchanged across polls was captured inside the
+                # budget; only the exit overran it.
+                if complete_since is not None \
+                        and now - complete_since >= 0.1:
+                    completed = True
+                else:
+                    timed_out = True
+                break
+    if timed_out or oversize or completed:
         _kill_process_group(proc)
         try:
             proc.wait(timeout=5)
@@ -411,7 +519,8 @@ def _run_capture(proc, out_path: str, timeout: float):
     for key in ("stdout", "stderr"):
         with locks[key]:
             out[key] = bytes(tails[key]).decode("utf-8", "replace")
-    return out["stdout"], out["stderr"], timed_out, oversize
+    return (out["stdout"], out["stderr"], timed_out, oversize,
+            completed)
 
 
 def _discard_capture_tmp(capture_tmp: str) -> None:
@@ -613,6 +722,7 @@ def capture_url(url: str, out_path: str, width: int = 1280,
         "--no-sandbox",
         "--hide-scrollbars",
         "--no-first-run",
+        *_CHROMIUM_CAPTURE_FLAGS,
         f"--user-data-dir={profile_dir}",
         "--force-device-scale-factor=1",
         f"--window-size={int(width)},{int(height)}",
@@ -630,8 +740,8 @@ def capture_url(url: str, out_path: str, width: int = 1280,
         return {"ok": False, "browser": browser,
                 "error": f"could not run headless Chromium: {exc}"}
     try:
-        stdout, stderr, timed_out, oversize = _run_capture(
-            proc, capture_tmp, timeout)
+        stdout, stderr, timed_out, oversize, completed = \
+            _run_capture(proc, capture_tmp, timeout)
     finally:
         # Reap any children the browser left behind before deleting
         # the profile they may still hold (cookies included).
@@ -663,8 +773,13 @@ def capture_url(url: str, out_path: str, width: int = 1280,
     if capture_size > MAX_CAPTURE_BYTES:
         oversize = True
     captured_sha256 = None
+    # Exit 0, or a complete PNG whose browser then hung on exit
+    # and was killed (`completed`): both mean the shot on disk is
+    # the finished capture. A nonzero exit on its own still
+    # FAILs below, partial PNG or not.
     success = (not timed_out and not oversize
-               and proc.returncode == 0 and capture_regular
+               and (proc.returncode == 0 or completed)
+               and capture_regular
                and not capture_linked
                and 0 < capture_size <= MAX_CAPTURE_BYTES)
     if success:
@@ -707,7 +822,7 @@ def capture_url(url: str, out_path: str, width: int = 1280,
                          f"{MAX_CAPTURE_BYTES // (1024 * 1024)}MiB "
                          f"screenshot capture limit; shrink the "
                          f"viewport{untouched}"}
-    if proc.returncode != 0:
+    if proc.returncode != 0 and not completed:
         # A crashed browser that wrote a partial PNG first used to
         # count as a successful capture on file size alone; the
         # torn shot then judged as the page. Ambiguous capture
@@ -734,9 +849,16 @@ def capture_url(url: str, out_path: str, width: int = 1280,
                          f"{_shown_url(url)} (exit {proc.returncode})"
                          f"{untouched}"
                          + (f": {tail}" if tail else "")}
-    return {"ok": True, "browser": browser, "captured_path": out_path,
-            "captured_sha256": captured_sha256,
-            "viewport": {"width": int(width), "height": int(height)}}
+    result = {"ok": True, "browser": browser,
+              "captured_path": out_path,
+              "captured_sha256": captured_sha256,
+              "viewport": {"width": int(width),
+                           "height": int(height)}}
+    if completed and proc.returncode != 0:
+        # Honest receipt: the pixels are the finished capture,
+        # but the browser had to be killed after writing them.
+        result["browser_hung_after_capture"] = True
+    return result
 
 
 # ------------------------------------------------------------ UI probe --
@@ -1349,6 +1471,7 @@ def capture_ui_url(url: str, captures: list, timeout: float = 60,
     cmd = [browser, "--headless=new", "--disable-gpu",
            "--disable-dev-shm-usage", "--no-sandbox",
            "--hide-scrollbars", "--no-first-run",
+           *_CHROMIUM_CAPTURE_FLAGS,
            f"--user-data-dir={profile_dir}",
            "--force-device-scale-factor=1",
            "--remote-debugging-address=127.0.0.1",

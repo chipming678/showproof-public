@@ -519,7 +519,10 @@ def test_watch_sigint_clean_exit(tmp_path):
         finally:
             if proc.poll() is None:
                 proc.kill()
-    assert proc.returncode == 0
+    # Output in the assert: a bare -SIGINT here (CI flake) is
+    # undiagnosable without knowing whether the banner/verdict/
+    # "Stopped watching." had printed before the signal landed.
+    assert proc.returncode == 0, out_path.read_text()
     assert "Stopped watching." in out_path.read_text()
 
 
