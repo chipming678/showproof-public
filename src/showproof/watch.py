@@ -559,7 +559,7 @@ def _freshness_deadline(results, clock) -> float | None:
 
 
 def _install_stop_handlers() -> dict:
-    """SIGTERM/SIGHUP -> KeyboardInterrupt, default disposition only.
+    """SIGINT/SIGTERM/SIGHUP -> KeyboardInterrupt, default disposition only.
 
     The default disposition kills the watcher instantly, mid-check,
     and a command check's child (own session, so the terminal's
@@ -576,7 +576,7 @@ def _install_stop_handlers() -> dict:
     def _stop(signum, frame):
         raise KeyboardInterrupt
 
-    for name in ("SIGTERM", "SIGHUP"):
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
         sig = getattr(signal, name, None)
         if sig is None:
             continue

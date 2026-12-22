@@ -3102,7 +3102,8 @@ def cmd_watch(args) -> int:
     from .report import (display_path, log_safe, redact_text,
                          terminal_verdict)
     from .watch import (MAX_POLL_INTERVAL, MIN_POLL_INTERVAL,
-                        capture_paths, snapshot, watch, watched_paths)
+                        _install_stop_handlers, capture_paths,
+                        snapshot, watch, watched_paths)
 
     if not math.isfinite(args.interval) or args.interval <= 0:
         print("error: --interval must be a finite number > 0 seconds",
@@ -3194,15 +3195,27 @@ def cmd_watch(args) -> int:
     if gate is not None:
         safe += (f"; --min-strength {gate} gate: a PASS weaker "
                  "than the gate reports FAIL")
-    print(f"Watching {log_safe(display_path(args.claim))} "
-          f"every {effective:g}s "
-          f"(verdict changes only, Ctrl-C to stop{safe})", flush=True)
+    # Install stop handlers before the banner: a Ctrl-C landing
+    # between "Watching" and watch()'s own install must still
+    # exit cleanly (inherited SIG_DFL has no KeyboardInterrupt).
+    stop_handlers = _install_stop_handlers()
     try:
+        print(f"Watching {log_safe(display_path(args.claim))} "
+              f"every {effective:g}s "
+              f"(verdict changes only, Ctrl-C to stop{safe})",
+              flush=True)
         watch(args.claim, interval=args.interval,
               run_once=run_once, emit=emit)
     except KeyboardInterrupt:
         print("\nStopped watching.", flush=True)
         return 0
+    finally:
+        import signal as _signal
+        for sig, previous in stop_handlers.items():
+            try:
+                _signal.signal(sig, previous)
+            except (OSError, ValueError):
+                pass
     return 0
 
 
