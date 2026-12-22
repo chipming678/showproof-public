@@ -397,9 +397,20 @@ def test_non_utf8_branch_and_untracked_twins(tmp_path):
 def test_lfs_pointer_named_local_driver_not_executed(tmp_path):
     pointer = ("version https://git-lfs.github.com/spec/v1\n"
                "oid sha256:" + "a" * 64 + "\nsize 123\n")
-    d = repo(tmp_path, files={
-        ".gitattributes": "*.bin filter=lfs -text\n",
-        "a.bin": pointer})
+    # Commit the pointer with the filter neutralized: ambient
+    # global/system filter.lfs config (CI runners carry it)
+    # pointing at a missing git-lfs otherwise kills the setup
+    # `git add` before the check ever runs, and a working
+    # git-lfs would rewrite the pointer on the way in.
+    d = repo(tmp_path)
+    (d / ".gitattributes").write_text("*.bin filter=lfs -text\n")
+    (d / "a.bin").write_text(pointer)
+    neutralize = ("-c", "filter.lfs.clean=cat",
+                  "-c", "filter.lfs.smudge=cat",
+                  "-c", "filter.lfs.process=",
+                  "-c", "filter.lfs.required=false")
+    git(d, *neutralize, "add", ".")
+    git(d, *neutralize, "commit", "-qm", "pointer")
     marker = tmp_path / "lfs-ran"
     append_config(
         d, f'[filter "lfs"]\n\tclean = touch {marker}; cat\n'

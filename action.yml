@@ -613,7 +613,7 @@ runs:
 
     - name: Upload evidence bundle
       if: always() && inputs.upload-bundle == 'true' && (steps.check.outputs.exit-code == '0' || steps.check.outputs.exit-code == '1')
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ inputs.bundle-dir }}

@@ -40,6 +40,12 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 def _env(history=False):
     env = dict(os.environ)
+    # CI sets $GITHUB_STEP_SUMMARY: --github-summary then appends
+    # to that file instead of printing to stdout (and pollutes
+    # the real job summary), so the escapes test judged the
+    # runner's environment, not the product. Scrub it; tests
+    # that want a summary file set it themselves.
+    env.pop("GITHUB_STEP_SUMMARY", None)
     env["PYTHONPATH"] = os.path.abspath(os.path.join(ROOT, "src"))
     if history:
         env.pop("SHOWPROOF_NO_HISTORY", None)

@@ -167,12 +167,18 @@ def test_pinned_action_versions_consistent():
             assert version, ref  # never an unpinned action
             assert version not in ("main", "master", "latest"), ref
             refs.setdefault(name, set()).add(version)
-    # One version per action everywhere; upload/download artifact
-    # majors must match or the dist handoff breaks.
+    # One version per action everywhere. Upload/download artifact
+    # release independently (Dependabot bumped download to v8
+    # while upload was still v7), so their majors need not match;
+    # what breaks the dist handoff is a download older than the
+    # upload that wrote the artifact, never a newer one.
     for name, versions in refs.items():
         assert len(versions) == 1, (name, versions)
-    assert refs["actions/upload-artifact"] == \
-        refs["actions/download-artifact"]
+    upload = next(iter(refs["actions/upload-artifact"]))
+    download = next(iter(refs["actions/download-artifact"]))
+    assert re.fullmatch(r"v[0-9]+", upload), upload
+    assert re.fullmatch(r"v[0-9]+", download), download
+    assert int(download[1:]) >= int(upload[1:]), (upload, download)
 
 
 def test_every_job_has_a_timeout_and_no_persisted_credentials():

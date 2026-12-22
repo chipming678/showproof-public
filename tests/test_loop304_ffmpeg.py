@@ -220,9 +220,26 @@ def test_pdf_page_unknown_failure_names_pdfinfo(tmp_path, monkeypatch):
     import showproof.checks as checks_mod
     import showproof.document as document_mod
     _pdf(tmp_path / "doc.pdf")
-    _farm(tmp_path, monkeypatch, missing=("pdfinfo",))
+    farm = _farm(tmp_path, monkeypatch, missing=("pdfinfo",))
+    if not (farm / "pdftotext").exists():
+        # Poppler-less host (CI): the farm cannot symlink a real
+        # pdftotext, so extraction would take the minimal
+        # parser, which counts pages itself and never consults
+        # the _minimal_pages_fallback stub below -- the cell
+        # under test (pdftotext present, pdfinfo missing,
+        # fallback cannot count) would never happen and the
+        # check would PASS. Stand in a pdftotext that prints the
+        # fixture text so the pdftotext branch runs
+        # deterministically; the real-tool cell is covered by
+        # test_pdf_pages_pass_without_pdfinfo_via_minimal_count.
+        if os.name == "nt":
+            pytest.skip("pdftotext required for this cell")
+        stub = farm / "pdftotext"
+        stub.write_text("#!/bin/sh\necho 'Hello proof world'\n")
+        stub.chmod(0o755)
     monkeypatch.setattr(document_mod, "_minimal_pages_fallback",
                         lambda path: None)
+    assert checks_mod.safe_which("pdftotext") is not None
     assert checks_mod.safe_which("pdfinfo") is None
     result = run_check({"type": "document", "path": "doc.pdf",
                         "contains": "Hello proof", "pages": 1},

@@ -1097,9 +1097,12 @@ def image_structure_error(path, fmt=None):
     VP8X animation/ICC/EXIF flags disagree with its chunks
     (libwebp rejects/ignores what ffmpeg happily decodes), a PNG
     whose IDAT zlib stream ends early (partial rows, exit 0, no
-    error log), and JPEG/GIF/PNG files missing their EOI /
-    trailer / IEND terminator. Judged pixels must be the whole,
-    viewer-visible image. Cached per file identity."""
+    error log), JPEG/GIF/PNG files missing their EOI / trailer /
+    IEND terminator, and a sequential JPEG whose scan ends
+    before its MCU count completes behind an appended EOI
+    (concealed silently by some ffmpeg builds). Judged pixels
+    must be the whole, viewer-visible image. Cached per file
+    identity."""
     if fmt is None:
         header = image_dimensions(path)
         fmt = header["format"] if header else None
@@ -1135,6 +1138,8 @@ def image_structure_error(path, fmt=None):
                         "data — re-export the image")
                     if result is None:
                         result = _jpeg_icc_error(fh, size, at)
+                    if result is None:
+                        result = _jpeg_scan_error(fh, size, at)
         else:
             result = _gif_structure_error(path)
     except OSError:
@@ -1287,6 +1292,296 @@ def _jpeg_icc_error(fh, size, start):
     profile = b"".join(parts[n] for n in sorted(parts))
     err = _icc_profile_error(len(profile), profile[:128])
     return f"jpeg {err}" if err else None
+
+
+# Bounds for the structural JPEG scan walk below: Huffman-decoding
+# every block in Python costs ~2.5s per entropy-dense megabyte
+# (pure-noise 1080p), far less on real screenshots/photos. Past
+# the caps the decoder's error log is the verdict again (the
+# pre-existing behaviour), so a huge photo is never slowed down
+# to prove a negative.
+_JPEG_SCAN_MAX_BYTES = 4 * 1024 * 1024
+_JPEG_SCAN_MAX_BLOCKS = 4_000_000
+
+
+class _JpegScanTruncated(Exception):
+    """Entropy data ends (marker/EOF/invalid code) before the
+    scan's MCU count is complete."""
+
+
+def _jpeg_huffman_table(counts, symbols):
+    """(dict, lut) for a DHT table, or None when the table is
+    not a valid canonical Huffman code. dict maps (code length,
+    code) to symbol; lut is a 9-bit peek table of (symbol, code
+    length) for the short codes that dominate real scans --
+    Huffman-decoding a noisy megapixel JPEG symbol by symbol
+    is the one place this check can cost real time."""
+    if len(counts) != 16 or sum(counts) != len(symbols) \
+            or len(symbols) > 256:
+        return None
+    table = {}
+    lut = [None] * 512
+    code = 0
+    index = 0
+    for length in range(1, 17):
+        for _ in range(counts[length - 1]):
+            if code >= (1 << length):
+                return None  # oversubscribed: not a prefix code
+            symbol = symbols[index]
+            table[(length, code)] = symbol
+            if length <= 9:
+                base = code << (9 - length)
+                for at in range(base, base + (1 << (9 - length))):
+                    lut[at] = (symbol, length)
+            index += 1
+            code += 1
+        code <<= 1
+    return table, lut
+
+
+class _JpegBitReader:
+    """Entropy-coded bit reader over one scan's bytes.
+
+    FF00 unstuffs to FF; any other FFxx is a marker and ends the
+    entropy data -- fills past it pad with 1-bits (the JPEG pad
+    value) without consuming the marker, and consuming more bits
+    than the entropy data really held is truncation. That is
+    what makes a half file with an appended EOI detectable:
+    the EOI is a marker, so the scan runs out of real bits
+    long before its MCU count completes, however silently the
+    local ffmpeg conceals the missing rows."""
+
+    def __init__(self, data, pos):
+        self.data = data
+        self.pos = pos      # raw offset of the next unread byte
+        self.buffer = 0     # buffered bits, right-aligned
+        self.bits = 0       # bits in buffer (real + padding)
+        self.real = 0       # of those, bits from entropy data
+
+    def _fill(self, need):
+        data = self.data
+        while self.bits < need:
+            pos = self.pos
+            if pos < len(data) and data[pos] != 0xFF:
+                self.buffer = (self.buffer << 8) | data[pos]
+                self.pos = pos + 1
+                self.real += 8
+            elif pos + 1 < len(data) and data[pos + 1] == 0x00:
+                self.buffer = (self.buffer << 8) | 0xFF
+                self.pos = pos + 2
+                self.real += 8
+            elif pos + 1 < len(data) and data[pos + 1] == 0xFF:
+                self.pos = pos + 1  # fill byte before a marker
+                continue
+            else:  # marker or EOF: pad, never consume
+                self.buffer = (self.buffer << 8) | 0xFF
+                self.bits += 8
+                continue
+            self.bits += 8
+
+    def _consume(self, count):
+        if count > self.real:
+            raise _JpegScanTruncated
+        self.bits -= count
+        self.real -= count
+        self.buffer &= (1 << self.bits) - 1 if self.bits else 0
+
+    def decode(self, table):
+        if self.bits < 16:
+            self._fill(16)
+        entry = table[1][self.buffer >> (self.bits - 9)]
+        if entry is not None:
+            self._consume(entry[1])
+            return entry[0]
+        peek = self.buffer >> (self.bits - 16)
+        for length in range(10, 17):
+            symbol = table[0].get((length, peek >> (16 - length)))
+            if symbol is not None:
+                self._consume(length)
+                return symbol
+        raise _JpegScanTruncated  # no such Huffman code
+
+    def skip(self, count):
+        if count:
+            if self.bits < count:
+                self._fill(count)
+            self._consume(count)
+
+    def restart(self):
+        """Consume the RSTn marker a restart interval ends with."""
+        # Buffered real bits are the last byte's padding (<8);
+        # anything else means the scan is not where it claims.
+        if self.real >= 8:
+            raise _JpegScanTruncated
+        self.buffer = self.bits = self.real = 0
+        data = self.data
+        while self.pos + 1 < len(data) \
+                and data[self.pos] == 0xFF \
+                and data[self.pos + 1] == 0xFF:
+            self.pos += 1
+        if self.pos + 1 >= len(data) \
+                or data[self.pos] != 0xFF \
+                or not 0xD0 <= data[self.pos + 1] <= 0xD7:
+            raise _JpegScanTruncated
+        self.pos += 2
+
+
+def _jpeg_scan_error(fh, size, start):
+    """Failure text when a sequential JPEG scan is truncated, or
+    None when it is complete -- or not ours to judge.
+
+    A JPEG cut in half with an EOI appended passed on CI: the
+    EOI satisfied the terminator check and that ffmpeg build
+    concealed the missing scan rows without an error-log line
+    the decode gate recognises (locally it logs "overread").
+    Verdict by ffmpeg build is not a verdict, so baseline /
+    extended-sequential Huffman scans are Huffman-decoded here
+    far enough to count MCUs: the scan must actually contain
+    every MCU its SOF dimensions and sampling factors claim,
+    restart markers included. Progressive, arithmetic, lossless
+    and hierarchical files, 12-bit precision, and files past
+    the size/block caps return None -- the decoder's verdict
+    stands there, exactly as before this check existed."""
+    if size - start > _JPEG_SCAN_MAX_BYTES:
+        return None
+    fh.seek(start)
+    data = fh.read(size - start)
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        return None
+    sof = None          # (width, height, {id: (h, v)})
+    tables = {}         # (class, id) -> Huffman table
+    restart_interval = 0
+    blocks_left = _JPEG_SCAN_MAX_BLOCKS
+    pos = 2
+    try:
+        while pos + 2 <= len(data):
+            if data[pos] != 0xFF:
+                return None
+            code = data[pos + 1]
+            if code == 0xFF:  # fill byte
+                pos += 1
+                continue
+            if code == 0xD9:  # EOI
+                return None
+            if code == 0x01 or 0xD0 <= code <= 0xD8:
+                pos += 2
+                continue
+            if pos + 4 > len(data):
+                return None
+            length = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+            if length < 2 or pos + 2 + length > len(data):
+                return None
+            seg = data[pos + 4:pos + 2 + length]
+            pos += 2 + length
+            if code in (0xC0, 0xC1):  # baseline / ext. sequential
+                if sof is not None or len(seg) < 6:
+                    return None
+                precision = seg[0]
+                height, width = struct.unpack(">HH", seg[1:5])
+                count = seg[5]
+                if precision != 8 or not width or not height \
+                        or not 1 <= count <= 4 \
+                        or len(seg) < 6 + 3 * count:
+                    return None
+                comps = {}
+                for i in range(count):
+                    cid, hv = seg[6 + 3 * i], seg[7 + 3 * i]
+                    if cid in comps or not 1 <= hv >> 4 <= 4 \
+                            or not 1 <= hv & 15 <= 4:
+                        return None
+                    comps[cid] = (hv >> 4, hv & 15)
+                sof = (width, height, comps)
+            elif code in (0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9,
+                          0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF,
+                          0xDE, 0xDF):
+                # Progressive / lossless / arithmetic /
+                # hierarchical: not judged here.
+                return None
+            elif code == 0xC4:  # DHT
+                at = 0
+                while at < len(seg):
+                    if at + 17 > len(seg):
+                        return None
+                    counts = seg[at + 1:at + 17]
+                    total = sum(counts)
+                    if at + 17 + total > len(seg):
+                        return None
+                    table = _jpeg_huffman_table(
+                        counts, seg[at + 17:at + 17 + total])
+                    if table is None:
+                        return None
+                    tables[(seg[at] >> 4, seg[at] & 15)] = table
+                    at += 17 + total
+            elif code == 0xDD:  # DRI
+                if len(seg) < 2:
+                    return None
+                restart_interval = struct.unpack(">H", seg[:2])[0]
+            elif code == 0xDA:  # SOS: judge this scan's MCUs
+                if sof is None or not seg:
+                    return None
+                width, height, comps = sof
+                scan_count = seg[0]
+                if not 1 <= scan_count <= 4 \
+                        or len(seg) < 4 + 2 * scan_count \
+                        or seg[1 + 2 * scan_count:
+                               4 + 2 * scan_count] != b"\x00\x3f\x00":
+                    return None  # not a sequential full scan
+                scan = []
+                for i in range(scan_count):
+                    cid, tt = seg[1 + 2 * i], seg[2 + 2 * i]
+                    dc = tables.get((0, tt >> 4))
+                    ac = tables.get((1, tt & 15))
+                    if cid not in comps or dc is None or ac is None \
+                            or cid in (c for c, _, _ in scan):
+                        return None
+                    scan.append((cid, dc, ac))
+                h_max = max(h for h, _ in comps.values())
+                v_max = max(v for _, v in comps.values())
+                if scan_count == 1:
+                    h, v = comps[scan[0][0]]
+                    comp_w = (width * h + h_max - 1) // h_max
+                    comp_h = (height * v + v_max - 1) // v_max
+                    mcus = ((comp_w + 7) // 8) * ((comp_h + 7) // 8)
+                    per_mcu = [1]
+                else:
+                    if sum(h * v for h, v in comps.values()) > 10:
+                        return None
+                    mcus = (((width + 8 * h_max - 1) // (8 * h_max))
+                            * ((height + 8 * v_max - 1)
+                               // (8 * v_max)))
+                    per_mcu = [comps[cid][0] * comps[cid][1]
+                               for cid, _, _ in scan]
+                blocks_left -= mcus * sum(per_mcu)
+                if blocks_left < 0:
+                    return None  # past the cap: decoder judges
+                reader = _JpegBitReader(data, pos)
+                for mcu in range(mcus):
+                    if restart_interval and mcu \
+                            and mcu % restart_interval == 0:
+                        reader.restart()
+                    for (_, dc, ac), blocks in zip(scan, per_mcu):
+                        for _ in range(blocks):
+                            reader.skip(reader.decode(dc))
+                            k = 1
+                            while k < 64:
+                                run_size = reader.decode(ac)
+                                run, size_bits = (run_size >> 4,
+                                                  run_size & 15)
+                                if size_bits == 0:
+                                    if run < 15:
+                                        break  # EOB
+                                    k += 16  # ZRL
+                                else:
+                                    k += run + 1
+                                    reader.skip(size_bits)
+                            if k > 64:
+                                raise _JpegScanTruncated
+                pos = reader.pos
+    except _JpegScanTruncated:
+        return ("jpeg scan data ends before the image is "
+                "complete (truncated; an appended EOI does not "
+                "restore the missing rows) — re-export the image")
+    return None
 
 
 def _png_iccp_error(fh, payload_at, length):

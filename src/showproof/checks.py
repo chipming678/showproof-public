@@ -11746,6 +11746,22 @@ def _git_dir_problem(git_dir, common_dir, root=None):
             if visited > 4096:
                 break
     if common_dir:
+        # Object alternates, in the common dir only (a linked
+        # worktree's own gitdir copy is never read). This used
+        # to fail fast only after rev-parse named the dirs, on
+        # the assumption that rev-parse touches no objects;
+        # newer git (2.56 in CI) blocks on a FIFO alternates
+        # during that first rev-parse, so the check burned the
+        # 60s timeouts and returned without naming alternates.
+        # The filesystem preflight must catch it before any git
+        # invocation, like packed-refs above.
+        try:
+            info = os.stat(os.path.join(
+                common_dir, "objects", "info", "alternates"))
+        except OSError:
+            info = None
+        if info is not None and not _stat.S_ISREG(info.st_mode):
+            return "objects/info/alternates"
         # Pack files: object lookup opens .idx/.pack by name.
         pack_dir = os.path.join(common_dir, "objects", "pack")
         try:
@@ -11896,6 +11912,33 @@ def _git_in_progress(git_dir):
     return labels
 
 
+def _git_worktree_root(path):
+    """Worktree root for `path` from the filesystem alone: the
+    nearest ancestor carrying a .git entry, mirroring git
+    discovery. None when there is none, when `path` is inside
+    that .git directory, or when `path` itself is a bare git
+    dir nested in some other tree -- in those shapes git's own
+    refusal (must run in a work tree / bare) is the evidence
+    and must not be overridden into judging a parent tree."""
+    real = os.path.realpath(path)
+    current = real
+    while True:
+        dot = os.path.join(current, ".git")
+        if os.path.lexists(dot):
+            if real == dot or real.startswith(dot + os.sep):
+                return None
+            return current
+        if current == real and os.path.lexists(
+                os.path.join(real, "HEAD")) and os.path.isdir(
+                os.path.join(real, "objects")) and os.path.isdir(
+                os.path.join(real, "refs")):
+            return None
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
 def _git(path: str, *args: str,
          extra_overrides=(),
          input_text=None,
@@ -11906,10 +11949,15 @@ def _git(path: str, *args: str,
     # (core.fileMode=false hiding a chmod, core.ignorecase=true on a
     # case-sensitive filesystem hiding a case-twin untracked file,
     # core.quotePath=false emitting raw non-UTF-8 filenames).
-    # -c overrides repo-local config for every invocation; a blank
-    # core.worktree stops config (or config.worktree) redirecting
-    # status at a different, clean tree. Ambient GIT_* variables are
-    # scrubbed too: a GIT_DIR/GIT_WORK_TREE inherited from a hook or
+    # -c overrides repo-local config for every invocation. The
+    # judged tree is pinned with GIT_WORK_TREE below: a -c
+    # core.worktree override (blank or the real root) does NOT
+    # beat core.worktree in .git/config or config.worktree --
+    # real git reads the file value during setup and status
+    # judged a different, clean tree (the sandbox git wrapper
+    # strips that config, so only CI saw it). Ambient GIT_*
+    # variables are scrubbed too: a GIT_DIR/GIT_WORK_TREE
+    # inherited from a hook or
     # CI environment would silently point the check at another repo,
     # GIT_NO_REPLACE_OBJECTS stops refs/replace/* grafts and
     # GIT_GRAFT_FILE=<devnull> stops .git/info/grafts from making a
@@ -11940,6 +11988,16 @@ def _git(path: str, *args: str,
     # lazy fetch could still run a transport (ext:: is a command).
     # GIT_ALLOW_PROTOCOL overrides every protocol.* config.
     env["GIT_ALLOW_PROTOCOL"] = ""
+    # Pin the judged tree to the .git ancestor of the claim
+    # path (see above): GIT_WORK_TREE is the one spelling git
+    # setup honours over config/config.worktree core.worktree.
+    # It also overrides core.bare=true, so _check_git re-checks
+    # the effective core.bare from config and keeps the bare
+    # failure for a main tree. No root found (bare git dir,
+    # inside .git, not a repo): leave git to refuse as before.
+    worktree_root = _git_worktree_root(path)
+    if worktree_root:
+        env["GIT_WORK_TREE"] = worktree_root
     overrides = ["-c", "core.fsmonitor=false",
                  "-c", "core.hooksPath=/dev/null",
                  "-c", "core.pager=cat",
@@ -12808,6 +12866,15 @@ def _check_git(check, base_dir, bundle_dir, claim_path=None,
     preflight_problem, preflight_root = _git_fs_preflight(path)
     if preflight_problem:
         evidence["repo_root"] = _git_display(preflight_root)
+        if preflight_problem == "objects/info/alternates":
+            # Same evidence/failure shape the post-rev-parse
+            # alternates fail-fast below always produced.
+            evidence["object_alternates_unreadable"] = \
+                "not a regular file"
+            return evidence, [
+                "git object alternates is not a regular file in "
+                f"{_git_display(preflight_root)}; git would block "
+                "reading it, so the repository cannot be verified"]
         evidence["git_dir_unreadable"] = _git_display(
             preflight_problem)
         return evidence, [
@@ -12850,6 +12917,40 @@ def _check_git(check, base_dir, bundle_dir, claim_path=None,
                           + (f" ({detail})" if detail else "")]
     repo_root = top.stdout.strip()
     evidence["repo_root"] = _git_display(repo_root)
+    # GIT_WORK_TREE pinning (see _git) also overrides
+    # core.bare=true, which used to make rev-parse refuse a
+    # main tree outright. Keep that failure: effective
+    # core.bare (last non-command value, includes expanded)
+    # on a tree whose .git is a directory/symlink is bare.
+    # A .git FILE (linked worktree of a bare repo, submodule,
+    # separate git dir) is a real worktree even when the
+    # shared config says bare=true, and stays judged.
+    dot_git = os.path.join(repo_root, ".git")
+    try:
+        dot_is_file = _stat.S_ISREG(os.stat(dot_git).st_mode) \
+            and not os.path.islink(dot_git)
+    except OSError:
+        dot_is_file = False
+    if not dot_is_file:
+        bare_value = None
+        cfg = _git(path, "config", "--null", "--list",
+                   "--show-scope", errors="surrogateescape")
+        if cfg.returncode == 0:
+            tokens = cfg.stdout.split("\0")
+            for scope, entry in zip(tokens[::2], tokens[1::2]):
+                key, sep, value = entry.partition("\n")
+                if scope != "command" and \
+                        key.strip().lower() == "core.bare":
+                    # No value at all is boolean true in git
+                    # config; an explicit empty value is false.
+                    bare_value = value.strip().lower() if sep \
+                        else "true"
+        if bare_value in ("true", "yes", "on") or (
+                bare_value and bare_value.lstrip("-").isdigit()
+                and int(bare_value) != 0):
+            return evidence, [
+                f"bare git repository has no working "
+                f"tree to verify: {_git_display(path)}"]
 
     # Fail fast on a non-regular alternates file BEFORE any
     # object-touching command: git blocks opening a FIFO
@@ -13208,7 +13309,7 @@ def _check_git(check, base_dir, bundle_dir, claim_path=None,
             + " cannot be neutralized safely; refusing to run "
               "git status in a repo whose config could execute"]
     if len(filter_names) > 256:
-        # Each neutralized driver is three -c overrides on every
+        # Each neutralized driver is four -c overrides on every
         # status/check-attr argv; an adversarial config with
         # tens of thousands of drivers bloats argv toward
         # ARG_MAX and the receipt without bound. Fail closed
@@ -13221,9 +13322,21 @@ def _check_git(check, base_dir, bundle_dir, claim_path=None,
             "run git status in a repo whose config could execute"]
     filter_overrides = []
     for name in sorted(filter_names):
+        # required=false is load-bearing, not decoration: an
+        # empty process override does not clear a process
+        # driver from global/system config (the usual git-lfs
+        # install), so on a machine whose ambient filter.lfs
+        # points at a missing git-lfs, status still ran it and
+        # died "clean filter 'lfs' failed" even though the
+        # local driver was neutralized to cat. With required
+        # off, a broken ambient process falls back to the cat
+        # clean filter and raw bytes are judged (a smudged
+        # real file reads dirty, never clean-hidden); a
+        # working ambient driver still runs as the user's own.
         filter_overrides += ["-c", f"filter.{name}.clean=cat",
                              "-c", f"filter.{name}.smudge=cat",
-                             "-c", f"filter.{name}.process="]
+                             "-c", f"filter.{name}.process=",
+                             "-c", f"filter.{name}.required=false"]
     if filter_names:
         evidence["local_filter_drivers_neutralized"] = [
             _git_display(name)

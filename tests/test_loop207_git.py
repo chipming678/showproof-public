@@ -322,6 +322,12 @@ def test_repo_config_exec_breadth_not_executed(tmp_path, monkeypatch):
         p.write_text(f"#!/bin/sh\ntouch {marker}\n")
         p.chmod(0o755)
     git(d, "mv", "a.txt", "b.txt")
+    # The setup mv itself runs the repo's post-index-change /
+    # fsmonitor hooks under a real git (the check is what must
+    # not): clear any marker setup created, so the assertion
+    # below judges only the check. A hook-quarantining git
+    # wrapper locally hid this and CI failed on the setup hook.
+    marker.unlink(missing_ok=True)
     monkeypatch.setenv("PAGER", f"touch {marker}")
     monkeypatch.setenv("EDITOR", f"touch {marker}")
     monkeypatch.setenv("VISUAL", f"touch {marker}")

@@ -27,8 +27,12 @@ Bugs proven before fixing:
   APNG/WebP rect escape already failed.
 
 Probed sound (pinned): concealed truncation with terminator
-appended (JPEG EOI / GIF trailer / WebP RIFF size fixed /
-BMP/TIFF cut) already fails decode; fully transparent
+appended (GIF trailer / WebP RIFF size fixed / BMP/TIFF cut)
+already fails decode; the JPEG EOI form only failed where
+ffmpeg logged the concealment -- CI's build concealed it
+silently and PASSed, so sequential JPEG scans are now judged
+structurally (MCU count Huffman-decoded, see
+_jpeg_scan_error); fully transparent
 colourful, single pixel, LSB-only and faint (range 15)
 images fail not-blank; SVG external font/CSS-content/use
 fails active-content, opacity-0/display-none content fails
@@ -378,6 +382,14 @@ def test_concealed_truncation_pins(good):
     for name in ("trunc.jpg", "trunc.gif"):
         result = _image(good, name)
         assert not result.passed, name
+    # The JPEG verdict must come from the structure gate, not
+    # ffmpeg's error log: CI's ffmpeg conceals the missing
+    # rows silently, so a decode-only failure is build luck.
+    result = _image(good, "trunc.jpg")
+    assert any("scan data ends" in f for f in result.failures), \
+        result.failures
+    result = _image(good, "good.jpg")
+    assert result.passed, result.failures
 
 
 def test_near_blank_and_alpha_pins(good):

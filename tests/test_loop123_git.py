@@ -19,7 +19,9 @@ Pinned deliberate: unstaged rename and rename+recreate-orig
 count 2 distinct paths, a submodule rename counts 2 (the
 ``.gitmodules`` edit is real), reflog ``contains_commit`` forms
 resolve while stash/upstream/tree/blob/range forms fail, a
-branch symref alias resolves to its target branch, sparse is
+branch symref alias resolves to its target branch, a global
+git-lfs install (``filter.lfs.required=true``) does not make
+the local-filter neutralization fatal, sparse is
 per-worktree while the stash is shared across worktrees, a
 linked worktree of a bare repo verifies while the bare repo
 itself fails, sha256 repos verify, and ambient ``GIT_*`` env
@@ -46,7 +48,14 @@ pytestmark = pytest.mark.skipif(not shutil.which("git"),
 ENV = {**os.environ,
        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
        "GIT_COMMITTER_NAME": "t",
-       "GIT_COMMITTER_EMAIL": "t@example.com"}
+       "GIT_COMMITTER_EMAIL": "t@example.com",
+       # Fixture LFS pointers are deliberately unsmudged (the
+       # object does not exist): on a machine with git-lfs
+       # installed (CI), submodule checkout otherwise tries to
+       # download it and the setup dies before the check runs.
+       # Setup-only: the product scrubs GIT_* from its own git
+       # env, so the check still judges the pointer as-is.
+       "GIT_LFS_SKIP_SMUDGE": "1"}
 POINTER = ("version https://git-lfs.github.com/spec/v1\n"
            "oid sha256:" + "a" * 64 + "\nsize 12345\n")
 
@@ -155,8 +164,16 @@ def test_lfs_and_broken_symlink_inside_submodule_named(tmp_path):
     git(src, "add", ".")
     git(src, "commit", "-qm", "annex")
     d = repo(tmp_path, "parent")
-    git(d, "-c", "protocol.file.allow=always", "submodule",
-        "add", "-q", str(src), "sub")
+    # Neutralize the lfs filter for the submodule checkout too
+    # (-c propagates to the clone, like protocol.file.allow):
+    # GIT_LFS_SKIP_SMUDGE covers real git-lfs, this covers any
+    # other driver bound to the lfs name in operator config.
+    git(d, "-c", "protocol.file.allow=always",
+        "-c", "filter.lfs.clean=cat",
+        "-c", "filter.lfs.smudge=cat",
+        "-c", "filter.lfs.process=",
+        "-c", "filter.lfs.required=false",
+        "submodule", "add", "-q", str(src), "sub")
     git(d, "commit", "-qm", "add submodule")
     result = check(d, clean=True)
     assert result.passed, result.failures
@@ -333,6 +350,15 @@ def test_repo_config_exec_breadth_not_executed(tmp_path):
     hook = tmp_path / "fsmon-hook.sh"
     hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
     hook.chmod(0o755)
+    # Stage the rename BEFORE planting the hostile config: setup
+    # git ops after planting execute it themselves on real git
+    # (fsmonitor hook, filter process hashing the edited
+    # big.bin during mv/add index refresh -- timing-dependent,
+    # so CI failed two different ways), which is setup noise,
+    # not the product executing repo config.
+    git(d, "mv", "app.py", "new.py")
+    (d / "new.py").write_text("line\n" * 29 + "changed\n")
+    git(d, "add", "new.py")
     append_config(
         d, f"[core]\n\tfsmonitor = {hook}\n"
            f"\talternateRefsCommand = touch {marker}\n"
@@ -342,11 +368,9 @@ def test_repo_config_exec_breadth_not_executed(tmp_path):
            f'[diff "evil"]\n\ttextconv = touch {marker}; cat\n'
            f"\tcommand = touch {marker}\n")
     (d / "big.bin").write_text(POINTER.replace("12345", "12346"))
-    git(d, "mv", "app.py", "new.py")
-    (d / "new.py").write_text("line\n" * 29 + "changed\n")
-    git(d, "add", "new.py")
     result = check(d, changed_files_max=2,
                    contains_commit="main")
+    assert result.passed, result.failures
     assert result.evidence["changed_files"] == 2
     assert not marker.exists()
 

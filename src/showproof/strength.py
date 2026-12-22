@@ -286,7 +286,12 @@ def _fold_lookalikes(text: str) -> str:
     "REPLACE\\u0600ME" rode in a task past the cap and lint
     while the ZWSP spelling capped. Variation selectors and
     the other default-ignorable fillers checks._INVISIBLE_RE
-    strips drop too, so cap/lint/gate agree on the spelling."""
+    strips drop too, so cap/lint/gate agree on the spelling.
+    U+0890/U+0891 are named explicitly, not left to the Cf
+    test: they entered Unicode 14 as Cf, so Python 3.10's
+    UCD 13 still classifies them Cn (unassigned) and
+    "REPLACE\\u0890ME" slipped the cap there while capping on
+    newer Pythons. checks._INVISIBLE_RE already lists them."""
     if text.isascii():
         return text
     folded = unicodedata.normalize(
@@ -295,7 +300,7 @@ def _fold_lookalikes(text: str) -> str:
     return "".join(
         ch for ch in folded
         if unicodedata.category(ch) != "Cf"
-        and ch not in "\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0"
+        and ch not in "\u034f\u0890\u0891\u115f\u1160\u17b4\u17b5\u3164\uffa0"
         and not "\u180b" <= ch <= "\u180f"
         and not "\ufe00" <= ch <= "\ufe0f"
         and not "\ufff0" <= ch <= "\ufffb"
@@ -1665,8 +1670,10 @@ def _pii_suspicious(text: str) -> bool:
 _ANSI_ESCAPE_RE = re.compile(
     r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\|$)"
     r"|[@-Z\\-_])")
+# U+0890/U+0891 explicit: Cf only since Unicode 14, Cn in
+# Python 3.10's UCD 13 (see _fold_lookalikes).
 _FOLD_DROP_EXTRA = frozenset(
-    "\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0")
+    "\u034f\u0890\u0891\u115f\u1160\u17b4\u17b5\u3164\uffa0")
 # Characters that can hide a respelling/splitter: format and
 # combining ranges, whitespace variants, and the lookalike
 # blocks NFKD/confusables fold to ASCII. Ordinary non-ASCII
@@ -1675,7 +1682,8 @@ _FOLD_DROP_EXTRA = frozenset(
 # in the class and every ordinary text paid the fold walk.)
 _FOLD_SUSPICIOUS_RE = re.compile(
     "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"
-    "\u00ad\u034f\u0600-\u0605\u061c\u115f\u1160\u17b4\u17b5"
+    "\u00ad\u034f\u0600-\u0605\u061c\u0890\u0891\u08e2"
+    "\u115f\u1160\u17b4\u17b5"
     "\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3000"
     "\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb"
     "\U000e0000-\U000e0fff"

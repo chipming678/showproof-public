@@ -137,6 +137,14 @@ def _run_verify(directory, shim_body=None, pre=None, **env):
 def test_command_child_inherits_no_runner_files(tmp_path,
                                                 monkeypatch):
     from showproof.checks import run_check
+    # Isolate from the ambient runner: in real CI the parent
+    # already carries GITHUB_SHA/GITHUB_REF/... context vars,
+    # which are not file-command vars and legitimately reach
+    # the child -- the "[]" assertion below is only about the
+    # five withheld file vars set here.
+    for var in list(os.environ):
+        if var.startswith("GITHUB_"):
+            monkeypatch.delenv(var)
     for var in RUNNER_VARS:
         monkeypatch.setenv(var, str(tmp_path / var.lower()))
     code = ("import os; print(sorted(k for k in os.environ "
@@ -153,6 +161,14 @@ def test_command_child_inherits_no_runner_files(tmp_path,
 def test_command_explicit_runner_env_is_claims_own(tmp_path,
                                                    monkeypatch):
     from showproof.checks import run_check
+    # Isolate from the ambient runner: in real CI the sibling
+    # file vars (GITHUB_ENV/...) are present and are withheld,
+    # so runner_env_withheld legitimately appears -- the
+    # assertion below is that the explicitly-set GITHUB_OUTPUT
+    # is not counted as withheld.
+    for var in list(os.environ):
+        if var.startswith("GITHUB_"):
+            monkeypatch.delenv(var)
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "real"))
     code = "import os; print(os.environ['GITHUB_OUTPUT'])"
     result = run_check(

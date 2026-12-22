@@ -719,6 +719,14 @@ def _cmap(pairs, width=1):
 
 
 def test_pdf_minimal_font_decoding():
+    # _minimal forces the built-in parser; _extract is the
+    # pdftotext path only when poppler is installed. On a
+    # poppler-less host (CI) _extract IS the minimal parser, so
+    # the cross-check assertions below are guarded on the same
+    # lookup the product uses -- unguarded, the Symbol case
+    # raised DocumentError (no usable ToUnicode) instead of
+    # returning text without SECRET.
+    has_pdftotext = bool(document.safe_which("pdftotext"))
     d = _tmp()
     # ToUnicode: codes ABCDEF are the text SECRET.
     font = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
@@ -733,7 +741,8 @@ def test_pdf_minimal_font_decoding():
         (5, _stream(b"BT /F1 24 Tf 72 700 Td (ABCDEF) Tj ET")),
         (15, _stream(cmap))])
     assert _minimal(path)["text"] == "SECRET"
-    assert "SECRET" in _extract(path)["text"]
+    if has_pdftotext:
+        assert "SECRET" in _extract(path)["text"]
     # CID Type0 with 2-byte codes and a ToUnicode map.
     font_cid = (b"<< /Type /Font /Subtype /Type0 /BaseFont /FakeCID "
                 b"/Encoding /Identity-H /DescendantFonts [16 0 R] "
@@ -765,7 +774,8 @@ def test_pdf_minimal_font_decoding():
         (3, font_diff), (4, _page()),
         (5, _stream(b"BT /F1 24 Tf 72 700 Td (STUVWX) Tj ET"))])
     assert _minimal(path)["text"] == "XECRET"
-    assert "XECRET" in _extract(path)["text"]
+    if has_pdftotext:
+        assert "XECRET" in _extract(path)["text"]
     # Symbol font codes are Greek glyphs, not ASCII words: the
     # minimal parser refuses rather than extracting SECRET.
     font_sym = b"<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>"
@@ -775,7 +785,13 @@ def test_pdf_minimal_font_decoding():
         (3, font_sym), (4, _page()),
         (5, _stream(b"BT /F1 24 Tf 72 700 Td (SECRET) Tj ET"))])
     _refused(path, minimal=True)
-    assert "SECRET" not in _extract(path)["text"]
+    if has_pdftotext:
+        assert "SECRET" not in _extract(path)["text"]
+    else:
+        # No poppler: extraction refuses outright rather than
+        # returning the Greek glyphs -- SECRET still never
+        # reaches the text.
+        _refused(path)
     # Subset font with no encoding/ToUnicode: codes unprovable.
     font_sub = (b"<< /Type /Font /Subtype /TrueType "
                 b"/BaseFont /ABCDEF+Calibri >>")

@@ -192,10 +192,14 @@ def _looks_secret(text: str) -> bool:
         # document needle and accepted in --task. Retest with
         # format/invisible characters removed (the set
         # checks._INVISIBLE_RE strips for search).
+        # U+0890/U+0891 explicit: Cf only since Unicode 14,
+        # Cn in Python 3.10's UCD 13.
         stripped = "".join(
             ch for ch in text
             if unicodedata.category(ch) != "Cf"
-            and ch not in "\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0"
+            and ch not in (
+                "\u034f\u0890\u0891\u115f\u1160"
+                "\u17b4\u17b5\u3164\uffa0")
             and not "\u180b" <= ch <= "\u180f"
             and not "\ufe00" <= ch <= "\ufe0f"
             and not "\ufff0" <= ch <= "\ufffb"
@@ -1155,6 +1159,41 @@ def _canon_date(s):
     # +01:00) is the date, and aware datetimes normalize to
     # UTC so one instant respelled per offset counts once.
     # Naive datetimes keep their wall time (no zone to convert).
+    # Python 3.11 widened fromisoformat (basic YYYYMMDD, week
+    # dates, basic times/offsets, any fractional digits); the
+    # 3.10 floor rejects those spellings, so "20260102" counted
+    # as a number there and a date on 3.12 (mirrors the same
+    # normalization in checks._value_matches_type). Rewrite the
+    # 3.11+ spellings to extended form first; invalid values
+    # still fail the parses below and return None.
+    week = _re.match(r"([0-9]{4})-W([0-9]{2})(?:-([0-9]))?"
+                     r"(?=$|[Tt ])", s)
+    if week:
+        try:
+            s = _dt.date.fromisocalendar(
+                int(week.group(1)), int(week.group(2)),
+                int(week.group(3) or 1)).isoformat() \
+                + s[week.end():]
+        except ValueError:
+            return None
+    basic = _re.match(r"([0-9]{4})([0-9]{2})([0-9]{2})"
+                      r"(?=$|[Tt ])", s)
+    if basic:
+        s = (basic.group(1) + "-" + basic.group(2) + "-"
+             + basic.group(3) + s[basic.end():])
+    s = _re.sub(r"([Tt ])([0-9]{2})([0-9]{2})([0-9]{2})?"
+                r"(?=$|[.,]|[+-]|[Zz])",
+                lambda m: (m.group(1) + m.group(2) + ":"
+                           + m.group(3)
+                           + (":" + m.group(4)
+                              if m.group(4) else "")),
+                s, count=1)
+    s = _re.sub(r"[.,]([0-9]+)",
+                lambda m: "." + (m.group(1) + "000000")[:6],
+                s, count=1)
+    if _re.search(r"[Tt ][0-9]", s):
+        s = _re.sub(r"([+-][0-9]{2})$", r"\1:00", s)
+        s = _re.sub(r"([+-][0-9]{2})([0-9]{2})$", r"\1:\2", s)
     try:
         return _dt.date.fromisoformat(s).isoformat()
     except ValueError:
