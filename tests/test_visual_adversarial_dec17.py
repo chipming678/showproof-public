@@ -226,6 +226,7 @@ def test_noise_veto_logic(monkeypatch):
     # blurred diff collapses -> vetoed. Concentrated/real
     # structure (low floor) is never vetoed.
     import showproof.checks as checks
+    import showproof.checks_video as checks_video
     size = 45 * 80
     noisy = [[0.8 + (0.6 if i % 2 else 0.0) for i in range(size)],
              [0.8 + (0.0 if i % 2 else 0.6) for i in range(size)]]
@@ -237,7 +238,8 @@ def test_noise_veto_logic(monkeypatch):
             return blurred[int(path[-1])]
         return noisy[int(path[-1])]
 
-    monkeypatch.setattr(checks, "_frame_structure", fake_structure)
+    # _structural_motion moved to checks_video; patch there.
+    monkeypatch.setattr(checks_video, "_frame_structure", fake_structure)
     motion = checks._structural_motion(["f0", "f1"])
     assert motion["edge_diff"] >= 0.45, motion
     assert motion["moving"] is False, motion

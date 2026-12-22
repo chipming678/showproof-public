@@ -1,5 +1,6 @@
-"""showproof CLI: doctor | check | fix | watch | init | verify-dir |
-badge | explain | lint | interrogate | log | compare | completions.
+"""showproof CLI: doctor | check | prove | fix | watch | init |
+verify-dir | badge | explain | lint | interrogate | log | compare |
+pr-comment | completions | draft-claim | lock-inputs.
 
 Exit codes: 0 = PASS, 1 = FAIL (claim not proven), 2 = usage/tool error.
 Agents must not claim done on anything but 0. (`check --dry-run` also
@@ -78,8 +79,15 @@ TEMPLATE = {
 # its receipt does not carry the light label. Visual, release,
 # security, multi-file or uncertain work escalates to the full
 # route (--min-strength 80). Every light receipt is labelled
-# not-full-proof (report.py).
-LIGHT_MIN_STRENGTH = 50
+# not-full-proof (report.py). Hardened (light.py): the command
+# check must declare >=3 test cases (regression + extra/
+# property inputs, max_tests_skipped 0), and a would-be PASS
+# must verify red/green -- the same command FAILs on the
+# changed file's pre-fix git version (HEAD, or HEAD^ when the
+# fix is HEAD) and PASSes with the fix. No git base, a new/
+# untracked or unchanged file, or a never-failed test flips
+# the command result to FAIL: no LIGHT PASS on a promise.
+from .light import LIGHT_MIN_STRENGTH, light_shape_error
 
 
 def _normalize(result) -> dict:
@@ -157,6 +165,44 @@ def _check_one(path: str, bundle_dir: str | None,
     return claim_dict, normalized
 
 
+def _input_lock_failure(claim, base_dir, phase):
+    """A FAIL result entry if the configured lock no longer
+    verifies at `phase`, else None. Used after report writers
+    and at the end of verify-dir: run_checks verifies before
+    and after checks, but writers (bundle/junit/sarif/receipt/
+    badge/history) and later claims run after that, and a
+    mutation landing there must flip the verdict, not ride
+    under the PASS the writers just printed. Fail closed on
+    any verifier error, like run_checks."""
+    from .inputlock import claim_lock_of, verify_lock
+    checks = claim.get("checks") if isinstance(claim, dict) \
+        else getattr(claim, "checks", None)
+    try:
+        result = verify_lock(base_dir, claim_lock_of(claim),
+                             checks)
+    except Exception:
+        result = {"passed": False,
+                  "failures": ["input-lock re-verification "
+                               "could not complete; treating "
+                               "the locked inputs as "
+                               "unverified rather than "
+                               "unchanged"],
+                  "evidence": {"manifest_source": None,
+                               "manifest_name": None,
+                               "manifest_sha256": None,
+                               "inputs": []}}
+    if result is None or result["passed"]:
+        return None
+    evidence = dict(result["evidence"])
+    evidence["phase"] = phase
+    return {"type": "input-lock",
+            "name": "locked provided inputs unchanged",
+            "status": "fail", "passed": False,
+            "failures": list(result["failures"]),
+            "detail": "; ".join(result["failures"]),
+            "evidence": evidence, "duration_seconds": 0}
+
+
 def _record(args, claim, results, claim_path, source="check"):
     from .history import record
     # Re-judge the history target at record time: the output-
@@ -182,7 +228,16 @@ def _record(args, claim, results, claim_path, source="check"):
                 if isinstance(claim, dict) else [],
                 base_dir=os.path.dirname(
                     os.path.abspath(claim_path)),
-                includes=[]))
+                includes=claim.get("includes", [])
+                if isinstance(claim, dict) else [],
+                # Real claim lock + pinned requirements
+                # manifest: a history target swapped onto a
+                # locked input or the manifest must not append
+                # history into the seed/bar under a PASS.
+                input_lock=claim.get("input_lock")
+                if isinstance(claim, dict) else None,
+                requirements=claim.get("requirements")
+                if isinstance(claim, dict) else None))
         except Exception:
             pass
         for path in protected:
@@ -923,30 +978,6 @@ def _apply_light_gate(args) -> None:
     args.min_strength = LIGHT_MIN_STRENGTH
 
 
-def light_shape_error(checks, label="--light"):
-    """Why a claim is not light-shaped, or None if it is.
-
-    Light is exactly 2 checks: one `file` check on the changed
-    file and one `command` check running its test. Anything
-    else is not the tiny route -- escalate instead of
-    stretching the label. Shared by CLI check and MCP
-    mode="light" so both refuse the same shapes pre-run.
-    """
-    checks = list(checks or [])
-    types = sorted(str(c.get("type")) for c in checks
-                   if isinstance(c, dict))
-    if types == ["command", "file"] and len(checks) == 2:
-        return None
-    return (f"{label} is only for a tiny low-risk change: "
-            f"exactly 2 checks, one file check on the changed "
-            f"file and one command check running its test; "
-            f"this claim has {len(checks)} check(s) "
-            f"({', '.join(types) or 'none'}). Escalate to the "
-            f"full route (doctor/init/lint/interrogate, "
-            f"--min-strength 80) -- visual, release, security, "
-            f"multi-file or uncertain work is never light")
-
-
 def _assert_light_claim(claim_path: str) -> None:
     """Refuse a non-light-shaped claim before anything runs
     (dry-run included: it would preview a run that can never
@@ -990,8 +1021,8 @@ def cmd_check(args) -> int:
         return 0
     # Imported before the checks run (not after): a broken report
     # module must fail before command checks cause side effects.
-    from .report import (compact_verdict, json_report,
-                         load_since_receipt, log_safe,
+    from .report import (_write_text_no_follow, compact_verdict,
+                         json_report, load_since_receipt, log_safe,
                          markdown_receipt, restore_github_summary,
                          snapshot_github_summary,
                          terminal_verdict, verdict, write_bundle,
@@ -1101,32 +1132,76 @@ def cmd_check(args) -> int:
         # claim_hash excludes "_" keys, a claim file cannot
         # set it.
         claim["_light_mode"] = True
+        # Red/green before any receipt/history/bundle is
+        # written, so every emitter judges the flipped result.
+        # Token-saver cache may serve the green run; the red
+        # run always executes fresh (light.py).
+        from .light import apply_light_red_green
+        apply_light_red_green(claim, results, claim_dir)
     _drift = drift_warnings(_prior_receipts, claim, results,
                             claim_dir=claim_dir)
     if _drift:
         claim["_drift_warnings"] = _drift
     _record(args, claim, results, args.claim)
     min_strength = getattr(args, "min_strength", None)
-    summary = write_bundle(claim, results, args.bundle,
-                           min_strength=min_strength) \
-        if args.bundle else None
-    if getattr(args, "junit", None):
-        write_junit(claim, results, args.junit,
-                    min_strength=min_strength)
-    if getattr(args, "sarif", None):
-        write_sarif(claim, results, args.sarif, claim_path=args.claim,
-                    min_strength=min_strength)
-    if getattr(args, "github_summary", False):
-        md = write_github_summary(claim, results,
-                                  min_strength=min_strength)
-        if not os.environ.get("GITHUB_STEP_SUMMARY"):
-            print(md)
-    if getattr(args, "receipt_out", None) and not saver_compact:
-        os.makedirs(os.path.dirname(
-            os.path.abspath(args.receipt_out)), exist_ok=True)
-        with open(args.receipt_out, "w", encoding="utf-8") as fh:
-            fh.write(json_report(
-                claim, results, min_strength=min_strength) + "\n")
+    summary = None
+    github_md = None
+
+    def _write_outputs():
+        nonlocal summary, github_md
+        summary = write_bundle(claim, results, args.bundle,
+                               min_strength=min_strength) \
+            if args.bundle else None
+        if getattr(args, "junit", None):
+            write_junit(claim, results, args.junit,
+                        min_strength=min_strength)
+        if getattr(args, "sarif", None):
+            write_sarif(claim, results, args.sarif,
+                        claim_path=args.claim,
+                        min_strength=min_strength)
+        if getattr(args, "github_summary", False):
+            # Restore first so a corrective rewrite replaces
+            # the earlier append instead of stacking a PASS
+            # table above the FAIL one.
+            restore_github_summary(summary_snap)
+            github_md = write_github_summary(
+                claim, results, min_strength=min_strength)
+        if getattr(args, "receipt_out", None):
+            os.makedirs(os.path.dirname(
+                os.path.abspath(args.receipt_out)),
+                exist_ok=True)
+            # No-follow, like every replace writer: a receipt
+            # path planted (or swapped mid-run) as a symlink
+            # onto a locked input/claim/evidence must replace
+            # the link, never overwrite its target under PASS.
+            from .report import _write_text_no_follow
+            _write_text_no_follow(
+                args.receipt_out,
+                json_report(claim, results,
+                            min_strength=min_strength) + "\n")
+
+    _write_outputs()
+    # Re-verify the lock after the writers: they run after
+    # run_checks' after-checks verification, so a writer (or a
+    # concurrent process) mutating a locked input here would
+    # otherwise leave PASS receipts describing changed inputs.
+    # On failure, append the FAIL, rewrite every output with
+    # it, and append a corrective history record so the latest
+    # record is the honest one.
+    _lock_failure = _input_lock_failure(
+        claim, claim_dir, "after report writers")
+    if _lock_failure is not None:
+        results.append(_lock_failure)
+        _write_outputs()
+        _record(args, claim, results, args.claim)
+        _again = _input_lock_failure(
+            claim, claim_dir, "after report writers")
+        if _again is not None:
+            _lock_failure.update(_again)
+            _write_outputs()
+    if github_md is not None and not os.environ.get(
+            "GITHUB_STEP_SUMMARY"):
+        print(github_md)
     if getattr(args, "markdown", False):
         # Copy-paste clean: markdown only, nothing else on stdout.
         print(markdown_receipt(
@@ -1140,15 +1215,9 @@ def cmd_check(args) -> int:
             min_strength=min_strength))
     elif getattr(args, "compact", False) or since is not None \
             or saver_compact or getattr(args, "light", False):
-        if getattr(args, "receipt_out", None):
-            # Full receipt saved; stdout stays compact. Nothing
-            # is lost, only repetition is cut.
-            os.makedirs(os.path.dirname(
-                os.path.abspath(args.receipt_out)), exist_ok=True)
-            with open(args.receipt_out, "w", encoding="utf-8") as fh:
-                fh.write(json_report(
-                    claim, results,
-                    min_strength=min_strength) + "\n")
+        # Full receipt already saved by _write_outputs above;
+        # stdout stays compact. Nothing is lost, only
+        # repetition is cut.
         print(compact_verdict(claim, results,
                               min_strength=min_strength,
                               since=since,
@@ -2149,6 +2218,25 @@ def cmd_verify_dir(args) -> int:
                 if included not in spec_paths[name]:
                     spec_paths[name].append(included)
                     spec_owners.setdefault(included, []).append(name)
+            # The pinned requirements manifest is spec too: an
+            # early claim's command rewriting a later claim's
+            # manifest (or a later claim rewriting an earlier
+            # claim's, after it ran) must error exactly like a
+            # rewritten claim/include, never leave an aggregate
+            # PASS describing a bar the file no longer contains.
+            _req = getattr(claim_obj, "requirements", None)
+            if isinstance(_req, dict) and _req.get("file"):
+                _manifest = _req["file"]
+                if not os.path.isabs(_manifest):
+                    _manifest = os.path.normpath(os.path.join(
+                        getattr(claim_obj, "base_dir", None)
+                        or os.path.dirname(
+                            os.path.abspath(path)),
+                        _manifest))
+                if _manifest not in spec_paths[name]:
+                    spec_paths[name].append(_manifest)
+                    spec_owners.setdefault(
+                        _manifest, []).append(name)
         for spec_path in spec_paths[name]:
             if spec_path not in spec_snapshot:
                 spec_snapshot[spec_path] = _spec_snapshot(spec_path)
@@ -2234,7 +2322,11 @@ def cmd_verify_dir(args) -> int:
     worst = 0
     all_results, tasks, all_checks = [], [], []
     per_claim, reported_changed = [], set()
+    per_claim_results = []  # (name, claim dict, results)
     identity_watch = []  # (name, claim, path, [(entry, snapshot)])
+    results_by_claim = {}  # name -> normalized results (for
+    # corrective history when a lock flips at end of run)
+    lock_entry_by_claim = {}  # name -> aggregate input-lock entry
     bundle_snapshots = {}  # name -> per-claim bundle subdir state
     errored_claims = set()
     aggregate_tainted = False
@@ -2346,6 +2438,8 @@ def cmd_verify_dir(args) -> int:
         _record(args, claim, results, path, source="verify-dir")
         tasks.append(claim.get("task", name))
         per_claim.append((name, claim))
+        results_by_claim[name] = results
+        per_claim_results.append((name, claim, results))
         all_checks.extend(claim.get("checks") or [])
         watched = []
         for index, (r, snapshot) in enumerate(
@@ -2353,6 +2447,8 @@ def cmd_verify_dir(args) -> int:
             entry = {**r,
                      "name": f"{name}: {r.get('name') or r.get('type')}"}
             all_results.append(entry)
+            if r.get("type") == "input-lock":
+                lock_entry_by_claim[name] = entry
             if snapshot and r.get("status") == "pass":
                 watched.append((index, entry, snapshot))
         if watched:
@@ -2558,6 +2654,16 @@ def cmd_verify_dir(args) -> int:
                     for i, r in enumerate(results)]
                 _record(args, claim, corrected, path,
                         source="verify-dir")
+            # The aggregate requirements merge reads per-claim
+            # results: a flipped check must flip its mapped
+            # requirement to failed there too, not stay proven.
+            for index, entry in flipped:
+                if index < len(results):
+                    results[index] = {
+                        **results[index], "status": "fail",
+                        "passed": False,
+                        "failures": entry["failures"],
+                        "detail": entry["detail"]}
     # Cross-claim bundle tamper: a later claim's command
     # rewriting/deleting an earlier claim's bundle evidence copy
     # (or planting files in its subdir) left a PASS aggregate
@@ -2586,7 +2692,114 @@ def cmd_verify_dir(args) -> int:
             + (" ..." if len(changed) > 5 else "")
             + "; re-run verify-dir",
             os.path.join(args.directory, name))
+    # End-of-run lock re-verification, per claim: run_checks
+    # verifies a claim's lock before/after ITS checks, but a
+    # later claim's command can mutate an earlier claim's
+    # locked input (or the shared manifest) after that claim
+    # PASSed and was recorded. Re-verify every claim's lock
+    # now that all claims have run; a stale PASS flips to
+    # FAIL in the aggregate, the exit code, and (corrective
+    # append) the history, mirroring identity re-verify.
+    lock_flipped = set()
+
+    def _reverify_locks(phase):
+        nonlocal worst
+        changed = False
+        for claim_name, claim_dict in per_claim:
+            failure = _input_lock_failure(
+                claim_dict, os.path.abspath(args.directory),
+                phase)
+            if failure is None:
+                continue
+            changed = True
+            worst = max(worst, 1)
+            entry = lock_entry_by_claim.get(claim_name)
+            if entry is None:
+                entry = {**failure,
+                         "name": f"{claim_name}: "
+                                 f"{failure['name']}"}
+                all_results.append(entry)
+                lock_entry_by_claim[claim_name] = entry
+            else:
+                entry.update({**failure,
+                              "name": entry["name"]})
+            if claim_name in lock_flipped:
+                continue
+            lock_flipped.add(claim_name)
+            print(f"[FAIL] {log_safe(entry['name'])}: "
+                  f"{log_safe(redact_text(entry['detail']))}",
+                  file=sys.stderr if structured else sys.stdout)
+            original = results_by_claim.get(claim_name) or []
+            corrected = []
+            replaced = False
+            for r in original:
+                if r.get("type") == "input-lock" \
+                        and not replaced:
+                    corrected.append({**r, **failure,
+                                      "name": r.get("name")})
+                    replaced = True
+                else:
+                    corrected.append(r)
+            if not replaced:
+                corrected.append(failure)
+            if verdict(original) == "PASS":
+                _record(args, claim_dict, corrected,
+                        os.path.join(args.directory,
+                                     claim_name),
+                        source="verify-dir")
+        return changed
+
+    _reverify_locks("end of verify-dir run")
     aggregate = {"task": "; ".join(tasks), "checks": all_checks}
+    # Aggregate requirements coverage: merge every per-claim
+    # block (not only identity-watched claims -- a command-only
+    # PARTIAL claim has no identity snapshot and hid inside an
+    # aggregate "not declared"/complete receipt) so partial
+    # coverage cannot hide. Pinned only when every claim
+    # declared pinned requirements; undeclared/errored claims
+    # make the aggregate incomplete, never complete.
+    from .requirements import coverage as _req_coverage
+    from .requirements import mark_aggregate as _mark_agg
+    _merged_items = []
+    _undeclared = 0
+    _all_pinned = bool(per_claim_results)
+    for _name, _claim_dict, _results in per_claim_results:
+        _cov = _req_coverage(_claim_dict, _results)
+        if not _cov["declared"]:
+            _undeclared += 1
+            _all_pinned = False
+            continue
+        if not _cov.get("pinned"):
+            _all_pinned = False
+        for _row in _cov["items"]:
+            _merged_items.append({
+                **_row, "id": f"{_name}:{_row['id']}",
+                **({"checks": [f"{_name}: {c}"
+                               for c in _row["checks"]]}
+                   if _row.get("checks") else {})})
+    _errored = len(errored_claims)
+    if _merged_items:
+        _counts = {key: sum(1 for row in _merged_items
+                             if row["status"] == key)
+                   for key in ("proven", "failed",
+                               "not_proven")}
+        _status = ("failed" if _counts["failed"] else
+                   "partial" if _counts["not_proven"] else
+                   "incomplete" if _undeclared or _errored
+                   else "complete")
+        aggregate["requirements"] = {
+            "declared": True, "status": _status,
+            "source": "aggregate",
+            "pinned": bool(_all_pinned and not _undeclared
+                           and not _errored),
+            "file": None, "sha256": None,
+            "total": len(_merged_items), **_counts,
+            "complete": _status == "complete",
+            "undeclared_claims": _undeclared,
+            "errored_claims": _errored,
+            "items": _merged_items,
+        }
+    _mark_agg(aggregate)
     if per_claim or errored_claims or aggregate_tainted:
         # Aggregate strength is the weakest claim's, not the
         # concatenated checks': a strong claim must not hide a
@@ -2635,24 +2848,53 @@ def cmd_verify_dir(args) -> int:
     # `check` does; the GitHub Action's claims-dir mode uploads it.
     # (Checks already copied frame/image evidence into the dir during
     # the run; write_bundle links that in instead of duplicating.)
-    restore_github_summary(summary_snap)
     min_strength = getattr(args, "min_strength", None)
-    summary = write_bundle(aggregate, all_results, args.bundle,
-                           min_strength=min_strength) \
-        if args.bundle else None
-    # File writers run before the structured stdout receipt, so a
-    # bad --junit/--sarif/--github-summary path errors (exit 2)
-    # instead of leaving a half-consumed receipt followed by a failure.
-    if getattr(args, "junit", None):
-        write_junit(aggregate, all_results, args.junit,
-                    min_strength=min_strength)
-    if getattr(args, "sarif", None):
-        write_sarif(aggregate, all_results, args.sarif,
-                    min_strength=min_strength)
+    if min_strength is not None and not aggregate_tainted:
+        # The aggregate requirements cap (partial share, or 89
+        # when not every claim pinned/declared) can bind below
+        # every per-claim gate result: the exit code must match
+        # the aggregate receipt's gate, not only per-claim gates.
+        from .requirements import strength_cap as _agg_cap
+        _cap = _agg_cap(aggregate)
+        _override = aggregate.get("_proof_strength") or {}
+        _score = _override.get("score")
+        if _cap is not None and isinstance(_score, (int, float)) \
+                and min(_score, _cap[0]) < min_strength:
+            worst = max(worst, 1)
+    summary = None
     github_md = None
-    if getattr(args, "github_summary", False):
-        github_md = write_github_summary(
-            aggregate, all_results, min_strength=min_strength)
+
+    def _write_aggregate():
+        nonlocal summary, github_md
+        summary = write_bundle(aggregate, all_results,
+                               args.bundle,
+                               min_strength=min_strength) \
+            if args.bundle else None
+        # File writers run before the structured stdout
+        # receipt, so a bad --junit/--sarif/--github-summary
+        # path errors (exit 2) instead of leaving a
+        # half-consumed receipt followed by a failure.
+        if getattr(args, "junit", None):
+            write_junit(aggregate, all_results, args.junit,
+                        min_strength=min_strength)
+        if getattr(args, "sarif", None):
+            write_sarif(aggregate, all_results, args.sarif,
+                        min_strength=min_strength)
+        if getattr(args, "github_summary", False):
+            restore_github_summary(summary_snap)
+            github_md = write_github_summary(
+                aggregate, all_results,
+                min_strength=min_strength)
+
+    restore_github_summary(summary_snap)
+    _write_aggregate()
+    # Writers run after the end-of-run lock re-verification;
+    # a mutation landing during them flips the aggregate and
+    # the outputs are rewritten with the FAIL.
+    if _reverify_locks("after report writers"):
+        _write_aggregate()
+        if _reverify_locks("after report writers"):
+            _write_aggregate()
     if getattr(args, "markdown", False):
         print(markdown_receipt(
             aggregate, all_results, bundle_dir=args.bundle,
@@ -2819,6 +3061,18 @@ def cmd_badge(args) -> int:
     if args.bundle:
         write_bundle(claim, results, args.bundle,
                      min_strength=min_strength)
+    # Re-verify after the bundle writer, before the badge
+    # verdict is computed from these results.
+    _lock_failure = _input_lock_failure(
+        claim, os.path.dirname(os.path.abspath(args.claim)),
+        "after report writers")
+    if _lock_failure is not None:
+        results.append(_lock_failure)
+        if args.bundle:
+            write_bundle(claim, results, args.bundle,
+                         min_strength=min_strength)
+        _record(args, claim, results, args.claim,
+                source="badge")
     passed = sum(1 for r in results if r.get("status") == "pass")
     result = verdict(results)
     gate = None
@@ -2961,6 +3215,32 @@ def cmd_badge(args) -> int:
               f"{outside_note}")
     else:
         sys.stdout.write(svg)
+    # Final lock re-verify after the badge writer itself: a
+    # mutation landing there flips the exit code and rewrites
+    # a FAIL badge/bundle rather than leaving a green badge
+    # over changed locked inputs.
+    _lock_failure = _input_lock_failure(
+        claim, os.path.dirname(os.path.abspath(args.claim)),
+        "after report writers")
+    if _lock_failure is not None and result == "PASS":
+        results.append(_lock_failure)
+        result = "FAIL"
+        passed = sum(1 for r in results
+                     if r.get("status") == "pass")
+        if args.bundle:
+            write_bundle(claim, results, args.bundle,
+                         min_strength=min_strength)
+        _record(args, claim, results, args.claim,
+                source="badge")
+        if args.output:
+            _write_text_no_follow(args.output, render_badge(
+                result, passed, len(results), label=label,
+                checked_at=_time.strftime(
+                    "%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+                strength_gate=gate))
+        print("showproof: warning: locked inputs changed "
+              "after the badge was written; verdict is FAIL",
+              file=sys.stderr)
     if args.exit_zero:
         return 0
     return 0 if result == "PASS" else 1
@@ -3248,6 +3528,605 @@ def cmd_interrogate(args) -> int:
     # Warn-cap alone proceeds to check (cap named, strength
     # capped); exit 1 there looped weak models re-interrogating.
     return 0 if report["ok"] or report.get("warn_cap_only") else 1
+
+
+PROVE_MIN_STRENGTH = 80
+
+
+def _prove_stage_result(stage, detail):
+    return {"type": f"prove-{stage}",
+            "name": f"{stage} stage of the full route",
+            "status": "fail", "passed": False, "ok": False,
+            "detail": detail, "failures": [detail],
+            "warnings": [], "evidence": {"stage": stage}}
+
+
+# Receipt paths the stop hook considers beside a claim
+# (examples/agent-hooks/showproof_stop_hook.py RECEIPT_CANDIDATES).
+_PROVE_RECEIPT_CANDIDATES = ("receipt.json", "evidence/receipt.json",
+                             ".showproof/receipt.json")
+
+
+def _prove_invalidate_receipts(args) -> None:
+    """Remove every receipt a hook could accept for this claim,
+    before anything else can fail.
+
+    Prove owns the verdict, so a stale PASS at ANY hook
+    candidate path (not only --receipt-out) must not survive a
+    prove that then exits 2 on a usage/claim error, crashes, or
+    is killed mid-route. The claim file itself and evidence it
+    names are never deleted here: a receipt path aimed at them
+    is left for output safety to refuse as a usage error, while
+    every other candidate is already gone. Unlinking a symlink
+    removes the link, never its target."""
+    claim_dir = os.path.dirname(os.path.abspath(args.claim))
+    if not getattr(args, "receipt_out", None):
+        args.receipt_out = os.path.join(
+            claim_dir, ".showproof", "receipt.json")
+    protected = [os.path.abspath(args.claim)]
+    try:
+        from .claim import load_claim
+        claim_obj = load_claim(args.claim)
+        for check in getattr(claim_obj, "checks", []) or []:
+            if not isinstance(check, dict):
+                continue
+            values = [check.get(key) for key in
+                      ("path", "before", "after", "baseline")]
+            for entry in check.get("consistent_values") or []:
+                if isinstance(entry, dict):
+                    values += entry.get("files") or []
+            for value in values:
+                if isinstance(value, str) and value:
+                    protected.append(value if os.path.isabs(value)
+                                     else os.path.join(claim_dir,
+                                                       value))
+    except Exception:
+        pass  # broken claim: its own path stays protected
+    candidates = [args.receipt_out] + [
+        os.path.join(claim_dir, name)
+        for name in _PROVE_RECEIPT_CANDIDATES]
+    if getattr(args, "bundle", None):
+        candidates.append(os.path.join(args.bundle, "receipt.json"))
+    errors = []
+    seen = set()
+    for candidate in candidates:
+        key = os.path.abspath(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if not os.path.lexists(candidate) \
+                or os.path.isdir(candidate) \
+                and not os.path.islink(candidate):
+            continue
+        if not os.path.islink(candidate) and any(
+                os.path.realpath(candidate)
+                == os.path.realpath(path)
+                or (os.path.exists(path)
+                    and os.path.samefile(candidate, path))
+                for path in protected):
+            continue
+        try:
+            os.unlink(candidate)
+        except OSError as exc:
+            errors.append(f"{candidate}: {exc}")
+    if errors:
+        raise ValueError(
+            "cannot invalidate previous receipt(s) "
+            + "; ".join(errors)
+            + " (a stale PASS must not stand; fix permissions "
+              "and re-run prove)")
+
+
+def _write_receipt_atomic(path: str, text: str) -> None:
+    """Write the prove receipt atomically without following links.
+
+    A command check can plant a symlink at the receipt path
+    mid-route; a plain open("w") would then write the verdict
+    through it into its target (claim, evidence, anywhere).
+    Instead: temp file created O_EXCL|O_NOFOLLOW in the parent
+    directory (opened O_NOFOLLOW itself, so a symlinked parent
+    is refused, not followed), fsync, then rename over the
+    receipt entry -- rename replaces a symlink itself, never
+    its target -- and fsync the directory."""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    if os.path.islink(parent):
+        raise ValueError(
+            f"receipt directory is a symlink, refusing to "
+            f"follow it: {parent} (use a real directory for "
+            "--receipt-out)")
+    basename = os.path.basename(path)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    dir_fd = None
+    if hasattr(os, "O_DIRECTORY"):
+        dir_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY
+                         | nofollow)
+    tmp_name = None
+    try:
+        for attempt in range(64):
+            tmp_name = (f".{basename}.prove-{os.getpid()}-"
+                        f"{attempt}.tmp")
+            try:
+                fd = os.open(
+                    tmp_name if dir_fd is not None
+                    else os.path.join(parent, tmp_name),
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow,
+                    0o644, dir_fd=dir_fd)
+                break
+            except FileExistsError:
+                continue
+        else:
+            raise ValueError(
+                f"cannot create a fresh temp receipt in {parent}")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+                fh.flush()
+                os.fsync(fh.fileno())
+            if dir_fd is not None:
+                os.rename(tmp_name, basename,
+                          src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+            else:
+                os.rename(os.path.join(parent, tmp_name), path)
+            tmp_name = None
+            if dir_fd is not None:
+                os.fsync(dir_fd)
+        finally:
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name if dir_fd is not None
+                              else os.path.join(parent, tmp_name),
+                              dir_fd=dir_fd)
+                except OSError:
+                    pass
+    finally:
+        if dir_fd is not None:
+            os.close(dir_fd)
+
+
+
+def _prove_track_streak(args, claim_dict, route, results,
+                        stage_lines, verdict_str, gate):
+    """Track consecutive identical prove stage failures.
+
+    State lives in ``.showproof/prove-failures.json`` beside the
+    claim, keyed by claim_hash (several claims can share a
+    directory). A failure identical to the previous prove's --
+    same stage, gate, stage lines, failed rows, strength/cap --
+    increments the streak; any different failure resets it to
+    1; a PASS clears it. Returns (stage, count) for a FAIL,
+    (None, 0) for a PASS. The caller turns count >= 2 into a
+    STOP next line: report FAIL, do not re-prove unchanged
+    (the loop this breaks: same FAIL, same re-run, no change
+    in between). Bookkeeping only -- it never changes a
+    verdict, gate, or cap, and a state file that cannot be
+    written (or that would overwrite claim/evidence/outputs)
+    is skipped rather than failing the prove.
+    """
+    from .report import claim_hash
+    from .strength import proof_strength
+    claim_dir = os.path.dirname(os.path.abspath(args.claim))
+    state_path = os.path.join(claim_dir, ".showproof",
+                              "prove-failures.json")
+    # Never overwrite the claim, evidence it names, or an
+    # operator output with bookkeeping state.
+    protected = {os.path.realpath(args.claim)}
+    for attr in ("receipt_out", "junit", "sarif",
+                 "history_file"):
+        value = getattr(args, attr, None)
+        if isinstance(value, str) and value:
+            protected.add(os.path.realpath(value))
+    bundle = getattr(args, "bundle", None)
+    if isinstance(bundle, str) and bundle:
+        bundle_real = os.path.realpath(bundle)
+        state_real = os.path.realpath(state_path)
+        if state_real == bundle_real or state_real.startswith(
+                bundle_real + os.sep):
+            return (None, 0) if verdict_str == "PASS" \
+                else (_prove_failing_stage(route), 1)
+
+    def _collect(value, depth=0):
+        if depth > 8:
+            return
+        if isinstance(value, str):
+            protected.add(os.path.realpath(
+                value if os.path.isabs(value)
+                else os.path.join(claim_dir, value)))
+        elif isinstance(value, dict):
+            for item in value.values():
+                _collect(item, depth + 1)
+        elif isinstance(value, list):
+            for item in value:
+                _collect(item, depth + 1)
+
+    if isinstance(claim_dict, dict):
+        _collect(claim_dict.get("checks"))
+    if os.path.realpath(state_path) in protected \
+            or os.path.islink(os.path.dirname(state_path)):
+        return (None, 0) if verdict_str == "PASS" \
+            else (_prove_failing_stage(route), 1)
+    key = claim_hash(claim_dict)
+    claims = {}
+    try:
+        if os.path.isfile(state_path) \
+                and not os.path.islink(state_path) \
+                and os.path.getsize(state_path) <= 65536:
+            with open(state_path, encoding="utf-8") as fh:
+                raw = json.load(fh)
+            if isinstance(raw, dict) \
+                    and isinstance(raw.get("claims"), dict):
+                claims = {
+                    k: v for k, v in raw["claims"].items()
+                    if isinstance(k, str)
+                    and isinstance(v, dict)}
+    except (OSError, ValueError):
+        claims = {}
+    if verdict_str == "PASS":
+        if key in claims:
+            del claims[key]
+            _prove_write_streak(state_path, claims)
+        return None, 0
+    stage = _prove_failing_stage(route)
+    strength = proof_strength(claim_dict)
+    cap = strength.get("cap") or {}
+    fingerprint = hashlib.sha256(json.dumps({
+        "stage": stage, "gate": gate,
+        "stage_lines": list(stage_lines),
+        "failed": [
+            {field: r.get(field)
+             for field in ("type", "name", "status", "detail",
+                           "failures")}
+            for r in results
+            if isinstance(r, dict)
+            and r.get("status") != "pass"],
+        "score": strength.get("score"),
+        "cap_reason": cap.get("reason"),
+    }, sort_keys=True, default=str).encode()).hexdigest()
+    previous = claims.get(key) or {}
+    count = previous.get("count") + 1 \
+        if previous.get("fingerprint") == fingerprint \
+        and isinstance(previous.get("count"), int) \
+        and not isinstance(previous.get("count"), bool) \
+        and previous.get("count") >= 1 else 1
+    claims.pop(key, None)
+    claims[key] = {"stage": stage, "fingerprint": fingerprint,
+                   "count": count, "gate": gate}
+    while len(claims) > 32:
+        claims.pop(next(iter(claims)))
+    _prove_write_streak(state_path, claims)
+    return stage, count
+
+
+def _prove_failing_stage(route):
+    stages = route.get("stages") or {}
+    for name in ("lint", "interrogate", "check"):
+        if (stages.get(name) or {}).get("status") == "fail":
+            return name
+    return "check"
+
+
+def _prove_write_streak(state_path, claims) -> None:
+    try:
+        _write_receipt_atomic(
+            state_path,
+            json.dumps({"version": 1, "claims": claims},
+                       sort_keys=True) + "\n")
+    except (OSError, ValueError):
+        pass  # bookkeeping yields; the verdict stands
+
+
+def cmd_prove(args) -> int:
+    """One command, full route: lint -> interrogate -> check ->
+    receipt. The tool owns the verdict: prove writes the receipt
+    itself (default ``.showproof/receipt.json`` beside the claim)
+    on PASS and on stage FAIL alike, so a typed PASS/DONE with
+    no matching receipt -- or a stale PASS left over from an
+    earlier run -- never counts. Stages short-circuit in order:
+    lint errors or strength under the gate (default 80, the
+    full-route bar; lint warnings are advice and do not block),
+    then interrogate risks/baseline FAIL (warn-cap only
+    proceeds, cap recorded), then the real check. Exit 0 only
+    when every stage passes and the gate clears; 1 on any stage
+    FAIL (a FAIL receipt replaces whatever receipt was there);
+    2 on usage/claim/tool error (no verdict; every previous
+    receipt at a hook candidate path was invalidated before
+    anything else ran, so a killed or broken prove cannot
+    leave a stale PASS standing).
+    Stdout is compact by default (token-saver shape: stage
+    lines + one-line verdict, full receipt in the file);
+    ``--json`` prints the full receipt, ``--full`` the terminal
+    verdict. Failure output never carries done wording."""
+    from .claim import load_claim
+    from .explain import lint_claim, lint_lines
+    from .report import (claim_hash, compact_verdict,
+                         display_path, json_report, log_safe,
+                         restore_github_summary,
+                         shell_quote_path, snapshot_github_summary,
+                         terminal_verdict, verdict, write_bundle,
+                         write_github_summary, write_junit,
+                         write_sarif)
+    from .strength import cap_fix, proof_strength, strength_gate
+
+    # Invalidate FIRST, before every usage/claim check below:
+    # an exit-2 prove (bad flag combination, missing or broken
+    # claim, unsafe output path) must not leave a stale PASS at
+    # any hook candidate path standing behind it.
+    _prove_invalidate_receipts(args)
+    if getattr(args, "json", False) and getattr(args, "full", False):
+        raise ValueError("--json and --full both write stdout; "
+                         "pick one")
+    gate = getattr(args, "min_strength", None)
+    if gate is None:
+        gate = PROVE_MIN_STRENGTH
+    args.min_strength = gate
+    # Output safety before anything runs: a receipt/bundle/
+    # report/history path aimed at the claim or its evidence is
+    # a usage error, never an overwrite (invalidation above
+    # already spared claim/evidence entries themselves).
+    loaded = _assert_outputs_safe(
+        args, [args.claim],
+        bundle_dirs=[args.bundle] if getattr(args, "bundle", None)
+        else [])
+    claim_obj = loaded.get(args.claim) or load_claim(args.claim)
+    claim_sha = _claim_file_sha256(args.claim)
+    # Snapshot the job summary before any claim-shaped
+    # subprocess runs (interrogate/check), as check does.
+    summary_snap = snapshot_github_summary() \
+        if getattr(args, "github_summary", False) else None
+
+    out = sys.stderr if getattr(args, "json", False) else sys.stdout
+    shown_claim = shell_quote_path(display_path(args.claim))
+    route = {"command": "prove", "min_strength": gate,
+             "stages": {}}
+    claim_dict = claim_obj.to_dict()
+
+    def finish(results, stage_lines, next_line=None):
+        verdict_str = verdict(results)
+        if verdict_str == "PASS" and not strength_gate(
+                proof_strength(claim_dict), gate)["passed"]:
+            verdict_str = "FAIL"
+        # Identical-failure streak (.showproof state): the 2nd
+        # consecutive identical stage failure stops the loop --
+        # report FAIL, do not re-prove unchanged -- instead of
+        # the usual fix-and-re-run next line.
+        stage, streak = _prove_track_streak(
+            args, claim_dict, route, results, stage_lines,
+            verdict_str, gate)
+        if stage and streak:
+            route["stages"].setdefault(
+                stage, {"status": "fail"})[
+                    "consecutive_failures"] = streak
+        if streak >= 2:
+            next_line = (
+                f"next: STOP -- same {stage} failure "
+                f"{streak} times consecutively; report FAIL "
+                f"(not done) and do not re-prove unchanged; "
+                f"change the cause first (the work or the "
+                f"claim, never weaken a check or lower the "
+                f"gate), then re-run: showproof prove "
+                f"{shown_claim}")
+        claim_dict["_prove_route"] = route
+        _record(args, claim_dict, results, args.claim,
+                source="prove")
+        summary = write_bundle(claim_dict, results, args.bundle,
+                               min_strength=gate) \
+            if getattr(args, "bundle", None) else None
+        receipt_text = json_report(
+            claim_dict, results,
+            evidence_map=(summary or {}).get("evidence_map"),
+            min_strength=gate)
+        _write_receipt_atomic(args.receipt_out,
+                              receipt_text + "\n")
+        if getattr(args, "junit", None):
+            write_junit(claim_dict, results, args.junit,
+                        min_strength=gate)
+        if getattr(args, "sarif", None):
+            write_sarif(claim_dict, results, args.sarif,
+                        claim_path=args.claim, min_strength=gate)
+        if getattr(args, "github_summary", False):
+            restore_github_summary(summary_snap)
+            md = write_github_summary(claim_dict, results,
+                                      min_strength=gate)
+            if not os.environ.get("GITHUB_STEP_SUMMARY"):
+                print(md, file=out)
+        for line in stage_lines:
+            print(line, file=out)
+        if getattr(args, "json", False):
+            print(receipt_text)
+        elif getattr(args, "full", False):
+            print(terminal_verdict(claim_dict, results,
+                                   min_strength=gate))
+        else:
+            print(compact_verdict(claim_dict, results,
+                                  min_strength=gate, saver=True))
+        shown, note = _shown_output(args.receipt_out)
+        print(f"Receipt: {log_safe(shown)}{note} "
+              f"verdict {verdict_str} "
+              f"claim_hash {claim_hash(claim_dict)[:16]}",
+              file=out)
+        if getattr(args, "bundle", None):
+            shown, note = _shown_output(args.bundle)
+            print(f"Evidence bundle: "
+                  f"{log_safe(shown + '/index.html')}{note}",
+                  file=out)
+        if next_line:
+            print(next_line, file=out)
+        return 0 if verdict_str == "PASS" else 1
+
+    # Stage 1: lint. Errors block; warnings are advice (the
+    # skill rule prove encodes: fix satisfiable warnings in
+    # place, keep honest ones, do not loop re-linting).
+    strength = proof_strength(claim_obj)
+    score = strength.get("score")
+    warnings = lint_claim(claim_obj, strength=strength)
+    errors = [w for w in warnings
+              if isinstance(w, dict) and w.get("level") == "error"]
+    gate_passed = strength_gate(strength, gate)["passed"]
+    route["stages"]["lint"] = {
+        "status": "pass" if not errors and gate_passed else "fail",
+        "errors": len(errors),
+        "warnings": len(warnings) - len(errors)}
+    if errors or not gate_passed:
+        route["stages"]["interrogate"] = {"status": "skipped"}
+        route["stages"]["check"] = {"status": "skipped"}
+        reasons = []
+        if errors:
+            reasons.append(f"{len(errors)} lint error(s)")
+        if not gate_passed:
+            reasons.append(
+                f"strength {score}/100 under gate {gate:g}")
+        detail = ("lint stage failed: " + ", ".join(reasons)
+                  + "; interrogate and check did not run")
+        lines = [f"prove lint: FAIL strength {score}/100 "
+                 f"gate {gate:g} ({len(errors)} error(s), "
+                 f"{len(warnings) - len(errors)} warning(s))"]
+        lines += [f"  {line}" for line in
+                  lint_lines(errors, compact=True)[:6]]
+        cap = strength.get("cap") or {}
+        if cap.get("reason") and not gate_passed:
+            # The compact verdict prints the cap reason + exact
+            # fix; next names the one action that can move the
+            # score (anything else gains 0 under the cap).
+            token, _fix = cap_fix(cap["reason"])
+            next_line = (
+                f"next: do the cap fix above ({token}~+0; "
+                f"adding checks under the cap gains 0)"
+                + (" and fix the lint error(s)" if errors
+                   else "")
+                + f" in place (never lower the gate or weaken "
+                  f"a check to pass), then re-run: showproof "
+                  f"prove {shown_claim}")
+        else:
+            next_line = (
+                f"next: fix the lint error(s) / strengthen the "
+                f"claim in place (never lower the gate or weaken "
+                f"a check to pass), then re-run: showproof "
+                f"prove {shown_claim}")
+        return finish(
+            [_prove_stage_result("lint", detail)], lines,
+            next_line=next_line)
+    warn_note = (f", {len(warnings)} warning(s) -- advice, "
+                 f"not a gate; showproof lint {shown_claim} "
+                 f"for detail" if warnings else "")
+    lint_line = (f"prove lint: ok strength {score}/100 "
+                 f"gate {gate:g}{warn_note}")
+
+    # Stage 2: interrogate. Risks or a baseline FAIL block the
+    # check (a PASS check never overrides them); warn-cap only
+    # proceeds with the cap recorded in the receipt route.
+    from .interrogate import interrogate_claim, warn_cap_only
+    report = interrogate_claim(
+        args.claim,
+        no_commands=getattr(args, "no_commands", False),
+        max_attacks=getattr(args, "max_attacks", 200))
+    _record_interrogate_state(args.claim, report)
+    warn_cap = bool(report.get("warn_cap_only")
+                    or warn_cap_only(report))
+    risks = report.get("risks") or []
+    baseline = report.get("baseline") or {}
+    interrogate_ok = bool(report.get("ok")) or warn_cap
+    route["stages"]["interrogate"] = {
+        "status": "pass" if interrogate_ok else "fail",
+        "risks": len(risks),
+        "attacks_run": report.get("attacks_run"),
+        "attacks_survived": report.get("attacks_survived"),
+        **({"warn_cap_only": True} if warn_cap else {})}
+    if not interrogate_ok:
+        route["stages"]["check"] = {"status": "skipped"}
+        if baseline.get("verdict") != "PASS":
+            detail = (f"interrogate baseline FAIL "
+                      f"({baseline.get('passed')}/"
+                      f"{baseline.get('total')} in the sandbox "
+                      f"copy); check did not run")
+            head = (f"prove interrogate: FAIL baseline "
+                    f"{baseline.get('passed')}/"
+                    f"{baseline.get('total')}")
+            risk_lines = [
+                f"  [FAIL] {entry.get('type')}: "
+                f"{entry.get('name')}: "
+                f"{'; '.join(entry.get('failures') or []) or 'failed'}"
+                for entry in (baseline.get("failures") or [])[:6]]
+        else:
+            detail = (f"interrogate found {len(risks)} "
+                      f"false-PASS risk(s); check did not run")
+            head = (f"prove interrogate: FAIL {len(risks)} "
+                    f"false-PASS risk(s), attacks survived "
+                    f"{report.get('attacks_survived')}/"
+                    f"{report.get('attacks_run')}")
+            ordered = sorted(
+                risks,
+                key=lambda e: e.get("severity") != "high")
+            risk_lines = [
+                f"  [{entry.get('severity')}] "
+                f"{entry.get('attack')} {entry.get('check')}: "
+                f"{entry.get('detail')}"
+                for entry in ordered[:6]]
+            if len(risks) > 6:
+                risk_lines.append(
+                    f"  ... and {len(risks) - 6} more risk(s); "
+                    f"showproof interrogate {shown_claim} "
+                    f"for all")
+        return finish(
+            [_prove_stage_result("interrogate", detail)],
+            [lint_line, head] + risk_lines,
+            next_line=(
+                f"next: fix the top risk / failing work in "
+                f"place (claim only if a check is wrong; never "
+                f"weaken a check to pass), then re-run: "
+                f"showproof prove {shown_claim}"))
+    cap_note = (" (warn-cap only: strength stays capped, name "
+                "the cap a non-claim)" if warn_cap else "")
+    interrogate_line = (
+        f"prove interrogate: ok attacks survived "
+        f"{report.get('attacks_survived')}/"
+        f"{report.get('attacks_run')}{cap_note}")
+
+    # The claim judged by lint/interrogate must be the claim
+    # checked: an edit mid-route restarts the route, it does
+    # not inherit the earlier stages.
+    if _claim_file_sha256(args.claim) != claim_sha:
+        raise ValueError(
+            "claim changed during prove; lint/interrogate "
+            "judged the old claim -- re-run: showproof prove "
+            f"{shown_claim}")
+
+    # Stage 3: the real check, gate applied, receipt written
+    # by finish() either way.
+    claim_dict, results = _check_one(
+        args.claim, getattr(args, "bundle", None),
+        getattr(args, "max_age_seconds", None),
+        jobs=getattr(args, "jobs", 1),
+        no_commands=getattr(args, "no_commands", False),
+        claim=claim_obj)
+    passed = sum(1 for r in results if r.get("status") == "pass")
+    check_strength = proof_strength(claim_dict)
+    gate_ok = strength_gate(check_strength, gate)["passed"]
+    check_ok = verdict(results) == "PASS" and gate_ok
+    route["stages"]["check"] = {
+        "status": "pass" if check_ok else "fail",
+        "passed": passed, "total": len(results)}
+    next_line = None
+    if not check_ok:
+        cap = check_strength.get("cap") or {}
+        if cap.get("reason") and not gate_ok:
+            token, _fix = cap_fix(cap["reason"])
+            next_line = (
+                f"next: do the cap fix above ({token}~+0; "
+                f"adding checks under the cap gains 0)"
+                + (" and fix the failing checks' work"
+                   if verdict(results) != "PASS" else "")
+                + f" first (claim only if a check is wrong; "
+                  f"never lower the gate or weaken a check to "
+                  f"pass), then re-run: showproof prove "
+                  f"{shown_claim}")
+        else:
+            next_line = (
+                f"next: fix the failing checks' work first "
+                f"(claim only if a check is wrong; never lower "
+                f"the gate or weaken a check to pass), then "
+                f"re-run: showproof prove {shown_claim}")
+    return finish(results, [lint_line, interrogate_line],
+                  next_line=next_line)
 
 
 def cmd_watch(args) -> int:
@@ -3640,6 +4519,117 @@ def cmd_pr_comment(args) -> int:
         print(f"error: {_shown_error(exc)}", file=sys.stderr)
         return 2
     print(f"PR comment {action}: {repo}#{pr}")
+    return 0
+
+
+def cmd_lock_inputs(args) -> int:
+    """Hash provided inputs BEFORE the work into a manifest
+    outside the project (default), or --verify them against it.
+
+    The manifest digest printed here is pinned in the claim's
+    input_lock; `check` then FAILs if a locked input was edited,
+    replaced, deleted, or symlink-swapped, or if the manifest
+    itself was edited to match. See inputlock.py for the trust
+    boundary (a receipt, not a sandbox)."""
+    from .inputlock import (ENV_DIGEST, ENV_MANIFEST,
+                            default_manifest_path, lock_inputs,
+                            verify_lock)
+    base = os.path.abspath(getattr(args, "base", None) or ".")
+    if getattr(args, "verify", False):
+        if args.inputs:
+            raise ValueError(
+                "lock-inputs --verify takes no input paths; it "
+                "verifies the inputs the manifest already lists "
+                "(--manifest PATH, else $" + ENV_MANIFEST +
+                ", else the default manifest for --base)")
+        # An explicit/default manifest is operator configuration,
+        # like the environment form: enforce it even though no
+        # claim is involved here. verify_lock reads the env pin
+        # itself; an explicit --manifest outranks the env path
+        # for this invocation only.
+        if getattr(args, "manifest", None):
+            result = verify_lock(
+                base, {"manifest": os.path.abspath(args.manifest)},
+                environ={k: v for k, v in os.environ.items()
+                         if k != ENV_MANIFEST})
+        elif os.environ.get(ENV_MANIFEST):
+            result = verify_lock(base, None)
+        else:
+            result = verify_lock(
+                base, {"manifest": default_manifest_path(base)})
+        if args.json:
+            print(json.dumps(result, indent=2))
+        elif result["passed"]:
+            print(f"input lock PASS: "
+                  f"{len(result['evidence']['inputs'])} locked "
+                  f"input(s) unchanged "
+                  f"(manifest {result['evidence']['manifest_name']}, "
+                  f"sha256 {result['evidence']['manifest_sha256']})")
+        else:
+            print("input lock FAIL:")
+            for failure in result["failures"]:
+                print(f"  - {failure}")
+        return 0 if result["passed"] else 1
+    result = lock_inputs(
+        args.inputs, base_dir=base,
+        manifest_path=getattr(args, "manifest", None),
+        force=getattr(args, "force", False),
+        strict_identity=getattr(args, "strict_identity", False))
+    inputs = [entry["path"]
+              for entry in result["manifest"]["inputs"]]
+    snippet = {"input_lock": {
+        "manifest_env": ENV_MANIFEST,
+        "manifest_sha256": result["manifest_sha256"],
+        "inputs": inputs}}
+    if args.json:
+        print(json.dumps({
+            "manifest_path": result["manifest_path"],
+            "manifest_sha256": result["manifest_sha256"],
+            "inputs": result["manifest"]["inputs"],
+            "warnings": result["warnings"],
+            "claim_snippet": snippet,
+            "env": {ENV_MANIFEST: result["manifest_path"],
+                    ENV_DIGEST: result["manifest_sha256"]},
+            "warning": "keep both env vars set in the "
+                       "checker process; removing them "
+                       "removes an environment-only lock, "
+                       "and the digest must be held outside "
+                       "the worker's reach",
+        }, indent=2))
+        return 0
+    for warning in result["warnings"]:
+        print(f"warning: {warning}", file=sys.stderr)
+    print(f"locked {len(inputs)} provided input(s) before the "
+          f"work:")
+    for entry in result["manifest"]["inputs"]:
+        print(f"  {entry['path']}  sha256:{entry['sha256'][:12]}"
+              f"...  {entry['bytes']} bytes")
+    print(f"manifest: {result['manifest_path']} (read-only; "
+          f"re-locking needs --force)")
+    print(f"manifest sha256: {result['manifest_sha256']}")
+    print("point the checker at it (reviewer/CI can set these "
+          "instead -- then even a claim without input_lock is "
+          "enforced):")
+    from .report import shell_quote_path
+    print(f"  export {ENV_MANIFEST}="
+          f"{shell_quote_path(result['manifest_path'])}")
+    print(f"  export {ENV_DIGEST}="
+          f"{result['manifest_sha256']}")
+    print("warning: keep BOTH exports set in the checker "
+          "process. Removing them removes an environment-only "
+          "lock; with the claim snippet below, a missing "
+          "manifest variable FAILs instead. Hold the digest "
+          "outside the worker's reach (CI variable, reviewer "
+          "note) and compare it before trusting a PASS -- a "
+          "digest the worker can rewrite proves nothing.")
+    print("add to the claim, top level:")
+    print("  " + json.dumps(snippet))
+    print("`showproof check` now FAILs if a locked input is "
+          "edited, replaced, deleted, or symlink-swapped, or "
+          "the manifest is edited to match. Same-user worker "
+          "with write access to both manifest and claim can "
+          "still re-lock -- hold the manifest or its digest "
+          "outside the worker's reach for a real boundary.")
     return 0
 
 
@@ -4076,6 +5066,10 @@ def build_parser() -> argparse.ArgumentParser:
                "what's missing\n"
                "  showproof init claim.json        starter claim "
                "(FAILs until real)\n"
+               "  showproof prove claim.json       full route: "
+               "lint + interrogate + check,\n"
+               "                                   tool writes the "
+               "receipt\n"
                "  showproof check claim.json       verify it: PASS "
                "or FAIL, with reasons\n"
                "  showproof check claim.json --bundle evidence/\n"
@@ -4253,9 +5247,15 @@ def build_parser() -> argparse.ArgumentParser:
                          help="light mode, explicit tiny low-risk "
                               "path: exactly 2 checks (one file "
                               "check on the changed file, one "
-                              "command check running its test; "
-                              "any other shape is refused "
-                              "before running), stdout is the "
+                              "command check running its test, "
+                              "min_tests_passed >= 3 and "
+                              "max_tests_skipped 0; any other "
+                              "shape is refused before "
+                              "running; a PASS also requires "
+                              "verified red/green: the test "
+                              "fails on the changed file's "
+                              "pre-fix git version), stdout "
+                              "is the "
                               "compact receipt, and the "
                               "proof-strength gate is exactly "
                               "50 (cannot combine with "
@@ -4409,7 +5409,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--light", action="store_true",
                         help="write the small 2-check light-mode "
                              "claim (changed-file needle + "
-                             "targeted tests) for "
+                             ">=3 targeted test cases, "
+                             "red/green vs pre-fix git "
+                             "version) for "
                              "`check --light`; fails until "
                              "REPLACE_ME placeholders are real "
                              "(cannot combine with --from/"
@@ -4593,6 +5595,84 @@ def build_parser() -> argparse.ArgumentParser:
                      "with command checks cannot baseline-PASS")
     p_interrogate.set_defaults(func=cmd_interrogate)
 
+    p_prove = sub.add_parser(
+        "prove",
+        help="one command, full route: lint, then interrogate, "
+             "then check, and the tool writes the receipt "
+             "(default .showproof/receipt.json beside the "
+             "claim; a FAIL receipt replaces any stale PASS). "
+             "Gate defaults to --min-strength 80; stdout is "
+             "compact by default. Quote the receipt, never a "
+             "typed PASS",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=sub_epilog(
+            ["prove claim.json",
+             "prove claim.json --bundle evidence/",
+             "prove claim.json --receipt-out receipt.json",
+             "prove claim.json --json"],
+            "0 every stage PASS and the gate cleared, PASS "
+            "receipt written; 1 a stage FAILed (lint errors / "
+            "strength under the gate, interrogate risks or "
+            "baseline FAIL, check FAIL) and a FAIL receipt was "
+            "written -- not done, fix the named stage and "
+            "re-run prove; 2 usage/claim/tool error, no "
+            "verdict (any previous receipt at the target path "
+            "was invalidated first, so no stale PASS stands)."))
+    p_prove.add_argument("claim", help="claim .json or .yaml")
+    p_prove.add_argument(
+        "--json", action="store_true",
+        help="print the full JSON receipt to stdout (stage "
+             "lines go to stderr; the receipt file is still "
+             "written; cannot combine with --full)")
+    p_prove.add_argument(
+        "--full", action="store_true",
+        help="print the terminal verdict instead of the "
+             "compact token-saver stdout (cannot combine "
+             "with --json)")
+    p_prove.add_argument(
+        "--bundle", metavar="DIR",
+        help="also write the HTML evidence bundle to DIR "
+             "(its receipt.json carries the same route)")
+    p_prove.add_argument(
+        "--receipt-out", metavar="FILE", default=None,
+        help="write the tool-written receipt to FILE "
+             "(default .showproof/receipt.json beside the "
+             "claim; prove owns this path: any previous "
+             "receipt there is invalidated before the route "
+             "runs and replaced by this run's verdict)")
+    p_prove.add_argument(
+        "--max-age-seconds", type=_nonnegative_finite_float,
+        default=None,
+        help="freshness ceiling for the check stage, as in "
+             "check --max-age-seconds (strictest wins)")
+    p_prove.add_argument(
+        "--max-attacks", type=_positive_int, default=200,
+        metavar="N",
+        help="cap interrogate mutated check-runs (default 200)")
+    min_strength_flag(
+        p_prove, "; prove defaults the gate to 80 (the "
+                 "full-route bar) when the flag is absent -- "
+                 "a lower gate is the operator's explicit "
+                 "choice, recorded in the receipt, never "
+                 "lowered by the tool")
+    no_commands_flag(
+        p_prove, "; applies to the interrogate and check "
+                 "stages, so a claim with command checks "
+                 "cannot PASS")
+    jobs_flag(p_prove)
+    history_flags(p_prove)
+    p_prove.add_argument("--junit", metavar="FILE",
+                         help="write JUnit XML report to FILE "
+                              "(CI test reporters), as check")
+    p_prove.add_argument("--sarif", metavar="FILE",
+                         help="write SARIF 2.1.0 report to FILE "
+                              "(GitHub code scanning), as check")
+    p_prove.add_argument("--github-summary", action="store_true",
+                         help="append markdown verdict table to "
+                              "$GITHUB_STEP_SUMMARY (stdout if "
+                              "unset), as check")
+    p_prove.set_defaults(func=cmd_prove)
+
     p_log = sub.add_parser(
         "log", help="show recent verdict history; --trend diffs the "
                     "latest run of a claim against the previous one "
@@ -4763,6 +5843,60 @@ def build_parser() -> argparse.ArgumentParser:
     p_draft.add_argument("--force", action="store_true",
                          help="overwrite --out if it exists")
     p_draft.set_defaults(func=cmd_draft_claim)
+
+    p_lock = sub.add_parser(
+        "lock-inputs",
+        help="hash provided inputs BEFORE the work into a "
+             "manifest outside the project; check then FAILs "
+             "if they were edited/replaced/deleted "
+             "(--verify re-checks without a claim)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="examples:\n"
+               "  showproof lock-inputs data/orders.csv "
+               "data/payments.json\n"
+               "  showproof lock-inputs --verify\n"
+               "  showproof lock-inputs --manifest "
+               "/srv/locks/task.json data/orders.csv\n"
+               "\nRun before the work, from the project root. "
+               "The manifest defaults to\n"
+               "$SHOWPROOF_INPUT_LOCK or the per-user state "
+               "directory (outside the\nproject), is written "
+               "read-only, and refuses overwrite without "
+               "--force.\nPin the printed manifest sha256 in "
+               "the claim's input_lock; check\nverifies locked "
+               "inputs before and after running checks.\n"
+               "\nexit codes: 0 locked / verify PASS, 1 verify "
+               "FAIL, 2 usage error\nor an input that cannot "
+               "be locked.")
+    p_lock.add_argument("inputs", nargs="*", metavar="INPUT",
+                        help="provided input files to hash "
+                             "(relative to --base)")
+    p_lock.add_argument("--manifest", default=None, metavar="PATH",
+                        help="manifest path (default: "
+                             "$SHOWPROOF_INPUT_LOCK or the "
+                             "per-user state directory, outside "
+                             "the project)")
+    p_lock.add_argument("--base", default=".", metavar="DIR",
+                        help="project root inputs resolve "
+                             "against (default .)")
+    p_lock.add_argument("--verify", action="store_true",
+                        help="verify locked inputs against the "
+                             "manifest instead of locking; "
+                             "takes no INPUT paths")
+    p_lock.add_argument("--force", action="store_true",
+                        help="replace an existing manifest "
+                             "(re-lock; loud on purpose -- "
+                             "update the claim pin after)")
+    p_lock.add_argument("--strict-identity", action="store_true",
+                        help="also pin each input's file "
+                             "identity (dev+inode), so an "
+                             "identical-bytes replacement "
+                             "FAILs too (same machine only; a "
+                             "fresh checkout will not match)")
+    p_lock.add_argument("--json", action="store_true",
+                        help="machine-readable result (manifest "
+                             "path/digest, claim snippet, env)")
+    p_lock.set_defaults(func=cmd_lock_inputs)
 
     return parser
 

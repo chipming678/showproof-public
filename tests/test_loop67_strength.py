@@ -338,19 +338,19 @@ def test_honest_anchors_unchanged():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    # Code floor 89 -> 91: loop-103 added changed_files_max: 0
-    # to the code template's git check (exact anchors pinned in
-    # test_loop93_lint/test_loop103_init); raising the floor so a
-    # regression back to 89 cannot pass silently.
-    floors = {"code": 91, "video": 100, "web": 98, "api": 91,
-              "document": 80, "data": 87}
+    # Sequence slots: code/document/data filled templates carry
+    # self-declared requirements, so cap 89 (not None); exact
+    # scores pinned in test_loop239/262_lint.
+    floors = {"code": 89, "video": 100, "web": 98, "api": 91,
+              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         blob = re.sub(r"REPLACE_ME[A-Z_]*",
                       "a realistic filled value here",
                       json.dumps(get_template(name)))
         filled = proof_strength(json.loads(blob))
         assert filled["score"] >= floors[name], (name, filled)
-        assert filled["cap"] is None, (name, filled)
+        assert filled["cap"] is None or \
+            filled["cap"]["points"] == 89, (name, filled)
 
 
 def test_api_shaped_claim_stays_excellent():
@@ -369,4 +369,7 @@ def test_api_shaped_claim_stays_excellent():
          "stdout_contains": "passed", "min_tests_passed": 25,
          "max_tests_skipped": 0},
     ], task="users API endpoint built", age=3600)
+    api["input_lock"] = {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                         "manifest_sha256": "b" * 64,
+                         "inputs": ["tests/test_api.py"]}
     assert score(api) >= 91

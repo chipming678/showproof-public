@@ -330,6 +330,9 @@ def watched_paths(claim_path: str, claim) -> list:
             paths.append(resolved)
 
     add(claim_path)
+    _req = getattr(claim, "requirements", None)
+    if isinstance(_req, dict) and _req.get("file"):
+        add(_resolve_claim_path(_req["file"], base_dir))
     for included in getattr(claim, "includes", []) or []:
         if isinstance(included, str) and included:
             add(included)
@@ -370,6 +373,17 @@ def watched_paths(claim_path: str, claim) -> list:
             else:
                 add(os.path.join(base_dir, chromium))
                 add(chromium)  # abspath pins it to the cwd
+    # Locked provided inputs + their manifest: editing a seed
+    # must re-trigger watch, and report outputs must never
+    # overwrite the lock or its inputs (output safety reuses
+    # this list as its protected set).
+    try:
+        from .inputlock import claim_lock_of, locked_paths
+        for locked in locked_paths(base_dir,
+                                   claim_lock_of(claim)):
+            add(locked)
+    except Exception:
+        pass
     seen_git_dirs = set()
     for directory in repo_dirs:
         _add_git_ancestors(directory, add, seen_git_dirs)

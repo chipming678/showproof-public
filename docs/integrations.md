@@ -1,6 +1,6 @@
 # Integrations
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · **Integrations** · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · **Integrations** · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 showproof is a gate. These integrations put the gate where "done" gets
 claimed: your commits, your CI, your agent.
@@ -142,8 +142,9 @@ Inputs:
 | `claims-dir` | `""` | Directory of claims (`verify-dir`); overrides `claim` |
 | `bundle-dir` | `showproof-evidence` | Where the evidence bundle is written (dedicated directory; workspace root refused while uploading, allowed with the upload off — see below) |
 | `max-age-seconds` | `""` | Freshness limit; empty = claim's own limit |
-| `min-strength` | `""` | Proof-strength gate 0–100 (`--min-strength`): FAIL if the claim scores below it, even when every check passes; empty = advisory only |
-| `light` | `false` | Light mode (CLI `check --light`): explicit tiny low-risk check, not full proof — compact log receipt, exactly 2 checks (file + command, refused pre-run otherwise), strength gate exactly 50 (combining with `min-strength` is exit 2), summary/bundle/JUnit/SARIF/PR comment labelled light; single claim only, `claims-dir` + `light` is exit 2 ([light-mode.md](light-mode.md)) |
+| `min-strength` | `""` | Proof-strength gate 0–100 (`--min-strength`): FAIL if the claim scores below it, even when every check passes; empty = full-route default gate 80 (light keeps exact 50) |
+| `prove` | `true` | Full route for a single claim (CLI `showproof prove`: lint + interrogate + check, tool-written receipt, stale PASS invalidated); `false` = plain `check`. `claims-dir` uses verify-dir and `light` its tiny check instead |
+| `light` | `false` | Light mode (CLI `check --light`): explicit tiny low-risk check, not full proof — compact log receipt, exactly 2 checks (file needle + command declaring >=3 cases, none skipped, refused pre-run otherwise), verified red/green against the changed file's pre-fix git version, strength gate exactly 50 (combining with `min-strength` is exit 2), summary/bundle/JUnit/SARIF/PR comment labelled light; single claim only, `claims-dir` + `light` is exit 2 ([light-mode.md](light-mode.md)) |
 | `no-commands` | `false` | Safe mode for untrusted claims: command checks and screenshot `url` capture FAIL blocked, never executed; `url` checks fetch public addresses only |
 | `jobs` | `""` | Parallel checks, 1–64; empty = sequential |
 | `sarif` | `""` | SARIF report path; empty = `<bundle-dir>/showproof.sarif` |
@@ -179,7 +180,7 @@ best-effort: on a self-hosted or container runner without
 sudo/brew/choco it warns and continues — only the checks that need
 ffmpeg fail — instead of killing the job before verification.
 
-Outputs: `verdict` (`PASS`/`FAIL`), `exit-code` (0 PASS, 1 FAIL,
+Outputs: `verdict` (`PASS`/`FAIL`/`PARTIAL` -- partial requirements coverage, exit 1, never a PASS), `exit-code` (0 PASS, 1 FAIL/PARTIAL,
 2 usage/tool error), `strength` (proof-strength score 0–100; for
 `claims-dir`, the weakest claim's), `strength-gate` (`PASS`/`FAIL`
 for the proof-strength gate — `min-strength`, or light mode's exact 50), `mode` (`light` for a light tiny low-risk verdict;
@@ -445,7 +446,9 @@ showproof check claim.json --bundle evidence/ --junit evidence/junit.xml
 On a Windows runner use the probed `python`/`py -3` in place of
 `python3` (`python3` there may be a Microsoft Store stub), and
 remember claim string commands run via `cmd.exe` there, not
-PowerShell — see [claim-format.md](claim-format.md).
+PowerShell — see [claim-format.md](claim-format.md). Writing files
+from PowerShell, use `Out-File -Encoding utf8` (the default
+UTF-16 breaks JSON parsers).
 
 Preflight the runner before the claim, so a missing tool reads
 as a runner problem instead of a claim FAIL:
@@ -529,7 +532,8 @@ Useful flags for pipelines:
   bundle — point `--bundle` at a dedicated directory that does
   not contain it, since the runner owns the summary path).
 - `--min-strength N` — proof-strength gate (0–100) on `check`,
-  `verify-dir`, `lint`, `fix`, `badge`, and `watch`: below N the
+  `prove` (default 80), `verify-dir`, `lint`, `fix`, `badge`,
+  and `watch`: below N the
   verdict FAILs (exit 1; `watch` reports FAIL, keeps watching,
   Ctrl-C exits 0) even when every check passed, so a weak PASS
   cannot go green in CI. Set by whoever runs the verifier, never
@@ -567,8 +571,9 @@ Useful flags for pipelines:
   checks and screenshot `url` capture FAIL as blocked without
   executing, `url` checks fetch public addresses only (exit 1,
   never PASS). Works on
-  `check`, `fix`, `verify-dir`, `badge` (blocked = red FAIL badge),
-  `watch`, and `interrogate` (watch reports the block on every
+  `check`, `prove`, `fix`, `verify-dir`, `badge` (blocked = red
+  FAIL badge), `watch`, and `interrogate` (watch reports the
+  block on every
   re-run); forwards through the pre-commit hook's `args`. Use it whenever
   CI verifies claims it did not author.
 - `--json` — machine-readable verdict.
@@ -652,8 +657,9 @@ a hand-edited PASS in the PR bundle gates as the FAIL it is.
 ## Agents (Claude Code, Codex, Cursor, …)
 
 The skill in `skills/showproof/` teaches the agent the hard rule:
-write a claim, run `showproof check`, fix failures, only then say
-done. Install with:
+write a claim, run `showproof prove` (one command: lint ->
+interrogate -> check, tool writes the receipt), fix failures,
+only then say done. Install with:
 
 ```bash
 npx skills add chipming678/showproof-public
@@ -667,24 +673,30 @@ one compact line, exit 0 lets it say done (Cursor gets a JSON
 `followup_message` instead). Default `receipt` mode allows the
 stop only when a fresh PASS receipt exists whose `claim_hash`
 matches the claim as it stands now, whose strength clears the
-gate (`SHOWPROOF_MIN_STRENGTH`, default 50), and no evidence
+gate (`SHOWPROOF_MIN_STRENGTH`, default 80), its checks
+match the claim's, and no evidence
 file changed after it was written — produce it with
-`showproof check claim.json --json > receipt.json` (Windows
-PowerShell 5.1 `>` writes UTF-16, which JSON readers may refuse:
-use `--bundle evidence/` there, or pipe through
-`Out-File -Encoding utf8 receipt.json`). `recheck`
-mode runs `showproof check --compact` at stop time instead
-(stronger, pays check cost; the Claude wrapper's default), and
-`auto` picks receipt when one exists. Fail-closed on every
-proof problem; the deliberate fail-open paths are no claim file
-(chat-only sessions; `SHOWPROOF_REQUIRE_CLAIM=1` closes it) and
-`stop_hook_active` after one block, so failure surfaces to the
+`showproof prove claim.json`, which writes
+`.showproof/receipt.json` itself (a FAIL receipt replaces any
+stale PASS; `SHOWPROOF_REQUIRE_PROVE=1` additionally requires
+prove's `route` record, so a plain `check` receipt does not
+count). `recheck` mode runs `showproof prove` at stop time
+instead (stronger, pays full-route cost; the Claude wrapper's
+default), and `auto` picks receipt when one exists. A typed
+PASS/DONE in the agent's final message is rejected unless a
+matching fresh receipt backs it (typed counts/strength/
+`claim_hash` must match exactly); that also closes the two
+deliberate fail-open paths — no claim file (chat-only sessions;
+`SHOWPROOF_REQUIRE_CLAIM=1` closes it generally) and
+`stop_hook_active` after one block — whenever the message
+claims a verdict. Otherwise fail-closed on every proof
+problem, and `stop_hook_active` surfaces the failure to the
 human instead of looping (`SHOWPROOF_STRICT_LOOP=1` closes it).
 The hook never asks for approval, and a receipt is not signed:
 it stops done-without-proof, it is not a security boundary
 against a forged receipt — use `recheck` or CI for that.
 
-There is also an MCP server (`showproof-mcp`, stdio) exposing five
+There is also an MCP server (`showproof-mcp`, stdio) exposing six
 tools for agents that prefer tool calls over shell. Point your MCP
 client at the `showproof-mcp` command with no arguments; this
 repo's `.mcp.json` is a working example. `showproof-mcp --help`
@@ -694,7 +706,8 @@ usage error (exit 2), never a silently started server.
 
 | Tool | What it does |
 |---|---|
-| `showproof_check` | Verify a claim file (`claim_path`) or inline claim (`claim`) against real evidence; optional `outdir` for the evidence bundle, `jobs` for parallel checks, `sarif`/`junit` report paths, `max_age_seconds` (CLI `--sarif`/`--junit`/`--max-age-seconds`), `min_strength` (0–100 proof-strength gate, CLI `--min-strength`: verdict FAILs below it even when every check passes), `mode: "light"` for the explicit tiny low-risk check (CLI `check --light`: compact payload, exactly 2 checks (file + command, refused pre-run otherwise), strength gate exactly 50 and any `min_strength` combination is an error, receipt labelled `mode: "light"` / not full proof; omitted/`"full"` is the unchanged full check), `compact: true` for a one-line verdict listing only failed checks, `since_receipt` for a delta receipt against a prior receipt path, and `no_commands: true` for safe mode on untrusted claims (command checks and screenshot `url` capture FAIL blocked without executing, `url` checks fetch public addresses only, like CLI `--no-commands`). Report/bundle outputs that would overwrite the claim, its evidence, or each other — or that cannot be written (unwritable parent/bundle, a file at `outdir/evidence`, a report inside the bundle) — are refused before any check runs; output spellings normalise like the CLI. MCP verdicts do not append to `.showproof/history.jsonl`. `isError` on a FAIL verdict. |
+| `showproof_check` | Verify a claim file (`claim_path`) or inline claim (`claim`) against real evidence; optional `outdir` for the evidence bundle, `jobs` for parallel checks, `sarif`/`junit` report paths, `max_age_seconds` (CLI `--sarif`/`--junit`/`--max-age-seconds`), `min_strength` (0–100 proof-strength gate, CLI `--min-strength`: verdict FAILs below it even when every check passes), `mode: "light"` for the explicit tiny low-risk check (CLI `check --light`: compact payload, exactly 2 checks (file needle + command declaring >=3 cases, none skipped, refused pre-run otherwise), verified red/green against the changed file's pre-fix git version, strength gate exactly 50 and any `min_strength` combination is an error, receipt labelled `mode: "light"` / not full proof; omitted/`"full"` is the unchanged full check), `compact: true` for a one-line verdict listing only failed checks, `since_receipt` for a delta receipt against a prior receipt path, and `no_commands: true` for safe mode on untrusted claims (command checks and screenshot `url` capture FAIL blocked without executing, `url` checks fetch public addresses only, like CLI `--no-commands`). Report/bundle outputs that would overwrite the claim, its evidence, or each other — or that cannot be written (unwritable parent/bundle, a file at `outdir/evidence`, a report inside the bundle) — are refused before any check runs; output spellings normalise like the CLI. MCP verdicts do not append to `.showproof/history.jsonl`. `isError` on a FAIL verdict. |
+| `showproof_prove` | One-command full route (CLI `showproof prove`): lint -> interrogate -> check, gate 80 default, tool-written receipt; `claim_path` required, optional `receipt_out`, `min_strength` (0–100 gate, CLI `--min-strength`), `max_age_seconds`, `max_attacks`, `jobs`, and `no_commands: true` safe mode. `isError` on a FAIL verdict. |
 | `showproof_fix` | Repair measurable video/audio failures via slopgone, then re-check; `claim_path` required (inline claims are rejected), originals never overwritten, optional `outdir` for the after-fix bundle, `jobs`, and `min_strength` (proof-strength gate on the before/after verdicts, CLI `fix --min-strength`). Each `fixes` entry carries the CLI label: `FIXED` only when the checks judging that file pass on the re-check (and the gate passes); an encode whose file still fails is `RE-ENCODED` with `still_failing: true` — `ok: true` alone means the encode ran, not that the file is repaired — and cap legs (picture-area, decode-errors, structural-change, stream-coverage) and taste bounds (finale/charge-up spike, flat-topped clipping) are named not auto-fixable with the human redo. The before/after checks execute command checks unless `no_commands: true` (safe mode, like CLI `fix --no-commands`: blocked checks FAIL in both verdicts; media repair still writes new `.fixed` files). `isError` when the after verdict is not PASS, the gate fails, or any entry is still failing. |
 | `showproof_lint` | Warn on weak proof (visual task with no visual evidence, echo-only commands, trivial needles, no freshness limit) plus a proof-strength score, **without running anything** — no commands executed, no URLs fetched. Takes `claim_path` or an inline `claim`, plus optional `min_strength` (0–100 gate: `ok=false`/`isError` below it, even with no warnings); `isError` when warnings exist. Run it before `showproof_check` to strengthen the claim first. |
 | `showproof_explain` | Explain in plain language what each check will verify and how it could fail, **without running anything**. Takes `claim_path` or an inline `claim`; safe on untrusted claims, so use it to sanity-check a claim before executing it with `showproof_check`. |

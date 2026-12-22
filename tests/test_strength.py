@@ -88,7 +88,10 @@ def test_short_needle_worth_less_than_specific():
         return proof_strength({"task": "t", "checks": [
             {"type": "file", "path": "a.txt",
              "contains": needle}]})["components"]["specificity"]["points"]
-    assert spec("ok") < spec("hello world") < \
+    # Padding needles earn zero specificity (anchor rule);
+    # a specific sentence still earns credit.
+    assert spec("ok") == spec("hello world") == 0
+    assert spec("hello world") < \
         spec("the exact sentence from the real output file")
 
 

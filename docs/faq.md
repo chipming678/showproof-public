@@ -1,6 +1,6 @@
 # showproof FAQ
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · **FAQ** · [Architecture](architecture.md) · [Light mode](light-mode.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · **FAQ** · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Honest answers, including the ones that make showproof look weaker.
 It verifies checks against evidence. It does not understand your work,
@@ -107,7 +107,10 @@ What showproof does about it:
   `--min-strength 80` final gate — and lint/interrogate name the
   missing second route. An anchor is an assertion whose expected
   side comes from somewhere other than the deliverable's own text:
-  a runner with verified provenance and `min_tests_passed`, a
+  a runner with verified provenance, `min_tests_passed`, and its
+  test files pinned (`input_lock` inputs, or a `sha256` check per
+  test file -- green over rewriteable tests is own-checks, cap
+  79), a
   derived recount/fetch that re-reads the evidence, `consistent_values`
   or citations against a source, a baseline or pinned commit, an
   external tool's judgement (compiler/linter/build), or a
@@ -122,6 +125,12 @@ What showproof does about it:
   it warns as self-referential — except a README/report summary
   number repeated as the entry command's stdout, which is the
   cross-artifact corroboration deliverable coverage demands.
+  Declared requirements must map the deliverables too: a
+  requirement naming one (README, manifest, sample) mapped to a
+  check that never checks it, and a checked deliverable no
+  requirement maps to, cap at 79 -- complete coverage cannot
+  skip part of the work. Padding checks lint warns about
+  (size-only, stock needles, exists-only) earn no strength.
   Named deliverables nobody checked
   are the same hole from the other side: a strong claim whose
   task/claim names a README, sample, manifest, or artifact file
@@ -471,6 +480,12 @@ whole configuration surface. For history, either off-switch wins:
   and lint-seen markers live (default `.showproof/cache` beside
   the claim). Cache entries are hash-keyed; a changed file is
   always rechecked.
+- `SHOWPROOF_INPUT_LOCK` / `SHOWPROOF_INPUT_LOCK_SHA256` — the
+  pre-work locked-input manifest path and its pinned digest
+  (`showproof lock-inputs` prints both). Set both in the checker
+  process: together they enforce the lock even when the claim
+  has no `input_lock`; removing them removes an environment-only
+  lock. See reference.md "Locked provided inputs".
 - `SHOWPROOF_CMD_TOKEN` — not yours to set: showproof injects it
   into command-check children to spot escaped processes, and a
   claim-set value is overridden.

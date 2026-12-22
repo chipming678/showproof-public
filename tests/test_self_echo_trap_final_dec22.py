@@ -189,6 +189,14 @@ BACKUP_FILES = {
         + "usage detail line about the backup tool\n" * 20),
 }
 
+# Runner anchor: suite test file sha256-pinned (unpinned caps 79).
+import hashlib as _hashlib
+BACKUP["checks"].append(
+    {"type": "file", "name": "tests pinned",
+     "path": "tests/test_backup.py",
+     "sha256": _hashlib.sha256(
+         BACKUP_FILES["tests/test_backup.py"].encode()).hexdigest()})
+
 
 def test_interrogate_backup_shape_passes(tmp_path):
     from showproof.interrogate import (

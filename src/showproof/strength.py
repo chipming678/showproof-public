@@ -165,6 +165,17 @@ asked to write, anchored only by their own runner with no
 acceptance-spec check, cap at 89. Template shape alone is not
 an anchor; the templates anchor through the recount/runner/
 measured checks inside them.
+Round 13 (false-pass holes): a runner is an anchor only when
+the test files it runs are pinned (claim input_lock inputs, or
+a sha256 check per test file) -- green over tests the claimant
+can quietly rewrite to match a wrong deliverable is own-checks,
+cap 79. Declared requirements must map the deliverables: a
+requirement naming a deliverable mapped to a check that never
+checks it, and a content-checked deliverable no requirement
+maps to, are unchecked-deliverable gaps (cap 79), so the full
+route cannot PASS complete over an unmapped deliverable.
+Padding checks lint warns about (size-only / stock-needle /
+exists-only) earn nothing: no specificity, no coverage weight.
 """
 from __future__ import annotations
 
@@ -6361,6 +6372,16 @@ def _specificity(check, registry=None, base=None,
         # construction and prove no artifact exists. A pile of
         # six inline checks scored 60 before this.
         return 0.0
+    if size_only_check(check) \
+            and check.get("exists") is not False:
+        # Padding (round 13): size/shape counts beside only
+        # stock/short needles -- the shape lint warns about --
+        # earn nothing. A padded stub passes them, so capped
+        # credit was still buying strength with bytes. A size
+        # floor beside a content check on the same artifact is
+        # a truncation guard; the content check earns, this
+        # one adds nothing.
+        return 0.0
     points = 0.0
     if not trivial_command and not _data_url(check) \
             and not non_web_url(check) and not head_url \
@@ -6990,11 +7011,6 @@ def _specificity(check, registry=None, base=None,
             points += 1
     if check.get("exists") is False:
         points += 1
-    if size_only_check(check):
-        # Each such check scored 4-6.5 and a pile across
-        # types plus one command reached strong with no
-        # content needle anywhere.
-        points = min(points, 2.0)
     if ctype == "audio" and check.get("not_silent") is False:
         # Silence allowed and no loudness floor to exclude it:
         # duration/codec/channels on a silent track are spec
@@ -7817,16 +7833,32 @@ def _claim_coverage_gap(claim, checks=None):
 # Template shape alone is NOT an anchor: copying a template's
 # slots with copied needles is still own-checks (the templates
 # anchor through the recount/runner/measured checks inside
-# them). Static and claim-only, like the rest of strength: this
-# opens nothing, so it cannot prove authorship or that a
-# baseline/spec pre-existed -- it names the missing second
-# route, and the receipt's non-claim stays honest.
+# them). A runner alone is not an anchor either (round 13):
+# the claimant can write trivial tests, or rewrite real ones
+# to match a wrong deliverable, and green proves only that
+# the current test files pass. The runner anchors only when
+# the test files it runs are pinned -- listed in the claim's
+# input_lock (locked before the work) or sha256-pinned by a
+# check per test file -- so weakening them breaks the claim
+# visibly instead of passing silently. Static and claim-only,
+# like the rest of strength: this opens nothing, so it cannot
+# prove authorship or that a baseline/spec pre-existed -- it
+# names the missing second route, and the receipt's
+# non-claim stays honest.
 _ANCHOR_FIX = ("add an independent anchor: a template route "
                "filled with its recount/runner check, a derived "
                "recount or fetch that re-reads the evidence, "
                "consistent_values/citations against a source, "
                "a baseline or pinned commit, or a runner with "
-               "min_tests_passed and verified provenance")
+               "min_tests_passed, verified provenance, and its "
+               "test files pinned (input_lock inputs, or a "
+               "sha256 check per test file)")
+_RUNNER_PIN_FIX = (
+    "pin the test files the runner runs: lock them before "
+    "the work (showproof lock-inputs + claim input_lock "
+    "listing each test file), or add a sha256 check per test "
+    "file; an unpinned runner is own-checks (the tests can "
+    "be rewritten to match the deliverable) and caps at 79")
 # Exact sufficient fix for a copied expected value, named in
 # lint/interrogate/strength alike: a weak agent told only
 # "derive it by a second route" loops (R2 final gate, runs
@@ -7968,11 +8000,209 @@ def _measured_spec_anchor(check):
     return False
 
 
+def _pinned_test_paths(claim, checks):
+    """Paths pinned by input_lock inputs or a sha256 check.
+
+    A sha256sum-style command (full-hash stdout needle naming
+    the file) pins like a sha256 field, as in
+    provided_input_gap. Trivial hashes pin nothing."""
+    from .inputlock import claim_lock_of
+    pinned = set()
+    lock = claim_lock_of(claim)
+    for entry in (lock or {}).get("inputs") or []:
+        if isinstance(entry, str) and entry:
+            pinned.add(_norm_claim_path(entry))
+    for check in checks:
+        path = check.get("path")
+        sha = check.get("sha256")
+        if isinstance(path, str) and path \
+                and isinstance(sha, str) \
+                and re.fullmatch(r"[0-9a-fA-F]{64}", sha) \
+                and not trivial_sha256(sha):
+            pinned.add(_norm_claim_path(path))
+        if check.get("type") == "command" and any(
+                isinstance(n, str) and re.fullmatch(
+                    r"[0-9a-fA-F]{64}", n.strip())
+                for n in _needles(check, ("stdout_contains",))):
+            for ref in re.findall(
+                    r"[\w./-]+\.[a-zA-Z]{1,8}\b",
+                    _command_text(check).replace("\\", "/")):
+                pinned.add(_norm_claim_path(ref))
+    return pinned
+
+
+def _path_covers(pin, ref):
+    """Pin covers ref: same path, one is the other's suffix
+    (claim-relative vs cwd-relative spellings), or the ref is
+    the extensionless module spelling of the pinned file
+    (unittest test_tool == test_tool.py)."""
+    if pin == ref or pin.endswith("/" + ref) \
+            or ref.endswith("/" + pin):
+        return True
+    stem = pin.rsplit(".", 1)[0] if "." in pin.rsplit(
+        "/", 1)[-1] else pin
+    return stem == ref or stem.endswith("/" + ref)
+
+
+
+def _disk_test_files(claim, runner, ref_dir=None):
+    """Test files on disk under a runner directory, or [].
+
+    Explicit claim location only (a raw dict has no trustworthy
+    root): pinning one file under tests/ must not anchor a
+    suite whose other test files -- or conftest.py -- the
+    claimant can still rewrite. Bounded walk, no symlink
+    following, caches/vendored trees skipped."""
+    base, explicit, _claim_path = _claim_location(claim)
+    if not explicit:
+        return []
+    cwd = runner.get("cwd")
+    root_base = base
+    if isinstance(cwd, str) and cwd:
+        root_base = cwd if os.path.isabs(cwd) else os.path.join(
+            base, cwd)
+    roots = [ref_dir] if ref_dir else [
+        "tests", "test", "__tests__", "spec"]
+    found = []
+    for root in roots:
+        start = root if os.path.isabs(root) else os.path.join(
+            root_base, root)
+        if not os.path.isdir(start):
+            continue
+        for dirpath, dirnames, filenames in os.walk(start):
+            dirnames[:] = [
+                d for d in dirnames
+                if d not in _VENDORED_DIRS
+                and not os.path.islink(
+                    os.path.join(dirpath, d))]
+            for filename in filenames:
+                lower = filename.lower()
+                stem = lower.rsplit(".", 1)[0]
+                if not (lower == "conftest.py"
+                        or stem.startswith("test_")
+                        or stem.endswith(("_test", "_spec"))
+                        or ".test." in lower
+                        or ".spec." in lower):
+                    continue
+                full = os.path.join(dirpath, filename)
+                rel = os.path.relpath(full, base)
+                found.append(_norm_claim_path(rel))
+                if len(found) >= 10000:
+                    return found
+    return found
+
+
+def _runner_unpinned_tests(claim, checks, runner):
+    """Test files/refs this runner runs that nobody pinned.
+
+    Empty list = pinned, the runner may anchor. Refs come
+    from the runner command's path-like args (tests/,
+    tests/test_x.py, -s tests, nodeids) and from test-file
+    checks under a referenced directory (the template's
+    tests check). A directory ref needs a pinned file under
+    it and every test-file check under it pinned; a runner
+    naming no test path (npm test, cargo test, bare pytest)
+    needs at least one pinned test file somewhere in the
+    claim. With an explicit claim location the suite on disk
+    is enumerated (bounded): every test file/conftest under
+    the run directory must be pinned, not just the checked
+    one. A raw dict has no trustworthy root, so there the
+    claim must name what it pinned."""
+    pinned = _pinned_test_paths(claim, checks)
+    refs = []
+    _tokens = re.split(r"[\s'\"(),;]+",
+                       _command_text(runner).replace(
+                           "\\", "/"))
+    for _index, token in enumerate(_tokens):
+        token = token.split("::", 1)[0].strip()
+        if "=" in token:
+            token = token.rsplit("=", 1)[1]
+        if not token or token.startswith("-") \
+                or "://" in token or token in (".", "./", "..."):
+            continue
+        norm = _norm_claim_path(token.rstrip("/"))
+        if not norm or norm in ("test", "tests") and "/" not in token \
+                and token not in ("test", "tests"):
+            continue
+        # Bare "test" is a subcommand (npm/go/cargo test),
+        # not a path; bare "tests"/"spec" is a suite dir. A
+        # -s/--start-directory value and a positional
+        # directory arg are suite refs whatever they are
+        # named (unittest discover -s code-task, pytest src/).
+        _prev = _tokens[_index - 1] if _index else ""
+        _dir_arg = _prev in ("-s", "--start-directory") or (
+            "/" in norm
+            and "." not in norm.rsplit("/", 1)[-1])
+        if norm != "test" and (
+                _TEST_PATH_RE.search(norm) or _dir_arg
+                or norm in ("tests", "__tests__", "spec")):
+            if "*" in norm:
+                norm = norm.rsplit("/", 1)[0] \
+                    if "/" in norm else norm
+            refs.append(norm)
+    refs = list(dict.fromkeys(refs))
+    test_checks = [
+        _norm_claim_path(c["path"]) for c in checks
+        if isinstance(c.get("path"), str) and c["path"]
+        and _TEST_PATH_RE.search(
+            c["path"].replace("\\", "/"))]
+    unpinned = []
+    if not refs:
+        # No test path named: the pinned test files in the
+        # claim are the suite's identity; unpinned test-file
+        # checks beside it are still rewriteable.
+        named = list(dict.fromkeys(
+            test_checks + _disk_test_files(claim, runner))) \
+            or ["<test files>"]
+        for ref in named:
+            if ref == "<test files>":
+                if not any(_TEST_PATH_RE.search(p)
+                           for p in pinned):
+                    unpinned.append(ref)
+            elif not any(_path_covers(p, ref) for p in pinned):
+                unpinned.append(ref)
+        return unpinned
+    for ref in refs:
+        base = ref.rsplit("/", 1)[-1]
+        is_file = bool(re.search(r"\.[a-z0-9]{1,8}$", ref)) \
+            or base.startswith("test_") \
+            or base.endswith(("_test", "_spec", ".test", ".spec"))
+        if is_file:
+            if not any(_path_covers(p, ref) for p in pinned):
+                unpinned.append(ref)
+            parent = ref.rsplit("/", 1)[0] if "/" in ref else ""
+            for disk in _disk_test_files(
+                    claim, runner, parent or None):
+                if disk.rsplit("/", 1)[-1] == "conftest.py" \
+                        and not any(_path_covers(p, disk)
+                                    for p in pinned):
+                    unpinned.append(disk)
+            continue
+        under_checks = list(dict.fromkeys(
+            [p for p in test_checks
+             if p == ref or p.startswith(ref + "/")
+             or ("/" + ref + "/") in ("/" + p)]
+            + _disk_test_files(claim, runner, ref)))
+        under_pins = [p for p in pinned
+                      if p == ref or p.startswith(ref + "/")
+                      or ("/" + ref + "/") in ("/" + p)]
+        if not under_pins:
+            unpinned.extend(under_checks or [ref + "/"])
+            continue
+        for path in under_checks:
+            if not any(_path_covers(p, path) for p in pinned):
+                unpinned.append(path)
+    return list(dict.fromkeys(unpinned))
+
+
 def independent_anchor(claim, checks=None, assessed=None):
     """Independent-anchor audit of a claim (static, claim-only).
 
     Returns {anchors, kinds, has_anchor, own_tests,
-    copied_expected}. ``anchors`` is ["kind: check-name", ...];
+    copied_expected, unpinned_runner, unpinned_test_files}.
+    ``anchors`` is ["kind: check-name", ...]; a runner whose
+    test files are not pinned (input_lock/sha256) is named in
+    ``unpinned_runner`` and is not an anchor;
     ``own_tests`` is True when the task is writing tests and a
     runner is the only anchor with no acceptance-spec check
     beside it; ``copied_expected`` names checks repeating one
@@ -8021,6 +8251,8 @@ def independent_anchor(claim, checks=None, assessed=None):
         if "/" in ref and len(ref.rsplit("/", 1)[0]) >= 3))[:200]
 
     anchors = []
+    unpinned_runner = []
+    unpinned_test_files = []
     # A shared suite reused via include is the FAQ's stronger
     # setup: the claim file kept in the repo, reviewed, and only
     # run by the agent. Static analysis cannot prove it was
@@ -8116,7 +8348,17 @@ def independent_anchor(claim, checks=None, assessed=None):
                     "verified", "declared-named") \
                 and (_num(check.get("min_tests_passed")) or 0) >= 1 \
                 and not result.get("weak_modes"):
-            anchors.append(f"runner-provenance: {name}")
+            unpinned = _runner_unpinned_tests(
+                claim, checks, check)
+            if unpinned:
+                # Green over rewriteable tests is own-checks:
+                # no anchor, cap 79 unless another route anchors.
+                unpinned_runner.append(name)
+                for ref in unpinned:
+                    if ref not in unpinned_test_files:
+                        unpinned_test_files.append(ref)
+            else:
+                anchors.append(f"runner-provenance: {name}")
             continue
         program, args = _first_program(check)
         text = _command_text(check).replace("\\", "/")
@@ -8300,7 +8542,9 @@ def independent_anchor(claim, checks=None, assessed=None):
     return {"anchors": anchors, "kinds": kinds,
             "has_anchor": bool(anchors),
             "own_tests": own_tests,
-            "copied_expected": copied}
+            "copied_expected": copied,
+            "unpinned_runner": unpinned_runner,
+            "unpinned_test_files": unpinned_test_files}
 
 
 # --- deliverable coverage: named work nobody checked ----------
@@ -8561,8 +8805,10 @@ def deliverable_coverage_message(gaps):
         for g in gaps[:6] if g.get("fix"))
     return (
         f"deliverable coverage gap: {named_gaps} named in "
-        "task/claim (or present in the checked sample+manifest "
-        "bundle) but no sufficient content check covers it "
+        "task/claim or requirements (or present in the checked "
+        "sample+manifest bundle, or checked but unmapped in "
+        "requirement_map) but no sufficient mapped content "
+        "check covers it "
         "(check names and needles elsewhere do not count; "
         "checking the manifest does not cover README/sample), "
         "so it can ship unfinished behind a PASS and strength "
@@ -8738,9 +8984,6 @@ def deliverable_coverage_gap(claim, checks=None):
                    for entry in entries):
                 named.setdefault(
                     "readme", ("README", "noun", "readme"))
-    if not named:
-        return []
-
     gaps = []
     for label, kind, key in named.values():
         matched = []
@@ -8831,6 +9074,152 @@ def deliverable_coverage_gap(claim, checks=None):
                 # at check time.
                 gaps.append({"deliverable": label, "weak": True,
                              "fix": fix})
+    # Requirements leg (round 13): declared requirements must
+    # map the deliverables, template-generated ones included.
+    # Two false-PASS shapes: a requirement naming a deliverable
+    # (README.md, manifest, sample) mapped to a check that
+    # never checks it -- mapping was label-only, the named
+    # check existing was enough; and a content-checked
+    # deliverable (the filled template's README/summary/report
+    # slot) no requirement maps to -- complete coverage over
+    # a bar that never mentioned part of the work. Either is
+    # an unchecked deliverable: gap + cap 79, so the full
+    # route (prove, gate 80) cannot PASS over it. NOT PROVEN
+    # requirements already cap partial; they are not re-gapped.
+    from .requirements import coverage as _req_coverage
+    _cov = _req_coverage(claim)
+    if _cov.get("declared") and _cov.get("status") in (
+            "mapped", "partial"):
+        _assert_fields = _CONTENT_ASSERTION_FIELDS + (
+            "sha256", "stdout_contains", "key")
+        _by_name = {}
+        for _check, _texts in references:
+            _name = _check.get("name")
+            if isinstance(_name, str) and _name:
+                _by_name.setdefault(_name, []).append(
+                    (_check, _texts))
+        _mapped_names = set()
+        for _row in _cov.get("items") or []:
+            _mapped_names.update(_row.get("checks") or [])
+
+        def _gap_seen(label):
+            stem = label.lower().rsplit("/", 1)[-1] \
+                .rsplit(".", 1)[0]
+            return any(
+                g["deliverable"].lower() == label.lower()
+                or g["deliverable"].lower()
+                .rsplit("/", 1)[-1].rsplit(".", 1)[0] == stem
+                for g in gaps)
+
+        def _covers(check_texts, kind, key, label):
+            for _check, _texts in check_texts:
+                if not any(_check.get(f)
+                           for f in _assert_fields):
+                    continue
+                for _text in _texts:
+                    _base = _text.rstrip("/").rsplit(
+                        "/", 1)[-1]
+                    if kind == "file":
+                        hit = _base == key or _text.endswith(
+                            "/" + label.lower())
+                    else:
+                        hit = _NOUN_MATCHERS[key](_base, _text)
+                    if hit:
+                        return True
+            return False
+
+        for _row in _cov.get("items") or []:
+            if _row.get("status") == "not_proven":
+                continue
+            _text_req = _row.get("text") or ""
+            _req_named = {}
+            for _m in _DELIVERABLE_FILE_RE.finditer(_text_req):
+                _fn = _m.group(1).replace("\\", "/")
+                _base = _fn.rsplit("/", 1)[-1].lower()
+                if _base not in ("claim.json", "receipt.json"):
+                    _req_named.setdefault(
+                        _base, (_fn, "file", _base))
+            for _m in re.finditer(
+                    r"\b(readme|changelog|licen[cs]e|manifest|"
+                    r"documentation|docs)\b", _text_req,
+                    re.IGNORECASE):
+                _noun = _m.group(1).lower().replace(
+                    "licence", "license")
+                if not any(b.startswith(_noun)
+                           for b in _req_named):
+                    _req_named.setdefault(
+                        _noun, (_noun, "noun", _noun))
+            for _m in _DELIVERABLE_NOUN_RE.finditer(_text_req):
+                _noun = _m.group(1).lower().replace(
+                    "licence", "license")
+                if not any(b.startswith(_noun)
+                           for b in _req_named):
+                    _req_named.setdefault(
+                        _noun, (_noun, "noun", _noun))
+            _mapped_texts = [
+                pair for _name in (_row.get("checks") or [])
+                for pair in _by_name.get(_name, [])]
+            for _label, _kind, _key in _req_named.values():
+                if _covers(_mapped_texts, _kind, _key, _label):
+                    continue
+                if _gap_seen(_label):
+                    continue
+                gaps.append({
+                    "deliverable": _label, "weak": False,
+                    "fix": (
+                        f"requirement {_row.get('id')} names "
+                        f"{_label} but its mapped check(s) "
+                        f"({', '.join(_row.get('checks') or [])})"
+                        f" never check it: map it to a content "
+                        f"check on {_label} itself ("
+                        + _coverage_fix(_label, _kind, _key)
+                        + "), or declare it not_proven")})
+        _deliverable_exts = (
+            ".md", ".markdown", ".json", ".toml", ".yaml",
+            ".yml", ".csv", ".txt", ".html", ".zip", ".mp4",
+            ".png", ".jpg", ".jpeg", ".pdf", ".docx",
+            ".xlsx", ".srt", ".wav", ".mp3")
+        for _check, _texts in references:
+            _path = _check.get("path")
+            if not isinstance(_path, str) or not _path:
+                continue
+            _norm = _path.replace("\\", "/").lower()
+            _base = _norm.rstrip("/").rsplit("/", 1)[-1]
+            _segments = _norm.split("/")[:-1]
+            if _TEST_PATH_RE.search(_norm) \
+                    or _check_discounted(_check) \
+                    or any(seg in ("data", "input", "inputs",
+                                   "seed", "seeds", "provided",
+                                   "original")
+                           for seg in _segments):
+                continue
+            _is_deliverable = (
+                _base.endswith(_deliverable_exts)
+                or any(_NOUN_MATCHERS[k](_base, _norm)
+                       for k in _NOUN_MATCHERS)
+                or _base.rsplit(".", 1)[0].startswith(
+                    _GENERATED_STEMS))
+            if not _is_deliverable:
+                continue
+            if not any(_check.get(f) for f in _assert_fields):
+                continue
+            _name = _check.get("name")
+            if isinstance(_name, str) and _name \
+                    and _name in _mapped_names:
+                continue
+            if _gap_seen(_path):
+                continue
+            gaps.append({
+                "deliverable": _path, "weak": False,
+                "fix": (
+                    "checked deliverable is not mapped to any "
+                    "requirement: add its check name"
+                    + (f" ({_name!r})" if _name else
+                       " (name the check first)")
+                    + " to the requirement_map entry for the "
+                      "requirement it proves, or add that "
+                      "requirement -- complete requirements "
+                      "coverage cannot skip a deliverable")})
     return gaps
 
 
@@ -9345,6 +9734,20 @@ def provided_input_gap(claim, checks=None, anchor_kinds=None):
     # -- counts as provided input even when the agent-written
     # task/claim never says seed/provided/input.
     sha_pinned = set()
+    # Locked provided inputs (inputlock.py): the claim lists the
+    # locked paths, the pre-work manifest holds the hashes, and
+    # check FAILs on any edit -- that is the sha256 pin, taken
+    # before the work instead of written after it. Credit only
+    # the listed paths; a lock naming no inputs credits nothing
+    # statically (runtime still enforces the manifest).
+    from .inputlock import claim_lock_of
+    _lock = claim_lock_of(claim)
+    lock_inputs = {_norm_claim_path(p)
+                   for p in (_lock or {}).get("inputs") or []
+                   if isinstance(p, str) and p}
+    sha_pinned |= lock_inputs
+    if lock_inputs:
+        input_pinned = True
     generated_numeric = {}  # path -> numeric values pinned
     for check in checks:
         path = check.get("path")
@@ -9452,9 +9855,11 @@ def provided_input_gap(claim, checks=None, anchor_kinds=None):
                 structural_gaps.append(
                     "command reads existing input data file(s) "
                     f"{names} and pins totals from them, but "
-                    "no sha256 pin on each input (task/claim "
-                    "not saying provided/seed does not make "
-                    "them authored data)")
+                    "no sha256 pin on each input (lock them "
+                    "before the work with showproof lock-inputs "
+                    "+ claim input_lock, or sha256-pin each; "
+                    "task/claim not saying provided/seed does "
+                    "not make them authored data)")
         if not consistent_tied and not has_recount \
                 and not sample_totals:
             structural_gaps.append(
@@ -9554,11 +9959,13 @@ def provided_input_gap(claim, checks=None, anchor_kinds=None):
         return []
 
     gaps = []
-    if input_named and not input_checks:
+    if input_named and not input_checks and not lock_inputs:
         gaps.append(
             "provided seed/input data unchecked (no seed hash "
-            "or source check); exact exit: sha256-pin every "
-            "sample file the command reads, tie totals with "
+            "or source check); exact exit: lock the inputs "
+            "before the work (showproof lock-inputs, claim "
+            "input_lock) or sha256-pin every sample file the "
+            "command reads, tie totals with "
             "consistent_values/recount, or drop the seed/"
             "provided wording if the sample is self-created")
     elif input_named and not input_pinned \
@@ -9806,25 +10213,31 @@ def proof_strength(claim) -> dict:
     # at two for diversity — ten files are not ten kinds of proof.
     def _group_weight(key, group):
         spec = group_specificity[key]
+        # Zero-specificity padding (exists-only, key-only,
+        # size-only, trivial command) earns no coverage
+        # (round 13): a pile of nothing-asserting checks
+        # aggregated to a full effective check before.
         weight = (1.0 if spec >= 3 else 0.75 if spec >= 1.5
-                  else 0.5 if spec > 0 else 0.25)
+                  else 0.5 if spec > 0 else 0.0)
         for check in group:
             if check.get("type") == "command":
                 points = assessed(check)["points"]
                 weight = max(weight, 1.0 if points >= 15 else
                              0.75 if points >= 8 else
-                             0.5 if points > 1 else 0.25)
+                             0.5 if points > 1 else 0.0)
             elif check.get("type") in VISUAL_TYPES:
                 quality = _quality(check)
                 weight = max(weight, 1.0 if quality >= 8 else
                              0.5 if quality > 5 else 0.25)
         if group and all(_check_discounted(c) for c in group):
             weight = min(weight, 0.25)
-        if group and all(size_only_check(c) for c in group):
-            # A size-only group is half a check for coverage
-            # too: five padded artifacts bought near-max
-            # coverage beside one command.
-            weight = min(weight, 0.5)
+        if group and all(size_only_check(c)
+                         and c.get("exists") is not False
+                         for c in group):
+            # Padding earns no coverage either (round 13):
+            # five padded artifacts bought near-max coverage
+            # beside one command at half weight each.
+            weight = 0.0
         return weight
 
     weights = {key: _group_weight(key, group)
@@ -10204,13 +10617,25 @@ def proof_strength(claim) -> dict:
         if score > 79:
             score = 79
             cap = {"points": 79,
-                   "reason": "no independent anchor "
-                             "(own checks only)"}
+                   "reason": "test-runner anchor unpinned "
+                             "(test files not in input_lock/"
+                             "sha256-pinned)"
+                   if anchor.get("unpinned_runner") else
+                   "no independent anchor (own checks only)"}
         if score >= 75:
-            suggestions.insert(
-                0, "no independent anchor: every expected value "
-                   "here can be copied from the deliverable "
-                   "itself, so strength caps at 79 -- " + _ANCHOR_FIX)
+            if anchor.get("unpinned_runner"):
+                suggestions.insert(
+                    0, "test-runner anchor unpinned: "
+                       + ", ".join(
+                           anchor["unpinned_test_files"][:4])
+                       + " not pinned, so strength caps at "
+                         "79 -- " + _RUNNER_PIN_FIX)
+            else:
+                suggestions.insert(
+                    0, "no independent anchor: every expected "
+                       "value here can be copied from the "
+                       "deliverable itself, so strength caps "
+                       "at 79 -- " + _ANCHOR_FIX)
     elif anchor["own_tests"]:
         if score > 89:
             score = 89
@@ -10229,6 +10654,30 @@ def proof_strength(claim) -> dict:
             "with no recount/source route deriving it: both "
             "copies can come from the same wrong deliverable -- "
             + _COPIED_FIX)
+    # Requirements coverage ceiling (requirements.py): partial
+    # coverage caps in proportion to the mapped share of 79 --
+    # always below the 80 final gate however strong the mapped
+    # checks are. A strength-93 claim that never proved the
+    # payment requirement is not 93 proof of the work; the
+    # verdict is PARTIAL and the number must say so too.
+    # Complete-but-self-declared (inline) requirements cap at
+    # 89; a pinned manifest fully mapped caps nothing. Applied
+    # last so it is the binding ceiling whenever it bites.
+    from .requirements import strength_cap as _req_cap
+    _cap = _req_cap(claim)
+    if _cap is not None:
+        _points, _reason = _cap
+        if score > _points:
+            score = _points
+            cap = {"points": _points, "reason": _reason}
+        if _points < 79 or score >= 75:
+            suggestions.insert(
+                0, f"{_reason}, so "
+                   f"strength caps at {_points} -- map every "
+                   f"requirement to a check that proves it "
+                   f"(not_proven is honest, but it is not done), "
+                   f"and pin the manifest by sha256 when a "
+                   f"person/separate process defines it")
     grade = ("weak" if score < 50 else
              "moderate" if score < 75 else
              "strong" if score < 90 else "excellent")
@@ -10285,13 +10734,89 @@ def proof_strength(claim) -> dict:
 #                assertion saturates and decays as specificity
 #                fills; +7..14 total in calibration)
 #   coverage     0.5 x min(deficit, 8) (fallback only)
-#   cap          0.8 x (component sum - capped score)
+#   cap          gain 0 promised: while a ceiling binds, adding
+#                checks gains nothing until the cap cause itself
+#                is fixed, and a second cap may still bind after
+#                it -- so the coach names the specific cap action
+#                (pin-inputs / add-independent-anchor /
+#                check-named-deliverable / ...) at ~+0 instead of
+#                promising points for a check the cap will eat.
+#                (The old "substantial-check~+N" under a 79 cap
+#                looped agents adding checks that gained 0.)
 # Ranking by raw deficit instead would pick specificity almost
 # always (30-point component, rarely full) even with no command
 # check at all, where the command is worth far more.
 
 _COACH_AREAS = ("coverage", "specificity", "visual",
                 "freshness", "command")
+
+
+def cap_fix(reason) -> tuple:
+    """(coach token, exact fix) for a strength-cap reason.
+
+    One mapping shared by the coach token and the compact FAIL
+    cap line, so the two surfaces cannot drift: the token is the
+    specific action that removes THIS cap, never a generic
+    "add a substantial check" (which gains 0 under the cap).
+    Unknown reasons get the honest generic: fix the named cause.
+    """
+    text = reason if isinstance(reason, str) else ""
+    low = text.lower()
+    if "replace_me" in low:
+        return ("replace-placeholders",
+                "replace every REPLACE_ME placeholder with the "
+                "real artifact/assertion")
+    if "claim terms" in low:
+        return ("cover-claim-terms",
+                "assert on the claimed work itself (a check "
+                "naming its artifact, output, or behaviour), or "
+                "narrow task/claim to what is actually checked")
+    if "trivial-pin" in low or "trivial pin" in low:
+        return ("substantial-check",
+                "add one substantial check (a real command, "
+                "visual evidence, or a specific content/hash "
+                "assertion)")
+    if "self-pin" in low:
+        return ("fix-git-self-pin",
+                "pin a parent/pre-claim commit, or use "
+                "branch+clean; never contains_commit HEAD/the "
+                "claim commit")
+    if "named deliverable" in low:
+        return ("check-named-deliverable",
+                "add a sufficient content check (contains "
+                "needles) for each named deliverable, or narrow "
+                "task/claim to what is checked")
+    if "provided/existing input" in low \
+            or "provided-input" in low:
+        return ("pin-inputs",
+                "pin the seed/input data files a command reads "
+                "(sha256 each), tie sample and README/report "
+                "totals to it with consistent_values, or recount "
+                "from the seed instead of pinning invented "
+                "sample values")
+    if "no independent anchor" in low:
+        return ("add-independent-anchor", _ANCHOR_FIX)
+    if "own tests without acceptance" in low:
+        return ("add-acceptance-spec",
+                "add an acceptance-spec check or a second "
+                "independent route (recount, source, baseline)")
+    if "requirements" in low and "partial" in low:
+        return ("map-requirements",
+                "map every requirement to a check that proves "
+                "it (not_proven is honest, but it is not done)")
+    if "requirements" in low and ("invalid" in low
+                                  or "unresolved" in low):
+        return ("fix-requirements",
+                "fix the requirements block so every "
+                "requirement resolves and maps to a named check")
+    if "requirements" in low:
+        return ("pin-requirements-manifest",
+                "pin the requirements manifest by sha256 (a "
+                "person/separate process defines it) and map "
+                "every requirement to a check that proves it")
+    return ("fix-strength-cap",
+            "fix the cap cause named in the cap reason; adding "
+            "checks under the cap gains 0")
 
 
 def _coach_number(value):
@@ -10309,8 +10834,11 @@ def next_best_check(strength) -> dict | None:
     its max, neutral half-credit excluded): strong proof needs
     no coaching. Otherwise returns {"check": token, "area":
     component, "est_gain": int} -- a compact, deterministic
-    token for receipts ("next:add-command-test~+15"); the full
-    prose stays in suggestions / `showproof lint`. Pure function
+    token for receipts ("next:add-command-test~+15"); under a
+    binding strength cap the token is the specific cap action
+    at ~+0 ("next:pin-inputs~+0"), because non-cap additions
+    gain 0 there. The full prose stays in suggestions /
+    `showproof lint`. Pure function
     of the breakdown, so renderers recompute it instead of
     trusting an embedded copy in a forged/old receipt.
     Malformed breakdowns stay silent rather than guess.
@@ -10349,21 +10877,29 @@ def next_best_check(strength) -> dict | None:
         for area, (points, maximum, _d) in parsed.items())
     if score >= 80 and not weak_area:
         return None
+    # A binding cap is the whole story: every non-cap addition
+    # gains 0 until the cap cause is fixed, so coaching one
+    # (with a promised gain) is the prove loop. Name the
+    # specific cap action at an honest ~+0 -- removing this cap
+    # may still leave a second cap binding, so no points are
+    # promised. A cap above the score does not bind yet; it
+    # only ceilings the estimates below.
+    cap = strength.get("cap")
+    ceiling = 100.0
+    if isinstance(cap, dict) \
+            and isinstance(cap.get("reason"), str) \
+            and cap["reason"]:
+        points_cap = _coach_number(cap.get("points"))
+        if points_cap is not None and 0 <= points_cap <= 100:
+            ceiling = points_cap
+        if points_cap is None or score >= points_cap:
+            token, _fix = cap_fix(cap["reason"])
+            return {"check": token, "area": "cap",
+                    "est_gain": 0}
     # (est_gain, tie-break priority, token, area); priority is
-    # the fixed order cap > command > visual > freshness >
+    # the fixed order command > visual > freshness >
     # specificity > coverage.
     candidates = []
-    cap = strength.get("cap")
-    if isinstance(cap, dict) and isinstance(cap.get("reason"), str):
-        uncapped = sum(points for points, _m, _d in parsed.values())
-        est = int((uncapped - score) * 0.8)
-        if est >= 1:
-            token = ("replace-placeholders"
-                     if "REPLACE_ME" in cap["reason"]
-                     else "cover-claim-terms"
-                     if "claim terms" in cap["reason"]
-                     else "substantial-check")
-            candidates.append((est, 5, token, "cap"))
     points, maximum, detail = parsed["command"]
     if points < 15:
         candidates.append((
@@ -10394,9 +10930,10 @@ def next_best_check(strength) -> dict | None:
     if not candidates:
         return None
     est, _priority, token, area = max(candidates)
-    # Never promise past the ceiling: a 78 with a weak area
-    # cannot gain 15.
-    est = min(est, int(100 - score))
+    # Never promise past the ceiling (100, or a not-yet-binding
+    # cap): a 78 with a weak area cannot gain 15, and a 78
+    # under a 79 cap cannot gain more than 1.
+    est = min(est, int(ceiling - score))
     if est < 1:
         return None
     return {"check": token, "area": area, "est_gain": est}

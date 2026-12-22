@@ -1,6 +1,6 @@
 # Reference: edge details
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · **Reference** · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · **Reference** · [A/B results](ab-results.md) · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 The README keeps the simple idea and the common path. This page
 holds the edge details that used to live there: doctor preflight,
@@ -78,6 +78,104 @@ verdict (`[base.claim] artifact exists`). Includes nest; cycles are an
 error naming the chain; including the same file twice merges it once.
 A claim may consist of includes alone. See
 `examples/04-composed-task.claim.json`.
+
+## Locked provided inputs
+
+A `sha256` pin in the claim proves an input matches a hash — but
+the worker writes the claim after the work, so an overwritten
+seed can be pinned as-is. `lock-inputs` takes the hash *before*
+the work and stores it outside the worker's usual write area:
+
+```bash
+# before the work, from the project root
+showproof lock-inputs data/orders.csv data/payments.json
+# prints the manifest path + sha256 and the claim snippet:
+#   {"input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+#                   "manifest_sha256": "<64 hex>",
+#                   "inputs": ["data/orders.csv", "data/payments.json"]}}
+export SHOWPROOF_INPUT_LOCK=<printed manifest path>
+export SHOWPROOF_INPUT_LOCK_SHA256=<printed manifest sha256>
+showproof check claim.json --min-strength 80
+showproof lock-inputs --verify   # re-check inputs, no claim needed
+```
+
+The manifest defaults to `$SHOWPROOF_INPUT_LOCK` or the per-user
+state directory (`$XDG_STATE_HOME/showproof/input-locks/`, keyed
+by project path) — outside the project by construction. It is
+written read-only and refuses to be overwritten: re-locking
+after an edit is how tampering gets laundered, so it needs an
+explicit `--force` (which changes the manifest digest, so an old
+claim pin then FAILs). Flags: `--manifest PATH` chooses the
+manifest location (another user's directory or a read-only mount
+is the strong form; inside the project warns), `--base DIR` sets
+the project root inputs resolve against, `--verify` re-checks
+the manifest's inputs without a claim (exit 1 on any change),
+`--strict-identity` also pins each input's dev+inode so an
+identical-bytes replacement FAILs (same machine only — a fresh
+checkout will not match), `--json` prints the manifest
+path/digest, claim snippet, and env pair machine-readably.
+
+The claim's top-level `input_lock` names the manifest by
+`manifest_env` (only `SHOWPROOF_INPUT_LOCK` or a
+`SHOWPROOF_INPUT_LOCK_<SUFFIX>` variable may be named -- a claim
+may not point the verifier at arbitrary environment variables,
+and the named variable is never echoed into receipts) or by
+`manifest` path, pins `manifest_sha256` (required — editing the
+manifest to match tampered inputs breaks it), and lists the
+locked `inputs` (paths only; hashes live in the manifest, and
+the list must match the manifest exactly, so it cannot shrink
+after locking). A file check's `sha256` pin on a locked input
+must agree with the locked hash. Root claim only: an included
+suite's `input_lock` is a claim error, never silently dropped.
+
+`check` (and verify-dir/watch/fix/badge/MCP, everything that
+runs checks) verifies the lock *before* any check runs — a
+tampered seed FAILs without executing command checks against it
+— and again after, so a check that mutates its own input
+mid-run FAILs the run. Edited, replaced, deleted, missing,
+symlink-swapped (file or any directory component inside the
+project), or non-regular locked inputs all FAIL; so do a
+missing/unreadable/edited manifest and a named-but-unset
+`manifest_env` variable. A lock that cannot be read is a FAIL,
+never a skip. One `input-lock` result is appended to the
+receipt; no lock configured appends nothing.
+
+Reviewer/CI form: setting `SHOWPROOF_INPUT_LOCK` in the
+environment enforces that manifest even when the claim has no
+`input_lock` at all, and outranks the claim's manifest
+reference; `SHOWPROOF_INPUT_LOCK_SHA256` pins the digest from
+outside (disagreeing with the claim's pin FAILs rather than
+picking the friendlier one). The claim cannot vote the lock
+away. Set **both** variables in the checker process itself:
+removing them before `check` removes an environment-only lock
+entirely (nothing in the claim mentions it), while with the
+claim snippet present a missing manifest variable FAILs
+instead. Hold the digest where the worker cannot rewrite it
+(a CI variable the job cannot change, a reviewer note) and
+compare it against the receipt before trusting a PASS -- a
+digest stored only beside the claim, editable by the same
+worker, proves nothing beyond consistency. The lock is also
+re-verified after report writers run and at the end of
+verify-dir, so a writer or a later claim mutating a locked
+input flips the verdict instead of riding under a PASS.
+
+Trust boundary, honestly: this is a receipt, not a sandbox. A
+worker running as the same user with write access to both the
+manifest directory and the claim can re-lock (`--force`),
+re-pin, and pass — read-only mode and the outside-project
+default make that visible (changed digest, claim diff), not
+impossible. A mutate-and-restore that returns the exact bytes
+before the after-checks verification is likewise invisible to
+a content hash (`--strict-identity` catches a replacement
+file, not an in-place restore); if transient mutation matters,
+the inputs need filesystem-level protection, not a receipt.
+The lock is a real boundary only when the manifest
+or its digest is held where the worker cannot write. What it
+always catches: accidental overwrites, tools quietly rewriting
+their input, mid-run mutation, and any input edit when the
+manifest was not also rewritten. Locking refuses symlinks,
+directories, missing files, and duplicate inputs; lock the real
+target path if a symlink is intended.
 
 ## Screenshot checks
 
@@ -202,6 +300,49 @@ execution, so a baseline with command checks cannot PASS.
 no LLM judge. Every risk it reports comes from a mutated re-run or a
 named static pattern.
 
+## Prove: one command, tool owns the verdict
+
+`showproof prove claim.json` runs the full route in order --
+lint, then interrogate, then check -- short-circuiting at the
+first failing stage, and writes the receipt itself. The gate
+defaults to `--min-strength 80` (a lower gate is the operator's
+explicit choice, recorded in the receipt, never lowered by the
+tool). Lint warnings are advice and do not block; lint errors
+or strength under the gate stop the route before interrogate,
+interrogate risks or a baseline FAIL stop it before check
+(warn-cap only proceeds, cap recorded), and the check stage
+applies the gate like `check --min-strength`.
+
+The receipt lands at `.showproof/receipt.json` beside the claim
+(`--receipt-out FILE` to move it, `--bundle DIR` for the HTML
+bundle too) on PASS and on stage FAIL alike: prove owns that
+path, invalidates every hook-candidate receipt before
+anything else runs (even an exit-2 usage/claim error leaves no
+stale PASS), writes atomically without following planted
+symlinks, and a FAIL receipt replaces a stale PASS, so no
+earlier verdict
+can be quoted for the current claim. The receipt carries a
+`route` record (`command: prove`, gate, per-stage
+status/counts); a plain `check` receipt has none. Stdout is
+compact by default (stage lines + one-line verdict, full
+receipt in the file); `--json` prints the full receipt,
+`--full` the terminal verdict. Failure output carries no done
+wording. Exit codes: 0 every stage PASS and gate cleared, 1 a
+stage FAILed (FAIL receipt written), 2 usage/claim/tool error
+(no verdict). `--no-commands`, `--jobs`, `--max-age-seconds`,
+`--max-attacks`, `--junit`, `--sarif`, and `--github-summary`
+mirror `check`/`interrogate` (the GitHub Action runs prove by
+default at gate 80).
+
+A typed PASS/DONE in an agent's message is not a verdict. The
+stop-hook pack (`examples/agent-hooks/`) rejects it unless a
+matching fresh receipt backs it -- every typed count,
+strength, and `claim_hash` must match the receipt exactly,
+the receipt's checks/gates/route bind to the claim at hook
+gate 80 by default, light/warn-cap need an explicit allow --
+and `SHOWPROOF_REQUIRE_PROVE=1` makes the hook require prove's
+`route` record, so only the full route counts.
+
 ## Proof strength: anti-padding, gate, safe mode
 
 Padding does not raise the score. Coverage is weighted by how much
@@ -238,8 +379,8 @@ boilerplate credit. `lint` names each of these.
 By default the score is advisory. A weak claim that passes still
 exits 0. `--min-strength N` (0-100) turns the score into a gate.
 Below N, the verdict is FAIL with exit code 1, even when every check
-passed. The gate works on `check`, `verify-dir`, `lint`, `fix`,
-`badge`, and `watch`:
+passed. The gate works on `check`, `prove` (default 80),
+`verify-dir`, `lint`, `fix`, `badge`, and `watch`:
 
 - `verify-dir`: every claim must clear the bar. The aggregate
   strength is the weakest claim's, and 0 if any claim errored or was
@@ -289,7 +430,7 @@ a failure, not a skip, so a claim with command checks can never PASS
 in safe mode.
 
 The same flag works on every command that runs a claim: `check`,
-`fix`, `verify-dir` (every claim in the directory; exit 1 if any is
+`prove`, `fix`, `verify-dir` (every claim in the directory; exit 1 if any is
 blocked), `badge` (a blocked check makes the badge FAIL, never PASS),
 and `watch` (blocked checks report FAIL on each re-run, and watching
 continues). So an untrusted claims directory, or a badge for someone
@@ -373,8 +514,8 @@ unfixable until fresh evidence exists.
 ## Parallel checks + timing
 
 Checks run one at a time by default. `--jobs N` runs up to N checks
-at once. It works on `check`, `fix`, `verify-dir`, `watch`, and
-`badge`. In MCP it is `jobs`, and in Python it is
+at once. It works on `check`, `prove`, `fix`, `verify-dir`,
+`watch`, and `badge`. In MCP it is `jobs`, and in Python it is
 `run_checks(claim, jobs=N)`. Checks spend most of their time waiting
 on subprocesses and IO (ffmpeg, test commands, HTTP), so parallel
 runs are much faster when a claim has several slow checks. Results

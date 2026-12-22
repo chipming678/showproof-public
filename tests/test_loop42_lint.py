@@ -319,6 +319,9 @@ def test_honest_api_claim_and_junk_claim_lint_clean():
         "claim": "Endpoint answers 200 with the claimed fields, "
                  "error path 404, tests pass",
         "max_age_seconds": 3600,
+        "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                       "manifest_sha256": "b" * 64,
+                       "inputs": ["tests/test_api.py"]},
         "checks": [
             {"type": "url", "url": "http://localhost:8080/users/1",
              "expect_status": 200,

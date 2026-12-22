@@ -3,7 +3,7 @@
 Sweep after compare, badge/fix --min-strength, receipt_version,
 claim_hash canonicalisation, Action strength outputs, archive
 contains scope, caption coverage, audio ancillary cap, SPEC
-counts. Pins: counts (15 types / 6 templates / 5 MCP tools / 12
+counts. Pins: counts (15 types / 6 templates / 6 MCP tools / 12
 subcommands / min-strength set), fences parse + claim fences
 validate, claim-format tables == schema, strength anchors,
 OWNER placeholders, links, changelog Unreleased has no duplicate
@@ -44,8 +44,8 @@ DOCS = (["README.md", "SPEC.md"]
         + sorted(os.path.relpath(p, ROOT) for p in glob.glob(
             os.path.join(ROOT, "examples/*/README.md"))))
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"]
 
 
 def _read(rel):
@@ -72,23 +72,23 @@ def test_counts_and_spec():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web", "api",
                                      "document", "data"]
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     assert list(_subs().choices) == SUBCOMMANDS
     spec = _read("SPEC.md")
     assert "Check types (15):" in spec
     for name in CHECK_TYPES:
         assert name in spec, name
-    assert "CLI (15 subcommands):" in spec
+    assert "CLI (17 subcommands):" in spec
     assert "log, compare, pr-comment, completions" in spec
     assert "Init templates (6): code, video, web, api," in spec
     # Whitespace-normalized (loop213 settle): SPEC re-wrapped when
     # init --from / chain lines landed; the gate set wording is
     # unchanged, only the line break moved. Exact phrase, any wrap.
-    assert ("`--min-strength` gate on check, verify-dir, lint, "
-            "fix, badge, watch (watch reports FAIL, Ctrl-C "
-            "still exits 0).") in " ".join(spec.split())
-    for tool in ("showproof_check", "showproof_fix",
+    assert ("`--min-strength` gate on check, prove "
+            "(default 80), verify-dir, lint, fix, badge, watch "
+            "(watch reports FAIL, Ctrl-C still exits 0).") in " ".join(spec.split())
+    for tool in ("showproof_check", "showproof_prove", "showproof_fix",
                  "showproof_lint", "showproof_explain",
                  "showproof_compare"):
         assert tool in spec, tool
@@ -99,7 +99,8 @@ def test_min_strength_set_and_every_flag_documented():
     have = {name for name, sub in subs.choices.items()
             if any("--min-strength" in a.option_strings
                    for a in sub._actions)}
-    assert have == {"check", "verify-dir", "lint", "fix", "badge",
+    assert have == {"check", "prove", "verify-dir", "lint",
+                    "fix", "badge",
                     "watch"}  # loop202 parity
     docs = "\n".join(_read(r) for r in DOCS)
     for name, sub in subs.choices.items():
@@ -114,7 +115,7 @@ def test_min_strength_set_and_every_flag_documented():
            for t in TOOLS}
     assert {n for n, args in mcp.items()
             if "min_strength" in args} == {
-        "showproof_check", "showproof_fix", "showproof_lint"}
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint"}
 
 
 def test_fences_parse_and_claim_fences_validate():
@@ -162,8 +163,8 @@ def test_strength_anchors():
         assert proof_strength(load_claim(junk))["score"] == 74
     assert proof_strength(load_claim(os.path.join(
         ROOT, "examples/self-proof/claim.json")))["score"] == 90
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(parse_claim(template))["score"] == 49
         filled = json.loads(re.sub(

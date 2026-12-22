@@ -29,7 +29,7 @@ def test_recipe_exists_and_is_routed_from_core():
     assert os.path.isfile(os.path.join(ROOT, RECIPE))
     core = _read("skills/showproof/SKILL.md")
     # Discoverable from the core routing table, not just on disk.
-    table = core.split("## Which recipe to read", 1)[1]
+    table = core.split("## Step 5. Read one recipe", 1)[1]
     table = table.split("\n## ", 1)[0]
     assert "`recipes/failure-recovery.md`" in table
     row = [ln for ln in table.splitlines()

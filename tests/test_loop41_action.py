@@ -103,7 +103,8 @@ def test_action_inputs_outputs_and_docs_agree():
     inputs = _section_keys(action, "inputs")
     assert inputs == [
         "claim", "claims-dir", "bundle-dir", "max-age-seconds",
-        "min-strength", "light", "no-commands", "jobs", "sarif",
+        "min-strength", "prove", "light", "no-commands", "jobs",
+        "sarif",
         "junit",
         "python-version", "install-ffmpeg", "upload-bundle",
         "pr-comment", "pr-number", "github-token",
@@ -115,7 +116,8 @@ def test_action_inputs_outputs_and_docs_agree():
     # Every input reaches the verify step through env:, and the
     # report outputs resolve to the bundle defaults when unset.
     for env_name in ("CLAIM:", "CLAIMS_DIR:", "BUNDLE_DIR:", "MAX_AGE:",
-                     "MIN_STRENGTH:", "LIGHT:", "NO_COMMANDS:",
+                     "MIN_STRENGTH:", "PROVE:", "LIGHT:",
+                     "NO_COMMANDS:",
                      "JOBS:",
                      "SARIF:", "JUNIT:"):
         assert env_name in action, env_name
@@ -342,12 +344,15 @@ def _run_step(directory, with_shim=True, **env):
     summary = os.path.join(directory, "github-summary.md")
     open(output, "w").close()
     open(summary, "w").close()
+    # Step-mechanics tests run the plain-check route
+    # explicitly; prove/gate-80 defaults are pinned separately.
     full_env = dict(
         os.environ,
         PATH=shim + os.pathsep + "/usr/bin" + os.pathsep + "/bin",
         PYTHONPATH=os.path.join(ROOT, "src"),
         GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=summary,
         CLAIM="", CLAIMS_DIR="", BUNDLE_DIR="", MAX_AGE="",
+        MIN_STRENGTH="", PROVE="false", LIGHT="false",
         NO_COMMANDS="", JOBS="", SARIF="", JUNIT="")
     full_env.update(env)
     proc = subprocess.run(["/bin/bash", "-c", _verify_script()],
@@ -435,8 +440,9 @@ def test_step_no_commands_blocks_and_bad_value_is_exit2():
     _, out, _ = _run_step(d, CLAIMS_DIR=claims,
                           BUNDLE_DIR=os.path.join(d, "b-dir"),
                           NO_COMMANDS="true", JOBS="2")
+    # claims-dir judges in full at the default gate 80.
     assert out == {"verdict": "FAIL", "exit-code": "1",
-                   "strength": "15"}, out
+                   "strength": "15", "strength-gate": "FAIL"}, out
 
 
 def test_step_dash_prefixed_claim_and_bundle_paths():

@@ -10,6 +10,7 @@ Run: pytest tests/test_light_route_dec22.py
 """
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -20,11 +21,26 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
 def _write(tmp_path, claim, name="claim.json"):
+    # Pre-fix add() committed, fix uncommitted: red/green.
+    (tmp_path / "calc.py").write_text(
+        "def add(a, b):\n    return a - b\n", encoding="utf-8")
+    (tmp_path / "test_calc.py").write_text(
+        "from calc import add\n\n\n"
+        "def test_add():\n    assert add(2, 3) == 5\n\n\n"
+        "def test_zero():\n    assert add(0, 0) == 0\n\n\n"
+        "def test_negative():\n    assert add(-1, 1) == 0\n",
+        encoding="utf-8")
+    for argv in (["init", "-q"],
+                 ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"],
+                 ["add", "-A"],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "pre-fix"]):
+        subprocess.run(["git", "-C", str(tmp_path), *argv],
+                       check=True, capture_output=True)
     (tmp_path / "calc.py").write_text(
         "def add(a, b):\n    return a + b\n", encoding="utf-8")
-    (tmp_path / "test_calc.py").write_text(
-        "from calc import add\nassert add(2, 3) == 5\n"
-        "print('1 passed')\n", encoding="utf-8")
     path = tmp_path / name
     path.write_text(json.dumps(claim), encoding="utf-8")
     return str(path)
@@ -37,8 +53,11 @@ STRONG = {
         {"type": "file", "path": "calc.py",
          "contains": ["def add(a, b):", "return a + b"],
          "not_contains": ["TODO"]},
-        {"type": "command", "command": "python3 test_calc.py",
-         "expect_exit": 0, "stdout_contains": "1 passed"},
+        {"type": "command",
+         "command": f"{sys.executable} -m pytest "
+                        "test_calc.py -q",
+         "expect_exit": 0, "stdout_contains": "passed",
+         "min_tests_passed": 3, "max_tests_skipped": 0},
     ],
 }
 
@@ -46,8 +65,11 @@ WEAK = {
     "task": "t", "claim": "c",
     "checks": [
         {"type": "file", "path": "calc.py", "contains": "def add"},
-        {"type": "command", "command": "python3 test_calc.py",
-         "expect_exit": 0},
+        {"type": "command",
+         "command": f"{sys.executable} -m pytest "
+                        "test_calc.py -q",
+         "expect_exit": 0, "min_tests_passed": 3,
+         "max_tests_skipped": 0},
     ],
 }
 
@@ -179,14 +201,14 @@ def test_skill_core_light_route_and_size():
         raw = fh.read()
     assert len(raw) <= 9000
     core = raw.decode("utf-8")
-    for phrase in ("## Light or full?",
+    for phrase in ("## Step 2. Light or full?",
                    "Skip doctor/init/lint/interrogate",
                    "showproof check claim.json --light",
-                   "Escalate to full",
+                   "Escalate:",
                    "Unsure = full",
                    # Hard rules preserved through the rewrite.
-                   "Route first",
-                   "init first, before deliverables",
+                   "Claim skeleton first",
+                   "Init after map+deliverables",
                    "Doctor only when it can change something",
                    "--token-saver",
                    "init claim.json --suggest",

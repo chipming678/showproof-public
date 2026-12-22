@@ -73,8 +73,8 @@ def _mcp_rows():
 
 def test_mcp_table_matches_tools_and_argument_scope():
     doc = _flat("docs/integrations.md")
-    assert "exposing five tools" in doc
-    assert len(TOOLS) == 5
+    assert "exposing six tools" in doc
+    assert len(TOOLS) == 6
     rows = _mcp_rows()
     assert list(rows) == [t["name"] for t in TOOLS]
     props = {t["name"]: set(t["inputSchema"]["properties"])
@@ -86,10 +86,10 @@ def test_mcp_table_matches_tools_and_argument_scope():
         assert in_doc == in_schema, (arg, in_doc, in_schema)
     assert {n for n, p in props.items()
             if "min_strength" in p} == {
-        "showproof_check", "showproof_fix", "showproof_lint"}
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint"}
     assert {n for n, p in props.items()
             if "no_commands" in p} == {
-        "showproof_check", "showproof_fix"}
+        "showproof_check", "showproof_prove", "showproof_fix"}
     # fix/compare required args as documented.
     req = {t["name"]: t["inputSchema"].get("required") or []
            for t in TOOLS}
@@ -102,7 +102,7 @@ def test_mcp_table_matches_tools_and_argument_scope():
     for name in ("showproof_lint", "showproof_explain",
                  "showproof_compare"):
         assert "without running anything" in rows[name], name
-    for name in ("showproof_check", "showproof_fix"):
+    for name in ("showproof_check", "showproof_prove", "showproof_fix"):
         assert "without running anything" not in rows[name], name
 
 
@@ -110,17 +110,18 @@ def test_cli_gate_and_safe_mode_scope_in_doc():
     doc = _flat("docs/integrations.md")
     gate = {n for n in _subs().choices
             if "--min-strength" in _flags(n)}
-    assert gate == {"check", "verify-dir", "lint", "fix",
+    assert gate == {"check", "prove", "verify-dir", "lint",
+                    "fix",
                     "badge", "watch"}
     assert ("proof-strength gate (0–100) on `check`, "
-            "`verify-dir`, `lint`, `fix`, `badge`, and "
-            "`watch`") in doc
+            "`prove` (default 80), `verify-dir`, `lint`, "
+            "`fix`, `badge`, and `watch`") in doc
     safe = {n for n in _subs().choices
             if "--no-commands" in _flags(n)}
-    assert safe == {"check", "fix", "verify-dir", "badge",
-                    "watch", "interrogate"}
-    assert ("Works on `check`, `fix`, `verify-dir`, `badge` "
-            "(blocked = red FAIL badge), `watch`, and "
+    assert safe == {"check", "prove", "fix", "verify-dir",
+                    "badge", "watch", "interrogate"}
+    assert ("Works on `check`, `prove`, `fix`, `verify-dir`, "
+            "`badge` (blocked = red FAIL badge), `watch`, and "
             "`interrogate`") in doc
     # Action + pre-commit forward both gates, as claimed.
     action = _read("action.yml")
@@ -175,8 +176,8 @@ def test_owner_count_and_anchors():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     assert set(anchors) == set(TEMPLATE_NAMES)
     for name, template in _TEMPLATES.items():
         assert proof_strength(

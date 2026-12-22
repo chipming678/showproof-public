@@ -7,6 +7,96 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Locked provided inputs (Dec 22): `showproof lock-inputs`
+  hashes seed/input files BEFORE the work into a manifest
+  outside the project by default ($SHOWPROOF_INPUT_LOCK or the
+  per-user state directory; read-only, re-lock needs --force),
+  and the claim pins it via top-level `input_lock`
+  (manifest_env/manifest + required manifest_sha256 + locked
+  input paths). Check verifies before and after running checks:
+  edited/replaced/deleted/symlink-swapped inputs, an edited or
+  unreadable manifest, and mid-run mutation all FAIL; a file
+  check's sha256 pin must agree with the locked hash, and
+  strength credits locked paths as the provided-input pin.
+  SHOWPROOF_INPUT_LOCK (+ SHOWPROOF_INPUT_LOCK_SHA256) in the
+  environment enforces a reviewer/CI-held lock even when the
+  claim drops the field. Honest boundary: same-user worker with
+  write access to manifest + claim can re-lock/re-pin visibly;
+  real boundary needs the manifest/digest held outside worker
+  write access. Hardened same day: MCP builtin fallback fails
+  closed under an environment lock; `manifest_env` may only
+  name SHOWPROOF_INPUT_LOCK(_<SUFFIX>) and is never echoed;
+  --receipt-out is no-follow; history records/protects the
+  real claim lock; locks re-verify after report writers and
+  at verify-dir end; manifest reads are FIFO-safe; hashing
+  checks ctime and re-walks symlink components; manifest
+  writes loop on partial writes and --force never chmods
+  through a symlink; lock-inputs prints both exports with an
+  env-removal/digest warning. Docs: reference.md "Locked
+  provided inputs".
+- Requirements coverage (Dec 22): a claim may declare
+  requirements defined by a person/separate process -- a
+  manifest pinned by sha256 (`requirements: {file, sha256}`,
+  pin required, mismatch/mid-run rewrite fails) or an inline
+  list (self-declared, strength caps at 89) -- with
+  `requirement_map` mapping every requirement to named
+  check(s) or explicit `not_proven` + reason. Unmapped,
+  duplicate, unknown-id and unknown-check mappings are claim
+  errors (lint and check fail). Partial coverage verdicts
+  `PARTIAL` (exit 1, one FAIL result per NOT PROVEN
+  requirement in every format, strength capped in proportion
+  to the mapped share of 79, always below the 80 gate) --
+  never a plain PASS, however strong the mapped checks are.
+  Claims without requirements behave as before, except every
+  receipt carries a `requirements` block saying
+  `not_declared`. Docs: claim-format "Requirements coverage";
+  skill core + checks recipe name the rule.
+- Prove/hook hardening (Dec 22 round 3): hook gate defaults
+  to 80 and binds the receipt to the claim's checks
+  (count/names/types), the receipt's own strength gate, and
+  the prove route gate, with attacks survived == attacks run;
+  light and warn-cap receipts need an explicit allow
+  (`--allow-light`/`--allow-warn-cap`); the newest verdict by
+  `checked_at` wins across receipt candidates (FAIL wins
+  ties, mtime cannot shadow); typed-PASS checking covers
+  variants, every typed count/strength/hash, and nested/
+  content-block/transcript payload shapes; evidence content
+  pins catch mtime-reset edits and future timestamps tightened
+  to 60s; boolean knobs parse `true`/`yes`/`on` and fail
+  closed on garbage. Prove invalidates every hook candidate
+  before any usage/claim check (exit 2 leaves no stale PASS),
+  writes its receipt atomically without following planted
+  symlinks, and gains `--junit`/`--sarif`/`--github-summary`.
+  MCP gains `showproof_prove` (full route, gate 80 default;
+  six tools). The GitHub Action runs prove by default for a
+  single claim (`prove: false` for plain check) with an
+  effective min-strength default of 80. Receipts remain
+  unsigned: a fully consistent forgery is not caught by the
+  hook -- use recheck mode or CI for that.
+- Prove (Dec 22): `showproof prove claim.json` is the
+  one-command full route -- lint -> interrogate -> check in
+  order, short-circuiting at the first failing stage (lint
+  warnings are advice; lint errors, strength under the gate,
+  interrogate risks/baseline FAIL, and check failures block),
+  proof-strength gate 80 by default (never lowered by the
+  tool), compact token-saver stdout (`--json` full receipt,
+  `--full` terminal verdict). The tool owns the verdict: prove
+  writes the receipt itself (`.showproof/receipt.json` beside
+  the claim, `--receipt-out`/`--bundle` optional) on PASS and
+  stage FAIL alike, invalidating any previous receipt first so
+  a stale PASS never survives a failed or killed route; the
+  receipt carries a `route` record of each stage. Exit 0 PASS,
+  1 stage FAIL (FAIL receipt written, no done wording), 2
+  usage/claim error (no verdict). Stop-hook pack: a typed
+  PASS/done in the agent's final message is rejected without a
+  matching fresh receipt (typed counts/strength/`claim_hash`
+  must match exactly; closes the no-claim and
+  `stop_hook_active` fail-open paths for verdict claims),
+  `SHOWPROOF_REQUIRE_PROVE=1` requires prove's route record,
+  `recheck` mode runs prove, and the newest receipt candidate
+  wins. Skill core routes through prove (byte-neutral);
+  recipes +519 bytes for the prove text. CLI is now 16
+  subcommands.
 - Light mode (Dec 22): `check --light` is the explicit tiny
   low-risk path -- exactly 2 checks (one `file` on the changed
   file, one `command` running its test; any other shape is
@@ -21,6 +111,23 @@ versions follow [Semantic Versioning](https://semver.org/).
   `--token-saver`/`--receipt-out`/`--bundle`/`--dry-run`;
   pre-commit hook refuses it. `init --light` writes the
   2-check starter (changed-file needle + targeted tests).
+  Hardened: the command check must declare >=3 test cases
+  (regression + extra/property inputs, `max_tests_skipped: 0`,
+  `expect_exit` absent/0; file check on the changed code
+  file, never a test file) and a would-be PASS verifies
+  red/green -- green summary `failed: 0`, the same command
+  FAILs with >=1 real test failure (not collection/needle/
+  count) on the changed file's pre-fix git version (`HEAD`,
+  or `HEAD^` for a committed fix), restored byte-for-byte
+  with mode/times (no-follow, inode-checked; symlink/
+  hardlink swaps never written through), then PASSes again
+  with workspace identity rechecked, hashes in the receipt.
+  No git base, new/untracked/unchanged/symlinked/hardlinked
+  file, other dirty non-test file, or a never-failed test
+  cannot earn a LIGHT PASS (a broken `add()` behind one
+  weak test did before). Remaining loopholes (incl.
+  source-text assertions, multi-file history) documented in
+  `docs/light-mode.md`.
   Docs: `docs/light-mode.md`. Parity: MCP `showproof_check`
   gains explicit `mode: "light"` (same exact gate, shape
   refusal and labels; fix/lint/explain have no light form,
@@ -2182,6 +2289,39 @@ versions follow [Semantic Versioning](https://semver.org/).
   `blocked_by_no_commands` up front.
 
 ### Changed
+- False-pass holes closed (Dec 22, owner quality gate; no gate
+  lowered): a test runner anchors only when the test files it
+  runs are pinned (claim `input_lock` inputs, or a `sha256`
+  check per test file), else strength caps at 79 -- green over
+  tests the claimant can rewrite to match a wrong deliverable
+  is own-checks. Declared requirements must map the
+  deliverables (template-generated included): a requirement
+  naming a deliverable mapped to a check that never checks
+  it, and a content-checked deliverable no requirement maps
+  to, are unchecked-deliverable gaps capping at 79, so the
+  full route (`prove`, gate 80) cannot PASS complete over
+  them. Padding checks lint warns about (size-only /
+  stock-needle / exists-only) earn nothing -- no specificity,
+  no coverage weight (was capped credit a pile could stack).
+  Code/api/light template check names now say to pin the test
+  files; skill/recipe wording updated byte-neutral.
+- Skill/templates sequence (Dec 22): Step 1 is inspect +
+  lock-inputs first turn (no deliverable/claim writes that same
+  turn, never write seed); claim checks are filled only after
+  the deliverable runs and its output is read; one check per
+  requirement plus an anchor. Code/document/data templates and
+  recipes carry `input_lock` + `requirements`/`requirement_map`
+  (1:1) + `consistent_values` slots (document gains an anchor
+  recount from the locked input). Core skill stays plain
+  numbered steps, 8,997 bytes (<=9,000) after merging
+  build-first/prove-last cost rules and pinned-test wording.
+- CI smoke + package jobs now run on every push/PR (Dec 22),
+  not only manual `workflow_dispatch`: one cheap Ubuntu job
+  each (15-minute cap) beside the lean 8 test shards, so a
+  broken end-to-end claim, shipped example, wheel or sdist
+  fails the push instead of surfacing on release day. The
+  full 3 OS × 5 Python matrix and the composite-action job
+  stay manual-only. No product behaviour change.
 - README bottom sections rewritten in plainer, more detailed
   language (explain/lint/interrogate, proof strength, safe mode
   and exit codes, fix loop, parallel checks, honest limits, FAQ);
@@ -2409,6 +2549,36 @@ versions follow [Semantic Versioning](https://semver.org/).
   evidence pruned).
 
 ### Fixed
+- Prove loop under a strength cap (Dec 22): compact FAIL now
+  prints the cap reason and its exact fix (`cap 79: no
+  independent anchor ... -- fix: ...`, also in the compact
+  payload), and the strength coach under a binding cap names
+  the specific cap action at an honest `~+0`
+  (`next:pin-inputs~+0` / `add-independent-anchor` /
+  `check-named-deliverable` / ...) instead of promising points
+  for a substantial check that gains 0 under the cap. Prove
+  tracks consecutive identical stage failures in
+  `.showproof/prove-failures.json` (keyed by claim hash; a
+  different failure resets, a PASS clears, the receipt route
+  records `consecutive_failures`); the 2nd identical failure's
+  next line is STOP -- report FAIL, do not re-prove unchanged.
+  No gate or cap weakened.
+- Requirements bypasses (Dec 22): compare/history/pr-comment/
+  interrogate now validate a receipt's requirements block
+  against its verdict, counts, checks, and strength --
+  `not_proven > 0` never reads PASS on any surface, even with
+  the requirement FAIL rows stripped. Verify-dir snapshots
+  pinned manifests as spec (cross-claim rewrites error),
+  merges aggregate coverage from per-claim results (not only
+  identity-watched claims), and labels undeclared/errored
+  aggregates `incomplete`, pinned only when every claim
+  pinned. History record-time recheck and `--receipt-out`
+  never write through a symlink onto the manifest. A forged
+  aggregate block fails closed and a `_proof_strength`
+  override cannot outrun the partial cap in `summarize`;
+  duplicated result names keep the worst status; the MCP
+  builtin fallback carries the requirements block, the
+  self-declared/not-declared label, and the strength cap.
 - PyPI packaging dry-run (Dec 21): sdist now ships
   `assets/banner.png`/`assets/icon.png` (README embeds them;
   an extracted sdist opened with broken images) and no longer

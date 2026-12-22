@@ -43,8 +43,20 @@ def _receipt(tmp_path: Path, claim: dict, **overrides) -> dict:
         "claim_hash": claim_hash(claim),
         "proof_strength": {"score": 83, "grade": "strong",
                            "weak": False},
+        "strength_gate": {"min_strength": 80, "score": 83,
+                          "passed": True},
+        "route": {"command": "prove", "min_strength": 80,
+                  "stages": {
+                      "lint": {"status": "pass", "errors": 0,
+                               "warnings": 0},
+                      "interrogate": {"status": "pass",
+                                      "risks": 0,
+                                      "attacks_run": 3,
+                                      "attacks_survived": 3},
+                      "check": {"status": "pass", "passed": 1,
+                                "total": 1}}},
         "checks": [{"type": "file", "name": "out exists",
-                    "status": "pass"}],
+                    "status": "pass", "passed": True}],
     }
     receipt.update(overrides)
     (tmp_path / "receipt.json").write_text(json.dumps(receipt))
@@ -94,7 +106,7 @@ def test_stale_receipt_age_blocks(tmp_path):
 def test_evidence_changed_after_receipt_blocks(tmp_path):
     claim = _claim(tmp_path)
     _receipt(tmp_path, claim)
-    future = time.time() + 60
+    future = time.time() + 30
     os.utime(tmp_path / "out.txt", (future, future))
     result = _run(tmp_path)
     assert result.returncode == 2
@@ -168,10 +180,24 @@ def test_recheck_mode_pass_and_compact_block(tmp_path):
     assert "did not PASS" in result.stderr
     assert "Do not weaken checks" in result.stderr
     assert len(result.stderr.strip().splitlines()) == 1
-    fake.write_text("#!/bin/bash\nexit 0\n")
+    # Recheck validates the receipt prove leaves: the fake
+    # writes a real-shaped one at --receipt-out.
+    claim = json.loads((tmp_path / "claim.json").read_text())
+    _receipt(tmp_path, claim)
+    saved = tmp_path / "saved.json"
+    saved.write_text((tmp_path / "receipt.json").read_text())
+    (tmp_path / "receipt.json").unlink()
+    fake.write_text(
+        "#!/bin/bash\n"
+        "while [ $# -gt 0 ]; do\n"
+        "  if [ \"$1\" = --receipt-out ]; then out=$2; fi\n"
+        "  shift\n"
+        "done\n"
+        f"cp {saved} \"$out\"\n"
+        "exit 0\n")
     result = _run(tmp_path, args=("--mode", "recheck"),
                   env_extra={"SHOWPROOF_BIN": str(fake)})
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
 
 
 def test_missing_binary_fail_closed_unless_fail_open(tmp_path):
@@ -202,7 +228,7 @@ def test_real_receipt_from_showproof_passes_hook(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
     proc = subprocess.run(
         [sys.executable, "-m", "showproof", "check", "claim.json",
-         "--json", "--no-history"],
+         "--json", "--no-history", "--min-strength", "0"],
         cwd=tmp_path, capture_output=True, text=True, env=env,
         timeout=60)
     assert proc.returncode == 0, proc.stderr

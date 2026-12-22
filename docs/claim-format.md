@@ -1,6 +1,6 @@
 # Claim format reference
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · **Claim format** · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · **Claim format** · [Reference](reference.md) · [A/B results](ab-results.md) · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Done isn't done until there's a receipt. A claim is the receipt
 request: what the agent says it did, plus checks showproof can verify
@@ -85,6 +85,9 @@ not the current working directory. Command `cwd` resolves the same way.
 | `agent` | no | Which agent made the claim, carried into reports. |
 | `$schema` | no | Editor hint only (see Editor autocomplete below); ignored by the engine. Must be a string when present. |
 | `fixed_from` | no | Provenance written by `showproof fix` into `<claim>.fixed.json`; ignored by the engine. Must be a string when present. |
+| `input_lock` | no | Pre-work lock on provided inputs, written by `showproof lock-inputs` before the work: `{manifest_env, manifest_sha256, inputs}` (or `manifest` path instead of `manifest_env`; `manifest_env` may only name `SHOWPROOF_INPUT_LOCK` or a `SHOWPROOF_INPUT_LOCK_<SUFFIX>` variable). Check FAILs if a locked input was edited/replaced/deleted/symlink-swapped or the manifest was edited. See Locked provided inputs in [reference](reference.md#locked-provided-inputs). Root claim only — an included suite's `input_lock` is an error, never silently dropped. |
+| `requirements` | no* | Requirements defined outside the checks: an inline `[{id, text}]` list, or a pinned manifest `{"file": "requirements.json", "sha256": "<pin>"}`. *Requires `requirement_map`. See Requirements coverage below. |
+| `requirement_map` | no* | One entry per requirement: `{"id": ..., "checks": [check names]}` or `{"id": ..., "not_proven": "reason"}`. |
 
 `task`, `claim`, `id`, `agent`, `$schema`, and `fixed_from` are
 single-line strings (or `null`, meaning omitted): a newline,
@@ -118,6 +121,112 @@ Numeric bounds must be finite numbers a float can represent:
 a bound past float range (`min_bytes: 10**400`) is a claim
 error, while exact big integers remain legal in json
 `equals`/`data`/`contains`.
+
+## Requirements coverage
+
+Checks prove what the claim author chose to check. Requirements
+are the other half: what a person or a separate process said the
+work must do, declared before/independently of the checks, with
+every requirement accounted for. Receipt, not promise: partial
+coverage can never read as a plain `PASS`.
+
+Declare them one of two ways, plus a mapping:
+
+```json
+{
+  "task": "Checkout charges the right amount",
+  "claim": "Checkout charges the right amount and the payment sandbox is exercised",
+  "max_age_seconds": 86400,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                 "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                 "inputs": ["tests/test_checkout.py"]},
+  "requirements": [
+    {"id": "REQ-1", "text": "Checkout charges the right amount"},
+    {"id": "REQ-2", "text": "Payment sandbox is exercised"}
+  ],
+  "requirement_map": [
+    {"id": "REQ-1", "checks": ["checkout impl", "checkout tests"]},
+    {"id": "REQ-2", "checks": ["sandbox charge"]}
+  ],
+  "checks": [
+    {"type": "file", "name": "checkout impl",
+     "path": "src/checkout.py", "min_bytes": 800,
+     "contains": ["def charge_checkout(order):",
+                  "total = sum(item.price for item in order.items)"],
+     "not_contains": ["TODO"]},
+    {"type": "command", "name": "checkout tests",
+     "command": "python3 -m pytest tests/test_checkout.py -q",
+     "expect_exit": 0, "stdout_contains": "passed",
+     "stdout_not_contains": "Traceback",
+     "min_tests_passed": 12, "max_tests_skipped": 0},
+    {"type": "command", "name": "sandbox charge",
+     "command": "python3 -m app.checkout --sandbox --amount 42",
+     "expect_exit": 0,
+     "stdout_contains": "sandbox charge approved: 42.00",
+     "stderr_not_contains": "Traceback"}
+  ]
+}
+```
+
+A requirement that cannot be checked yet maps to
+`{"id": "REQ-2", "not_proven": "no payment sandbox access yet"}`
+instead of `checks` — the verdict is then PARTIAL, never PASS.
+For the pinned form, replace the inline list with
+`"requirements": {"file": "requirements.json", "sha256": "<pin>"}`.
+The manifest (`requirements.json`, JSON or YAML) is a list, or
+`{"requirements": [...]}`, of `{"id": "REQ-1", "text": "..."}`
+(`description` is accepted for `text`; extra keys such as
+priority are ignored). Ids must be unique. The `sha256` pin is
+required for the file form (`sha256sum requirements.json`):
+whoever defines the requirements supplies the pin, so the agent
+being judged cannot edit the manifest down to what already
+passes — a changed manifest is a claim error, and one rewritten
+mid-run flips the verdict. An inline list
+(`"requirements": [{"id": ..., "text": ...}]`) is allowed for
+person-authored claims, but the receipt labels it self-declared
+(not pinned) and strength caps at 89.
+
+`requirement_map` must carry exactly one entry per requirement:
+`checks` naming check(s) by their explicit `name` (unique when
+requirements are declared), or `not_proven` with a reason.
+Unmapped, duplicate, unknown-id, or unknown-check entries are
+claim errors — `lint` and `check` both fail (exit 2) instead of
+silently shrinking the bar. Requirements belong to the root
+claim; an included suite declaring them is an error. Extra
+checks mapped to no requirement are allowed (lint notes them).
+
+Verdicts: every requirement proven by its mapped checks (and
+every other check passing) is `PASS`. Any `not_proven`
+requirement with everything else passing is `PARTIAL` — exit 1,
+one FAIL result per NOT PROVEN requirement in every format
+(terminal, JSON, markdown, bundle, JUnit/SARIF, badge red,
+history, compact), and proof strength capped in proportion to
+the mapped share of 79, always below the `--min-strength 80`
+gate: a strength-93 claim that never proved the payment
+requirement is not 93 proof of the work. A mapped check failing
+(or missing) is `FAIL`. The receipt always carries a
+`requirements` block: per-requirement `proven` / `failed` /
+`not_proven` with source and pin, or — for claims without
+requirements, which behave exactly as before —
+`"status": "not_declared"`, and the verdict line says so: that
+PASS covers only the checks in the claim, not a requirements
+list nobody wrote down.
+
+Every surface that reads a receipt back validates the block
+against the verdict, counts, check list, and strength beside
+it: a receipt hand-edited to `PASS` while its own block says
+`not_proven > 0` (or counts/status/items that contradict each
+other, or strength above the partial cap) recomputes `PARTIAL`
+and flags inconsistent in `compare` and `log`/trend, is refused
+by `pr-comment`, and is a high risk in `interrogate` (which
+also compares the block against the claim's own requirements).
+`verify-dir` merges coverage from every claim's results: the
+aggregate is `pinned`/`complete` only when every claim declared
+pinned requirements; claims that declared none (or errored)
+make it `incomplete` (cap 89), and a manifest rewritten by any
+claim's command, before or after its owner's turn, is an error
+like a rewritten claim. History and receipt writers never
+write through a symlink onto the manifest.
 
 ## Composition: `include`
 
@@ -2527,7 +2636,7 @@ checks:
   inline prints and awk/sed printing the expected needle earn
   nothing, a url check on a non-http(s) scheme or a reserved
   example domain earns boilerplate credit, stock/short
-  needles do not unlock size-only credit (an unfilled
+  needles earn no size-only credit (padding earns nothing) (an unfilled
   `REPLACE_ME` needle beside a size bound is a lint error,
   not a stock needle; fill it short/stock and the size-only
   warning binds), a respelled needle
@@ -2540,6 +2649,9 @@ checks:
   coverage), and `lint` names each of these shapes. `explain`
   labels execution risk up front (`execution_risk`) when
   `check` would run claim-supplied code or fetch claim URLs.
+- Requirements declared but some `not_proven` (everything else
+  passing): verdict `PARTIAL`, exit `1` — never a plain `PASS`,
+  strength capped below the 80 gate (see Requirements coverage).
 - Any check fails or errors: verdict `FAIL`, exit `1`. A check that
   crashes counts as failed, with the error as its failure reason.
 - Claim file unreadable, invalid, or bad usage: exit `2`, no verdict.
@@ -2737,6 +2849,9 @@ autocomplete check types and flag typos before you run:
   "task": "Ship the release notes",
   "claim": "Release notes written with upgrade steps and verified by the docs test",
   "max_age_seconds": 86400,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                 "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                 "inputs": ["tests/test_docs.py"]},
   "checks": [
     {"type": "document", "path": "docs/release-notes.md",
      "title": "Release notes 1.2.3",

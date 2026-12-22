@@ -65,7 +65,7 @@ def _tool(name):
 
 def test_no_mcp_tool_claims_badge():
     assert [t["name"] for t in mcp.TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     for tool in mcp.TOOLS:
         assert "badge" not in tool["description"]
@@ -388,7 +388,7 @@ def test_wire_badge_tool_and_batch_and_cursor():
     by_id = {r.get("id"): r for r in replies}
     assert "CLI-only" in by_id[1]["error"]["message"]
     assert "did you mean" not in by_id[1]["error"]["message"]
-    assert len(by_id[2]["result"]["tools"]) == 5
+    assert len(by_id[2]["result"]["tools"]) == 6
     assert "nextCursor" not in by_id[2]["result"]
     assert by_id[None]["error"]["code"] == -32600
 

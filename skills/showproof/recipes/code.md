@@ -5,6 +5,9 @@ on Windows write probed winner (`"python -m pytest tests/ -q"`
 or `"py -3 -m pytest tests/ -q"`);
 `python3` there is often a Microsoft Store stub.
 
+
+Sequence: inspect + lock inputs first turn — no deliverable/claim writes that same turn, never write seed. Build/run/read output, then fill checks; one check per requirement + anchor. Slots in examples: `input_lock`, `requirements`/`requirement_map` 1:1, `consistent_values` per number (value from locked input/recount).
+
 ## Claim examples
 
 Feature + tests pass:
@@ -14,19 +17,47 @@ Feature + tests pass:
   "task": "Add CSV export to the reports module",
   "claim": "CSV export exists in the reports module and the test suite passes",
   "max_age_seconds": 86400,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "inputs": ["tests/fixtures/rows.csv"]},
+  "requirements": [
+    {"id": "R1", "text": "CSV export implementation is real"},
+    {"id": "R2", "text": "Test suite ran and passed"},
+    {"id": "R3", "text": "Entry point exports the fixture rows"},
+    {"id": "R4", "text": "README numbers agree with output"},
+    {"id": "R5", "text": "Work is committed clean"},
+    {"id": "R6", "text": "Tests assert the export behaviour"}],
+  "requirement_map": [
+    {"id": "R1", "checks": ["export impl"]},
+    {"id": "R2", "checks": ["tests pass+ran"]},
+    {"id": "R3", "checks": ["entry runs"]},
+    {"id": "R4", "checks": ["README numbers"]},
+    {"id": "R5", "checks": ["committed clean"]},
+    {"id": "R6", "checks": ["tests assert export"]}],
   "checks": [
-    {"type": "file", "path": "src/reports/export.py", "min_bytes": 500,
+    {"type": "file", "name": "export impl", "path": "src/reports/export.py", "min_bytes": 500,
      "contains": ["def export_csv(rows, path):", "csv.writer",
                   "raise ValueError"],
      "not_contains": ["NotImplementedError", "TODO"]},
-    {"type": "command", "command": "python3 -m pytest tests/ -q",
+    {"type": "file", "name": "tests assert export",
+     "path": "tests/test_export.py", "min_bytes": 200,
+     "contains": ["test_export_csv", "assert"]},
+    {"type": "command", "name": "tests pass+ran", "command": "python3 -m pytest tests/ -q",
      "expect_exit": 0, "min_tests_passed": 42, "max_tests_skipped": 0,
      "stdout_not_contains": ["FAILED", "Traceback"]},
-    {"type": "command", "command": "python3 -m app.cli export --format csv",
+    {"type": "command", "name": "entry runs", "command": "python3 -m app.cli export --format csv",
      "expect_exit": 0,
      "stdout_contains": ["wrote reports.csv", "42 rows exported"],
      "stderr_not_contains": ["Traceback"]},
-    {"type": "git", "path": ".", "clean": true, "branch": "main"}
+    {"type": "document", "name": "README numbers", "path": "README.md",
+     "min_length": 500, "min_words": 100, "no_placeholders": true,
+     "contains": ["Rows exported", "CSV export"],
+     "consistent_values": [
+       {"label": "Rows exported",
+        "files": ["out/summary.txt", "docs/usage.md"],
+        "value": 42}]},
+    {"type": "git", "name": "committed clean", "path": ".",
+     "clean": true, "branch": "main"}
   ]
 }
 ```
@@ -59,7 +90,25 @@ Error path: `expect_exit: 1` + `stderr_contains`; bare exit warns.
 
 Core limits apply, else full route. Skip doctor/init/lint/
 interrogate; 2 checks; `showproof check claim.json --light`
-(gate 50, labelled light, never full proof):
+(gate 50, labelled light, never full proof). The command
+declares ≥3 cases (regression + extra/property inputs, e.g.
+zero/negative — inputs the broken code gets wrong),
+`max_tests_skipped: 0`, `expect_exit: 0`; file check binds
+the changed code file, never a test file. A PASS verifies
+red/green: green summary `failed: 0`; same command FAILs
+with ≥1 real test failure (not collection/needle/count)
+with the changed file rewound to its pre-fix git version
+(`HEAD`, or `HEAD^` if the fix is committed), fix restored
+(no-follow, inode/mode-checked), command PASSes again,
+workspace identity rechecked, hashes in the receipt. No git
+base, new/untracked/unchanged/symlinked/hardlinked file,
+other dirty non-test file, or a test that passes pre-fix
+(never failed) = LIGHT FAIL, escalate. Loopholes: extra
+cases are author-declared, not hidden inputs — cases chosen
+to pass broken code still pass; only the file-checked file
+is rewound (multi-file history unseen); a test asserting on
+source text instead of calling the code passes red/green
+while behaviour stays broken — cases must call the code:
 
 ```json
 {"task": "Fix add() returning a - b",
@@ -75,4 +124,6 @@ interrogate; 2 checks; `showproof check claim.json --light`
 ```
 
 `max_age_seconds` is load-bearing (else under 50, honest FAIL).
-Other shapes exit 2: escalate to full.
+Other shapes (incl. `min_tests_passed` <3, skips allowed,
+nonzero `expect_exit`, test-file check, no `contains`
+needle) exit 2 before running: escalate to full.

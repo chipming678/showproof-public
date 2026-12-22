@@ -98,13 +98,14 @@ def test_schema_matches_engine_fields():
         assert found[ctype] == set(fields) | {"type", "name"}, ctype
     assert set(schema["properties"]) == {
         "$schema", "agent", "checks", "claim", "fixed_from", "id",
-        "include", "max_age_seconds", "task"}
+        "include", "input_lock", "max_age_seconds",
+        "requirement_map", "requirements", "task"}
 
 
 def test_mcp_tools_and_args_documented():
     from showproof.mcp import TOOLS
     integrations = _read("docs/integrations.md")
-    assert len(TOOLS) == 5  # +showproof_compare (loop166/170)
+    assert len(TOOLS) == 6  # +showproof_prove (round 3)
     for tool in TOOLS:
         assert f"`{tool['name']}`" in integrations, tool["name"]
         for arg in tool["inputSchema"]["properties"]:

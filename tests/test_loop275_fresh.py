@@ -295,7 +295,7 @@ def test_mcp_tools_list_and_one_call(tmp_path):
         d = json.loads(line)
         by_id[d.get("id")] = d
     tools = [t["name"] for t in by_id[2]["result"]["tools"]]
-    assert tools == ["showproof_check", "showproof_fix",
+    assert tools == ["showproof_check", "showproof_prove", "showproof_fix",
                      "showproof_lint", "showproof_explain",
                      "showproof_compare"]
     assert "warnings" in by_id[3]["result"]["content"][0]["text"]
@@ -330,8 +330,8 @@ def test_anchors_unchanged():
     if os.path.exists(junk_claim):  # untracked media, absent in clone
         junk = proof_strength(load_claim(junk_claim))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         assert proof_strength(get_template(name))["score"] == 49
         blob = re.sub(r"REPLACE_ME[A-Z_]*",

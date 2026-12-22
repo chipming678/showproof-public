@@ -219,8 +219,8 @@ def test_skill_recipe_git_traps_byte_neutral():
     core_path = os.path.join(ROOT, "skills/showproof/SKILL.md")
     code_path = os.path.join(
         ROOT, "skills/showproof/recipes/code.md")
-    assert os.path.getsize(core_path) == 8881
-    assert os.path.getsize(code_path) == 5190
+    assert os.path.getsize(core_path) == 8997
+    assert os.path.getsize(code_path) == 8170
     core = _flat("skills/showproof/SKILL.md")
     code = _flat("skills/showproof/recipes/code.md")
     for text in (core, code):

@@ -19,7 +19,7 @@ scripts already suppressed them), and the FAQ omitted
 the cannot-combine rule and malformed-badge exit 2;
 loop153's exact completions INVENTORY also lacked the
 three new badge flags and was refreshed.
-Counts exact: 15 check types, 15 subcommands, 5 MCP
+Counts exact: 15 check types, 17 subcommands, 6 MCP
 tools, 6 templates. Anchors exact.
 
 Run: pytest tests/test_loop268_settle.py
@@ -66,8 +66,8 @@ def _subs():
 
 def test_counts_exact():
     assert len(CHECK_TYPES) == 15
-    assert len(_subs().choices) == 15
-    assert len(TOOLS) == 5
+    assert len(_subs().choices) == 17  # +lock-inputs +prove
+    assert len(TOOLS) == 6  # +showproof_prove (round 3)
     assert len(TEMPLATE_NAMES) == 6
 
 
@@ -147,8 +147,8 @@ def test_anchors_exact():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(
             parse_claim(template))["score"] == 49

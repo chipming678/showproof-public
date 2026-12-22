@@ -2,7 +2,7 @@
 
 Sweep after fresh-eyes r6 (loop197), feature r8 (loop202,
 watch --min-strength), claimparse r6 (loop196). Pins: counts
-(15 types / 6 templates / 5 MCP tools / 15 subcommands), the
+(15 types / 6 templates / 6 MCP tools / 17 subcommands), the
 min-strength gate set including watch on every public surface,
 every --help rendering (a bare % in help text crashes argparse),
 gate-lowered wording in log/compare help and docs, watch help
@@ -48,9 +48,11 @@ DOCS = (["README.md", "SPEC.md", "CONTRIBUTING.md"]
         + sorted(os.path.relpath(p, ROOT) for p in glob.glob(
             os.path.join(ROOT, "examples/*/README.md"))))
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]
-GATE = {"check", "verify-dir", "lint", "fix", "badge", "watch"}
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim",
+               "lock-inputs"]
+GATE = {"check", "prove", "verify-dir", "lint", "fix",
+         "badge", "watch"}
 
 
 def _read(rel):
@@ -81,7 +83,7 @@ def test_counts_and_gate_set():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web", "api",
                                      "document", "data"]
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     subs = _subs()
     assert list(subs.choices) == SUBCOMMANDS
@@ -105,7 +107,7 @@ def test_counts_and_gate_set():
            for t in TOOLS}
     assert {n for n, args in mcp.items()
             if "min_strength" in args} == {
-        "showproof_check", "showproof_fix", "showproof_lint"}
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint"}
 
 
 def test_every_help_renders_and_gate_wording_true():
@@ -291,8 +293,8 @@ def test_strength_anchors():
         assert proof_strength(load_claim(junk))["score"] == 74
     assert proof_strength(load_claim(os.path.join(
         ROOT, "examples/self-proof/claim.json")))["score"] == 90
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(parse_claim(template))["score"] == 49
         filled = json.loads(re.sub(

@@ -1,0 +1,98 @@
+{
+  "orders": [
+    {
+      "order_id": "A-100",
+      "customer": "Alice Smith",
+      "total_due": "29.02",
+      "paid": "29.02",
+      "balance": "0.00",
+      "status": "paid"
+    },
+    {
+      "order_id": "A-101",
+      "customer": "Bob Jones",
+      "total_due": "1302.00",
+      "paid": "1000.00",
+      "balance": "302.00",
+      "status": "partial"
+    },
+    {
+      "order_id": "A-102",
+      "customer": "Carol White",
+      "total_due": "66.54",
+      "paid": "70.00",
+      "balance": "-3.46",
+      "status": "overpaid"
+    },
+    {
+      "order_id": "A-105",
+      "customer": "Alice Smith",
+      "total_due": "32.55",
+      "paid": "0.00",
+      "balance": "32.55",
+      "status": "unpaid"
+    },
+    {
+      "order_id": "A-106",
+      "customer": "Frank Moore",
+      "total_due": "32.55",
+      "paid": "32.55",
+      "balance": "0.00",
+      "status": "paid"
+    },
+    {
+      "order_id": "A-107",
+      "customer": "Grace Lee",
+      "total_due": "10.84",
+      "paid": "0.00",
+      "balance": "10.84",
+      "status": "unpaid"
+    }
+  ],
+  "totals": {
+    "active_orders": 6,
+    "cancelled_orders": 2,
+    "gross_due": "1473.50",
+    "collected": "1131.57",
+    "outstanding": "341.93",
+    "orphan_payments": 2,
+    "orphan_amount": "62.00"
+  },
+  "customers": [
+    {
+      "customer": "Alice Smith",
+      "orders": 2,
+      "due": "61.57",
+      "paid": "29.02",
+      "balance": "32.55"
+    },
+    {
+      "customer": "Bob Jones",
+      "orders": 1,
+      "due": "1302.00",
+      "paid": "1000.00",
+      "balance": "302.00"
+    },
+    {
+      "customer": "Carol White",
+      "orders": 1,
+      "due": "66.54",
+      "paid": "70.00",
+      "balance": "-3.46"
+    },
+    {
+      "customer": "Frank Moore",
+      "orders": 1,
+      "due": "32.55",
+      "paid": "32.55",
+      "balance": "0.00"
+    },
+    {
+      "customer": "Grace Lee",
+      "orders": 1,
+      "due": "10.84",
+      "paid": "0.00",
+      "balance": "10.84"
+    }
+  ]
+}

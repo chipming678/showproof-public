@@ -582,8 +582,8 @@ def test_anchors():
     if os.path.exists(junk30_path):
         junk30 = proof_strength(load_claim(junk30_path))
         assert junk30["score"] == 74, junk30
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

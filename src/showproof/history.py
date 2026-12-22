@@ -199,9 +199,59 @@ def _validate_limit(limit) -> None:
             f"limit must be an int or None, got {type(limit).__name__}")
 
 
+def _input_lock_record(claim: dict, results: list):
+    """The lock this run actually judged, for the history entry.
+
+    Prefer the input-lock result's evidence (it captures the
+    reviewer/CI environment form, which the claim itself may
+    not mention); fall back to the claim's own pin when the run
+    errored before a lock result existed. Digest + input paths
+    + status only -- never the manifest path or the name of
+    the environment variable that held it."""
+    evidence = None
+    status = None
+    for result in results or []:
+        if isinstance(result, dict) \
+                and result.get("type") == "input-lock":
+            # A post-writer re-verification appends a second
+            # entry; the failing/latest one is the verdict the
+            # history must record, not the earlier PASS.
+            if isinstance(result.get("evidence"), dict):
+                evidence = result["evidence"]
+            status = result.get("status") or (
+                "pass" if result.get("passed") else "fail")
+            if status != "pass":
+                break
+    lock = claim.get("input_lock") if isinstance(claim, dict) \
+        else None
+    if evidence is None and not isinstance(lock, dict):
+        return None
+    digest = None
+    inputs = []
+    if evidence:
+        digest = evidence.get("manifest_sha256")
+        inputs = [entry.get("path") for entry in
+                  evidence.get("inputs") or []
+                  if isinstance(entry, dict)
+                  and isinstance(entry.get("path"), str)]
+    if not digest and isinstance(lock, dict):
+        digest = lock.get("manifest_sha256")
+    if not inputs and isinstance(lock, dict):
+        inputs = [path for path in lock.get("inputs") or []
+                  if isinstance(path, str)]
+    if not isinstance(digest, str) \
+            or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+        digest = None
+    if digest is None and not inputs and status is None:
+        return None
+    return {"manifest_sha256": digest, "inputs": inputs,
+            "status": status or "unverified"}
+
+
 def make_entry(claim: dict, results: list, claim_path: str = "",
                source: str = "check", min_strength=None) -> dict:
     summary = summarize(claim, results, min_strength=min_strength)
+    lock_record = _input_lock_record(claim, results)
     total = summary["total"]
     # Task/names arrive bounded from summarize(); the claim path
     # and source are caller strings, so bound the recorded entry
@@ -235,6 +285,20 @@ def make_entry(claim: dict, results: list, claim_path: str = "",
         # one later (report.LIGHT_NON_CLAIM).
         **({"mode": summary["mode"]}
            if summary.get("mode") else {}),
+        # The pre-work lock this verdict was judged under, so
+        # a later run that quietly drops or re-pins the lock is
+        # visible in the log/trend, not just in a claim diff.
+        **({"input_lock": lock_record} if lock_record else {}),
+        # Requirements coverage counts, when declared, so a
+        # PARTIAL entry stays explainable (and derivable) in
+        # the log; not_declared entries carry nothing extra.
+        **({"requirements": {
+            key: summary["requirements"].get(key)
+            for key in ("declared", "status", "total",
+                        "proven", "failed", "not_proven",
+                        "undeclared_claims", "errored_claims")}}
+           if (summary.get("requirements") or {}).get("declared")
+           else {}),
         "source": source,
         "checks": [
             {"type": r.get("type"),
@@ -969,16 +1033,42 @@ def _derived_verdict(entry: dict, outcomes=_OUTCOMES_UNSET):
     deriving PASS from the checks alone turned a gate-failed run
     green in `log`/trend and flagged the honest entry inconsistent."""
     gate, _malformed = _strength_gate(entry)
-    if gate is not None and not gate["passed"]:
-        return "FAIL"
     if outcomes is _OUTCOMES_UNSET:
         outcomes = _check_outcomes(entry)
     if outcomes is None:
         outcomes = _counts(entry)
+    # Requirements coverage forces the verdict before the gate:
+    # summarize verdicts PARTIAL (gate recorded beside it) when
+    # every real check passes but a requirement is NOT PROVEN,
+    # and not_proven > 0 never derives PASS -- including a
+    # hand-edited entry whose requirement FAIL rows were
+    # stripped so the surviving checks all pass, and a
+    # counts-only entry (failed == 0 in the block says no real
+    # check failed). A failed/invalid block is FAIL even when
+    # the surviving check list passes.
+    from .requirements import receipt_block_verdict
+    req = entry.get("requirements")
+    checks = entry.get("checks")
+    if isinstance(checks, list) and checks:
+        real = [c for c in checks if isinstance(c, dict)
+                and c.get("type") != "requirement"]
+        real_pass = bool(real) and all(
+            c.get("status") == "pass" for c in real)
+    elif isinstance(req, dict):
+        real_pass = req.get("failed") == 0
+    else:
+        real_pass = False
+    forced = receipt_block_verdict(req, real_pass)
+    if forced is not None:
+        return forced
+    if gate is not None and not gate["passed"]:
+        return "FAIL"
     if outcomes is None:
         return None
     passed, total = outcomes
-    return "PASS" if total and passed == total else "FAIL"
+    if total and passed == total:
+        return "PASS"
+    return "FAIL"
 
 
 def _entry_verdict(entry: dict, outcomes=_OUTCOMES_UNSET) -> str:
@@ -1120,7 +1210,8 @@ def _inconsistent(entry: dict, outcomes=_OUTCOMES_UNSET,
             and _version_text(entry) is None:
         return True
     if "verdict" in entry \
-            and entry.get("verdict") not in ("PASS", "FAIL"):
+            and entry.get("verdict") not in ("PASS", "FAIL",
+                                             "PARTIAL"):
         return True
     if "checks" in entry:
         if check_map is _OUTCOMES_UNSET:
@@ -1140,7 +1231,8 @@ def _inconsistent(entry: dict, outcomes=_OUTCOMES_UNSET,
         outcomes = _check_outcomes(entry)
     derived = _derived_verdict(entry, outcomes)
     raw = _scalar_text(entry.get("verdict")).strip().upper()
-    if derived and raw in ("PASS", "FAIL") and raw != derived:
+    if derived and raw in ("PASS", "FAIL", "PARTIAL") \
+            and raw != derived:
         return True
     passed = _int_or_none(entry.get("passed"))
     total = _int_or_none(entry.get("total"))
@@ -1161,6 +1253,19 @@ def _inconsistent(entry: dict, outcomes=_OUTCOMES_UNSET,
         if recomputed is not None and round(score) != recomputed:
             return True
     if "proof_strength" in entry and _strength(entry) is None:
+        return True
+    # Requirements block vs verdict/counts/checks/strength: a
+    # PASS entry whose own block says not_proven > 0, counts
+    # that do not sum, a status contradicting the counts, or
+    # strength above the partial cap is hand-edited -- trend
+    # flags it and the regression gate refuses it, exactly as
+    # compare does for receipts.
+    from .requirements import validate_receipt_block
+    if validate_receipt_block(
+            entry.get("requirements"),
+            checks=entry.get("checks")
+            if isinstance(entry.get("checks"), list) else None,
+            strength_score=_strength(entry)) is not None:
         return True
     if _strength_gate(entry)[1]:
         return True

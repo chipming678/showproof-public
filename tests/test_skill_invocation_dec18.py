@@ -26,13 +26,12 @@ COMMANDS = _read("skills/showproof/recipes/commands.md")
 def test_core_invocation_picked_once_for_every_command():
     # Dec 22 readability rewrite wording; same pins.
     assert "for EVERY command; never mix" in CORE
-    assert "Bare `showproof` is a placeholder" in CORE
-    assert "pick one exact form" in CORE
+    assert "Bare `showproof` = placeholder" in CORE
+    assert "one exact form" in CORE
     assert "PYTHONPATH=... python3 -m showproof" in CORE
     # Fallback that works becomes the invocation, final check too.
-    assert "first working exact form stays for every later " \
-        "command, check included" in CORE
-    assert "Bare `showproof` not given? Never use it" in CORE
+    assert "sticky Python, ALL commands" in CORE
+    assert "Form not given? Never bare" in CORE
 
 
 def test_recipes_repeat_chosen_invocation_placeholder():
@@ -51,7 +50,7 @@ def test_recipes_repeat_chosen_invocation_placeholder():
 def test_explicit_mkdir_cd_working_directory():
     for text in (CORE, WORKFLOW, COMMANDS):
         assert "mkdir -p <workdir> && cd <workdir>" in text
-    assert "Set workdir first, stay there" in CORE
+    assert "## Step 1. Set the workdir" in CORE
     assert "run every command from it" in WORKFLOW
 
 
@@ -59,7 +58,7 @@ def test_init_claim_edited_in_place_never_overwritten():
     assert "Edit in place:" in CORE
     assert "never overwrite it with a hand-written claim" in CORE
     assert "never re-run `init` over it" in CORE
-    assert "claim exists: edit it" in CORE
+    assert "refusal=exists, edit" in CORE
     assert "Edit the init-generated `claim.json` in place: never " \
         "overwrite it" in WORKFLOW
     assert "`--force` discards your edits" in WORKFLOW
@@ -68,22 +67,25 @@ def test_init_claim_edited_in_place_never_overwritten():
 
 
 def test_create_before_lint_order_everywhere():
-    assert "create -> lint -> interrogate -> check" in \
-        WORKFLOW.lower()
-    # Dec 22 lighter route: doctor/init conditional, but
-    # lint -> interrogate -> check order is unchanged.
+    assert "create -> prove" in WORKFLOW.lower()
+    assert "lint -> interrogate -> check" in WORKFLOW.lower()
+    # Dec 22 prove route: doctor/init conditional, lint ->
+    # interrogate -> check order inside one prove command.
     assert "Doctor only when it can change something" in CORE
-    assert "Template fits" in CORE
+    assert "Claim skeleton first" in CORE
     assert "Lint + interrogate = one pre-check stage" in CORE
-    assert "Follow each `next:`" in CORE
-    assert "never lint a claim pointing at files that do not " \
+    assert "Typed PASS/DONE is not a verdict" in CORE
+    assert "never prove a claim pointing at files that do not " \
         "exist yet" in WORKFLOW
-    assert "bounds from real files" in CORE
+    assert "bounds real" in CORE
 
 
 def test_command_sequence_lint_interrogate_check_in_order():
+    # Prove is the route command; lint/interrogate follow as
+    # diagnosis only, in stage order.
     for text in (CORE, WORKFLOW):
+        prove = text.index(
+            "showproof prove claim.json --bundle evidence/")
         lint = text.index("showproof lint claim.json")
         interrogate = text.index("showproof interrogate claim.json")
-        check = text.index("showproof check claim.json --min-strength 80 --bundle")
-        assert lint < interrogate < check
+        assert prove < lint < interrogate

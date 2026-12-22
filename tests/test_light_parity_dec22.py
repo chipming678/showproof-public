@@ -32,14 +32,38 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 SRC = os.path.join(ROOT, "src")
 
 
+def _git_commit_all(tmp_path):
+    for argv in (["init", "-q"],
+                 ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"],
+                 ["add", "-A"],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "pre-fix"]):
+        subprocess.run(["git", "-C", str(tmp_path), *argv],
+                       check=True, capture_output=True)
+
+
 def _strong_claim(tmp_path):
+    """Filled light shape: needle + 3 cases, red/green vs git.
+
+    Pre-fix module committed; fix left uncommitted, so the
+    same tests FAIL on HEAD and PASS on the fix."""
     (tmp_path / "module.py").write_text(
         "def parse_widget_header(raw):\n"
-        "    return raw.strip().lower()\n" + "# padding\n" * 30)
+        "    return raw\n" + "# padding\n" * 30)
     (tmp_path / "test_widget.py").write_text(
         "from module import parse_widget_header\n\n\n"
         "def test_header():\n"
-        "    assert parse_widget_header(' X ') == 'x'\n")
+        "    assert parse_widget_header(' X ') == 'x'\n\n\n"
+        "def test_upper():\n"
+        "    assert parse_widget_header('ABC') == 'abc'\n\n\n"
+        "def test_mixed():\n"
+        "    assert parse_widget_header(' Mixed ') == 'mixed'\n")
+    _git_commit_all(tmp_path)
+    (tmp_path / "module.py").write_text(
+        "def parse_widget_header(raw):\n"
+        "    return raw.strip().lower()\n" + "# padding\n" * 30)
     claim = {
         "task": "Fix widget header parsing",
         "claim": "Changed file carries the fix, targeted tests "
@@ -55,7 +79,7 @@ def _strong_claim(tmp_path):
                         "test_widget.py -q",
              "stdout_contains": "passed",
              "stdout_not_contains": "Traceback",
-             "min_tests_passed": 1, "max_tests_skipped": 0,
+             "min_tests_passed": 3, "max_tests_skipped": 0,
              "timeout": 120},
         ],
     }
@@ -68,12 +92,19 @@ def _weak_claim(tmp_path):
     # Light-shaped (file + command) but weak, so the exact-50
     # gate FAILs it; a full check PASSes with no gate.
     (tmp_path / "a.txt").write_text("hi\n")
+    (tmp_path / "test_a.py").write_text(
+        "def test_a():\n    assert True\n\n\n"
+        "def test_b():\n    assert 1 + 1 == 2\n\n\n"
+        "def test_c():\n    assert 'x'.upper() == 'X'\n")
+    # Light-shaped (>=3 cases, needle, no skips) but weak:
+    # no freshness bound, thin needle -> strength < 50.
     claim = {"task": "weak", "checks": [
         {"type": "file", "name": "exists", "path": "a.txt",
-         "exists": True},
-        {"type": "command", "name": "noop",
-         "command": f"{sys.executable} -c \"print(1)\"",
-         "expect_exit": 0}]}
+         "contains": "hi"},
+        {"type": "command", "name": "tests",
+         "command": f"{sys.executable} -m pytest test_a.py -q",
+         "expect_exit": 0, "min_tests_passed": 3,
+         "max_tests_skipped": 0}]}
     path = tmp_path / "claim.json"
     path.write_text(json.dumps(claim))
     return str(path)

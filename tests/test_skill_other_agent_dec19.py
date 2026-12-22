@@ -31,8 +31,9 @@ class OtherAgentGaps(unittest.TestCase):
 
     def test_min_strength_80_default_check(self):
         self.assertIn(
-            "check claim.json --min-strength 80 --bundle evidence/",
+            "prove claim.json --bundle evidence/",
             self.core)
+        self.assertIn("gate 80 default", self.core)
         self.assertIn("`--min-strength 80` always on the final check",
                       self.core)
 

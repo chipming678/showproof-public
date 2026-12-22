@@ -388,8 +388,8 @@ def test_missing_and_unknown_args_exit_codes(capsys, argv, expected):
 
 @pytest.mark.parametrize("sub", ["doctor", "check", "fix", "watch",
                                  "init", "verify-dir", "badge",
-                                 "explain", "lint", "interrogate", "log",
-                                 "compare", "pr-comment", "completions", "draft-claim"])
+                                 "explain", "lint", "interrogate", "prove", "log",
+                                 "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"])
 def test_every_subcommand_help_exits_0(capsys, sub):
     code, out, _ = run(capsys, [sub, "--help"])
     assert code == 0

@@ -52,6 +52,7 @@ BASE = {
          "not_contains": ["TODO"]},
         {"type": "file", "name": "tests",
          "path": "tests/test_backup.py", "min_bytes": 300,
+         "sha256": "a" * 64,  # pinned: runner anchors
          "contains": ["TestBackupTool", "test_initial_backup",
                       "test_rerun_skipped"]},
         {"type": "file", "name": "manifest",
@@ -249,8 +250,8 @@ def test_skill_recipe_final3_byte_neutral():
     core_path = os.path.join(ROOT, "skills/showproof/SKILL.md")
     code_path = os.path.join(
         ROOT, "skills/showproof/recipes/code.md")
-    assert os.path.getsize(core_path) == 8881
-    assert os.path.getsize(code_path) == 5190
+    assert os.path.getsize(core_path) == 8997
+    assert os.path.getsize(code_path) == 8170
     core = _flat("skills/showproof/SKILL.md")
     code = _flat("skills/showproof/recipes/code.md")
     for text in (core, code):

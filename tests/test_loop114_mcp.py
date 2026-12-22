@@ -239,7 +239,7 @@ def test_archive_builtin_fails_closed(tmp_path):
 
 def test_tool_schema_matches_engine():
     assert [t["name"] for t in mcp.TOOLS] == [
-        "showproof_check", "showproof_fix",
+        "showproof_check", "showproof_prove", "showproof_fix",
         "showproof_lint", "showproof_explain",
         "showproof_compare"]
     for tool in mcp.TOOLS:
@@ -260,7 +260,9 @@ def test_tool_schema_matches_engine():
     assert set(mcp._INLINE_CLAIM_SCHEMA["properties"]) == \
         set(claim_schema["properties"]) == {
             "$schema", "task", "claim", "id", "agent", "include",
-            "max_age_seconds", "checks", "fixed_from"}
+            "max_age_seconds", "checks", "fixed_from",
+            "input_lock", "requirements",
+            "requirement_map"}
     assert mcp._INLINE_CLAIM_SCHEMA["additionalProperties"] is False
 
 

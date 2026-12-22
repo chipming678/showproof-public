@@ -13,12 +13,24 @@ HOOK = (
 )
 
 
-def _fake_showproof(tmp_path: Path, exit_code: int) -> Path:
+def _fake_showproof(tmp_path: Path, exit_code: int,
+                    receipt: str = "") -> Path:
     script = tmp_path / "fake-showproof"
+    write = ""
+    if receipt:
+        saved = tmp_path / "saved-receipt.json"
+        saved.write_text(receipt)
+        write = (
+            "while [ $# -gt 0 ]; do\n"
+            "  if [ \"$1\" = --receipt-out ]; then out=$2; fi\n"
+            "  shift\n"
+            "done\n"
+            f"cp {saved} \"$out\"\n")
     script.write_text(
         "#!/bin/bash\n"
         'echo "fake verdict output"\n'
-        f"exit {exit_code}\n"
+        + write
+        + f"exit {exit_code}\n"
     )
     script.chmod(0o755)
     return script
@@ -41,11 +53,45 @@ def _run(tmp_path: Path, payload: dict, env_extra: dict) -> subprocess.Completed
 
 
 def test_passing_claim_lets_agent_stop(tmp_path):
-    (tmp_path / "claim.json").write_text("{}")
+    # Recheck validates the receipt prove leaves behind, so
+    # the fake writes a real-shaped PASS receipt for the claim.
+    import importlib.util
+    from datetime import datetime, timezone
+    (tmp_path / "out.txt").write_text("hello\n")
+    claim = {"task": "write out.txt", "checks": [
+        {"type": "file", "name": "out exists", "path": "out.txt",
+         "contains": "hello"}]}
+    (tmp_path / "claim.json").write_text(json.dumps(claim))
+    core = HOOK.parent / "showproof_stop_hook.py"
+    spec = importlib.util.spec_from_file_location("hook", core)
+    hook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hook)
+    receipt = {
+        "receipt_version": 1, "verdict": "PASS", "passed": 1,
+        "total": 1,
+        "checked_at": datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"),
+        "claim_hash": hook.claim_hash(claim),
+        "proof_strength": {"score": 83},
+        "strength_gate": {"min_strength": 80, "score": 83,
+                          "passed": True},
+        "route": {"command": "prove", "min_strength": 80,
+                  "stages": {
+                      "lint": {"status": "pass", "errors": 0},
+                      "interrogate": {"status": "pass", "risks": 0,
+                                      "attacks_run": 2,
+                                      "attacks_survived": 2},
+                      "check": {"status": "pass", "passed": 1,
+                                "total": 1}}},
+        "checks": [{"type": "file", "name": "out exists",
+                    "status": "pass", "passed": True}],
+    }
     result = _run(
-        tmp_path, {}, {"SHOWPROOF_BIN": str(_fake_showproof(tmp_path, 0))}
+        tmp_path, {},
+        {"SHOWPROOF_BIN": str(_fake_showproof(
+            tmp_path, 0, receipt=json.dumps(receipt)))},
     )
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
 
 
 def test_failing_claim_blocks_stop_with_reason(tmp_path):

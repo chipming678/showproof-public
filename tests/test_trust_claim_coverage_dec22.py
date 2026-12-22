@@ -64,6 +64,13 @@ COVERED_CHECKS = [
 def _with(checks):
     claim = copy.deepcopy(CLAIM)
     claim["checks"] = checks
+    # Anchor rule: pin the runner's test files, else cap 79
+    # would mask the coverage-cap behaviour under test.
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_password_reset.py",
+                   "tests/test_app.py"]}
     return claim
 
 
@@ -125,6 +132,9 @@ def test_paraphrase_synonyms_and_stemming_cover():
                 "with secure cookies",
         "claim": "Signed-in users stay authenticated after restart",
         "max_age_seconds": 3600,
+        "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                       "manifest_sha256": "b" * 64,
+                       "inputs": ["tests/test_auth.py"]},
         "checks": [
             {"type": "command",
              "command": "python3 -m pytest tests/test_auth.py "
@@ -216,8 +226,15 @@ def test_receipt_labels_shallow_pass():
         in non_claims
     assert "password" in non_claims
     compact = compact_summary(copy.deepcopy(CLAIM), results)
-    assert compact["proof_strength"] == {"score": 74,
-                                         "grade": "moderate"}
+    # Compact carries the cap reason + exact fix (prove-loop
+    # fix): a capped score must not read as merely weak.
+    assert compact["proof_strength"]["score"] == 74
+    assert compact["proof_strength"]["grade"] == "moderate"
+    assert compact["proof_strength"]["cap"]["points"] == 74
+    assert compact["proof_strength"]["cap"]["reason"] == \
+        "claim terms not covered by checks"
+    assert "assert on the claimed work itself" in \
+        compact["proof_strength"]["cap"]["fix"]
 
 
 def test_receipt_labels_shallow_pass_below_cap():
@@ -443,6 +460,9 @@ def test_plural_claim_terms_match_singular_checks():
                 "package archives for download",
         "claim": "Images render in messages, archives download",
         "max_age_seconds": 3600,
+        "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                       "manifest_sha256": "b" * 64,
+                       "inputs": ["tests/test_image_message.py"]},
         "checks": [
             {"type": "command",
              "command": "python3 -m pytest "
@@ -469,6 +489,9 @@ def test_plural_claim_terms_match_singular_checks():
                 "restart for authenticated sessions",
         "claim": "Cookies and settings survive restart",
         "max_age_seconds": 3600,
+        "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                       "manifest_sha256": "b" * 64,
+                       "inputs": ["tests/test_auth.py"]},
         "checks": [
             {"type": "command",
              "command": "python3 -m pytest tests/test_auth.py "

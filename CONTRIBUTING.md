@@ -31,6 +31,7 @@ shard and across all shards:
 ```bash
 python3 scripts/run_tests_sharded.py . --shards 8
 python3 scripts/skip_reasons.py --check   # static audit, runs nothing
+python3 scripts/clean_install_smoke.py    # wheel -> clean venv -> run elsewhere
 python3 scripts/skip_reasons.py --from-log ~/.cache/test-shards-showproof/shard-*.log
 ```
 
@@ -42,26 +43,38 @@ reason must name the missing capability (`"mkfifo unavailable on
 this platform"`, not `"no mkfifo"`; `"POSIX signals required"`, not
 `"signals"`), so reasons aggregate instead of fragmenting.
 
-CI is lean on push/PR: Ubuntu × Python 3.10 (floor) + 3.13 only —
-2 jobs. The full matrix (Ubuntu/macOS/Windows × Python 3.10–3.14),
-the end-to-end smoke claim (real video + file + command checks, and
-a false claim that must fail), the shipped examples verified in the
-fresh checkout, the composite-action job, and the packaging job
-(sdist + wheel build, leaked-junk check, installed wheel run from a
-clean venv) run on a manual `workflow_dispatch` ("Run workflow")
-instead. A newer run cancels the superseded run on the same ref,
-and every job is capped at 15 minutes.
+CI is lean on push/PR: Ubuntu × Python 3.10 (floor) + 3.13, each
+split into 4 parallel test shards (8 jobs, 30-minute cap each),
+plus the cheap smoke and packaging jobs on every push/PR — the
+end-to-end smoke claim (real video + file + command checks, a
+false claim that must fail, the shipped examples verified in the
+fresh checkout) and the packaging job (sdist + wheel build,
+leaked-junk check, installed wheel/sdist run from a clean venv),
+one Ubuntu job each, capped at 15 minutes. The full matrix
+(Ubuntu/macOS/Windows × Python 3.10–3.14, unsharded, 90-minute
+cap) and the composite-action job run on a manual
+`workflow_dispatch` ("Run workflow") instead.
+`scripts/clean_install_smoke.py` is that packaging receipt
+locally, before you push: it builds the wheel, installs it into
+a fresh venv with `--no-index`, and runs the installed entry
+points from another directory (true claim must pass, false claim
+must fail) — run it before a release or after touching packaging
+or the module layout, since an editable install cannot see a
+module missing from the wheel. A newer run cancels the
+superseded run on the same ref.
 
 Why: on a private repo GitHub bills Linux 1×, Windows 2×, macOS
 10×, each job rounded up to a whole minute. A lean push costs
-2 × T billed minutes (T = one test job; ~10 if T=5, hard cap 30).
-The old every-push shape — 15 test jobs plus smoke/action/package —
-cost 65 × T + 3 Ubuntu jobs (~334 if T=5). Run the manual full
-matrix before a release or when touching platform-specific code.
-On a public repo standard runners are free either way; lean is
-then just faster signal. (Lean CI was applied 2026-12-21; it was
-formerly the prepared-but-unapplied `scripts/lean-ci.patch`, now
-removed.)
+8 × S + smoke + package billed minutes (S = one shard job;
+hard cap 270 if every job hangs to its timeout). The old
+every-push shape — 15 unsharded test jobs plus
+smoke/action/package — cost 65 × T + 3 Ubuntu jobs (T = one
+unsharded test job). Run the manual full matrix before a
+release or when touching platform-specific code. On a public
+repo standard runners are free either way; lean is then just
+faster signal. (Lean CI was applied 2026-12-21; it was formerly
+the prepared-but-unapplied `scripts/lean-ci.patch`, now removed;
+smoke/package moved to every push/PR 2026-12-22.)
 
 Quick sanity checks that should pass in any checkout:
 

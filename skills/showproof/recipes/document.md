@@ -3,6 +3,9 @@
 With core SKILL.md. `python3` = sticky Python (Windows: probed
 winner (`"python tools/recount.py ..."`); `python3` often a Microsoft Store stub). Forward slashes in paths.
 
+
+Sequence: inspect + lock inputs first turn — no deliverable/claim writes that same turn, never write seed. Build/run/read output, then fill checks; one check per requirement + anchor. Slots in examples: `input_lock`, `requirements`/`requirement_map` 1:1, `consistent_values` per number (value from locked input/recount).
+
 ## Claim examples
 
 Document task:
@@ -12,8 +15,26 @@ Document task:
   "task": "Write the Q4 revenue report",
   "claim": "Q4 report exists with summary, revenue table, and risks, and its numbers agree with the data",
   "max_age_seconds": 86400,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "inputs": ["data/revenue.csv"]},
+  "requirements": [
+    {"id": "R1", "text": "Report sections and numbers agree with locked data"},
+    {"id": "R2", "text": "Report source file is substantial"},
+    {"id": "R3", "text": "Revenue line is present"},
+    {"id": "R4", "text": "Locked source is pinned"},
+    {"id": "R5", "text": "Report data total is exact"},
+    {"id": "R6", "text": "Anchor recount from locked data agrees"}],
+  "requirement_map": [
+    {"id": "R1", "checks": ["report sections+numbers"]},
+    {"id": "R2", "checks": ["report file"]},
+    {"id": "R3", "checks": ["revenue line"]},
+    {"id": "R4", "checks": ["locked source pin"]},
+    {"id": "R5", "checks": ["report data"]},
+    {"id": "R6", "checks": ["anchor recount"]}],
   "checks": [
-    {"type": "document", "path": "reports/q4.pdf", "min_pages": 3,
+    {"type": "document", "name": "report sections+numbers",
+     "path": "reports/q4.pdf", "min_pages": 3,
      "contains": ["Summary", "Risks", "Revenue rose on renewals"],
      "consistent_values": [
        {"label": "Revenue", "files": ["reports/q4.md", "README.md",
@@ -26,17 +47,17 @@ Document task:
      "sections": ["Summary", "Results", "Risks"],
      "min_words": 800, "no_placeholders": true,
      "min_tables": 1, "tables_non_empty": true},
-    {"type": "file", "path": "reports/q4.md", "min_bytes": 3000,
+    {"type": "file", "name": "report file", "path": "reports/q4.md", "min_bytes": 3000,
      "contains": ["## Summary", "## Risks",
                   "Revenue rose on renewals"],
      "not_contains": ["TODO", "Lorem ipsum"]},
-    {"type": "text", "path": "reports/q4.md",
+    {"type": "text", "name": "revenue line", "path": "reports/q4.md",
      "regex": "Revenue[^0-9]*\\$128,400"},
-    {"type": "file", "path": "data/revenue.csv",
+    {"type": "file", "name": "locked source pin", "path": "data/revenue.csv",
      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
-    {"type": "json", "path": "reports/q4-data.json",
+    {"type": "json", "name": "report data", "path": "reports/q4-data.json",
      "key": "revenue.total", "equals": 128400},
-    {"type": "command",
+    {"type": "command", "name": "anchor recount",
      "command": "python3 tools/recount.py data/revenue.csv reports/q4-data.json",
      "expect_exit": 0,
      "stdout_contains": ["revenue recount: 128400",
@@ -61,11 +82,42 @@ Research: add `"citations": {"min": 2, "quotes": [{"url": "https://...", "quote"
 Data task:
 
 ```json
-{"type": "data", "path": "out/revenue.csv", "min_rows": 1000,
- "max_age_seconds": 86400,
- "columns": ["id", "name", "revenue"], "no_nulls_in": ["id", "revenue"],
- "column_types": {"id": "int", "revenue": "number"},
- "not_contains": ["REPLACE_ME", "Lorem ipsum"]}
+{
+  "task": "Export the revenue dataset",
+  "claim": "Export shape, summary, README numbers and recount agree with the locked input",
+  "max_age_seconds": 86400,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "inputs": ["data/revenue.csv"]},
+  "requirements": [
+    {"id": "R1", "text": "Export columns, types and rows are claimed shape"},
+    {"id": "R2", "text": "Summary row count is exact"},
+    {"id": "R3", "text": "README numbers agree with summary"},
+    {"id": "R4", "text": "Anchor recount from locked input agrees"}],
+  "requirement_map": [
+    {"id": "R1", "checks": ["export shape"]},
+    {"id": "R2", "checks": ["summary rows"]},
+    {"id": "R3", "checks": ["README numbers"]},
+    {"id": "R4", "checks": ["anchor recount"]}],
+  "checks": [
+    {"type": "data", "name": "export shape", "path": "out/revenue.csv",
+     "min_rows": 1000, "columns": ["id", "name", "revenue"],
+     "no_nulls_in": ["id", "revenue"],
+     "column_types": {"id": "int", "revenue": "number"}},
+    {"type": "json", "name": "summary rows", "path": "out/summary.json",
+     "key": "rows", "equals": 1000},
+    {"type": "document", "name": "README numbers", "path": "README.md",
+     "min_length": 500, "min_words": 100, "no_placeholders": true,
+     "contains": ["Rows exported", "Revenue export"],
+     "consistent_values": [
+       {"label": "Rows", "files": ["out/summary.json",
+         "out/summary.txt"], "value": 1000}]},
+    {"type": "command", "name": "anchor recount",
+     "command": "python3 tools/recount.py data/revenue.csv out/revenue.csv",
+     "expect_exit": 0, "stdout_contains": ["rows recount: 1000", "mismatch: 0"],
+     "stderr_not_contains": ["Traceback", "mismatch"]}
+  ]
+}
 ```
 
 Packaged artifact (zip/tar):

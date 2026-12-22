@@ -14,7 +14,7 @@ broken-degraded blocking, compare gate help omitted stripped
 strength / missing-or-future checked_at, lint gate help claimed
 checks pass and a receipt records it.
 
-Counts: 15 types, 6 templates, 5 MCP tools, 15 subcommands,
+Counts: 15 types, 6 templates, 6 MCP tools, 17 subcommands,
 gate check/verify-dir/lint/fix/badge/watch, MCP min_strength
 check/fix/lint. Anchors exact. OWNER 13. Self-proof stale note
 verified only, bundle NOT regenerated (quiesced-load item).
@@ -40,9 +40,11 @@ from showproof.templates import TEMPLATE_NAMES, _TEMPLATES  # noqa
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]
-GATE = {"check", "verify-dir", "lint", "fix", "badge", "watch"}
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim",
+               "lock-inputs"]
+GATE = {"check", "prove", "verify-dir", "lint", "fix",
+         "badge", "watch"}
 
 
 def _read(rel):
@@ -76,7 +78,7 @@ def test_counts_gate_and_mcp_gate():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web", "api",
                                      "document", "data"]
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     subs = _subs()
     assert list(subs.choices) == SUBCOMMANDS
@@ -87,15 +89,15 @@ def test_counts_gate_and_mcp_gate():
     mcp = {t["name"]: set(t["inputSchema"]["properties"])
            for t in TOOLS}
     assert {n for n, a in mcp.items() if "min_strength" in a} == {
-        "showproof_check", "showproof_fix", "showproof_lint"}
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint"}
     spec = _flat("SPEC.md")
     assert "Check types (15):" in spec
-    assert "CLI (15 subcommands):" in spec
+    assert "CLI (17 subcommands):" in spec
     assert "Init templates (6): code, video, web, api, " \
            "document, data" in spec
-    assert ("`--min-strength` gate on check, verify-dir, lint, "
-            "fix, badge, watch (watch reports FAIL, Ctrl-C "
-            "still exits 0).") in spec
+    assert ("`--min-strength` gate on check, prove "
+            "(default 80), verify-dir, lint, fix, badge, watch "
+            "(watch reports FAIL, Ctrl-C still exits 0).") in spec
 
 
 def test_doctor_claim_needs_matrix_matches_code():
@@ -285,8 +287,8 @@ def test_action_precommit_mcp_gate_surfaces():
     assert "id: showproof-lint" in hooks
     integrations = _flat("docs/integrations.md")
     assert "`--min-strength N` — proof-strength gate (0–100) " \
-           "on `check`, `verify-dir`, `lint`, `fix`, `badge`, " \
-           "and `watch`" in integrations
+           "on `check`, `prove` (default 80), `verify-dir`, " \
+           "`lint`, `fix`, `badge`, and `watch`" in integrations
     # No doctor surface in Action/pre-commit/MCP: none run it.
     assert "doctor --claim" not in action
     assert "doctor --claim" not in hooks
@@ -310,8 +312,8 @@ def test_anchors_owner_and_self_proof_stale_note():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(parse_claim(template))["score"] == 49
         filled = json.loads(re.sub(

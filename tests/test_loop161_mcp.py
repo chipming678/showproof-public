@@ -271,7 +271,7 @@ def test_initialize_negotiation_and_no_env_in_descriptions():
             "tools": {"listChanged": False}}
     assert SECRET.encode() not in raw
     names = [t["name"] for t in out[2]["result"]["tools"]]
-    assert names == ["showproof_check", "showproof_fix",
+    assert names == ["showproof_check", "showproof_prove", "showproof_fix",
                      "showproof_lint", "showproof_explain",
                      "showproof_compare"]
 

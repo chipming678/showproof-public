@@ -46,7 +46,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks  # noqa: E402
+from showproof import checks, checks_url  # noqa: E402
 from showproof.checks import run_check  # noqa: E402
 
 
@@ -352,7 +352,7 @@ def test_redirect_scheme_refused_in_safe_mode(base, monkeypatch):
         calls.append(host)
         return [(socket.AF_INET, ("127.0.0.1", port))]
 
-    monkeypatch.setattr(checks, "_resolve_public_addresses",
+    monkeypatch.setattr(checks_url, "_resolve_public_addresses",
                         fake_resolve)
     result = run_check(
         {"type": "url",
@@ -386,7 +386,7 @@ def test_safe_mode_revalidates_each_redirect_hop(base,
             return [(socket.AF_INET, ("127.0.0.1", port))]
         raise checks._blocked_network_error(host, "127.0.0.1")
 
-    monkeypatch.setattr(checks, "_resolve_public_addresses",
+    monkeypatch.setattr(checks_url, "_resolve_public_addresses",
                         fake_resolve)
     before = _count("/ok")
     result = run_check(
@@ -410,7 +410,7 @@ def test_safe_mode_address_fallback(base, monkeypatch):
         return [(socket.AF_INET, ("127.0.0.1", closed_port)),
                 (socket.AF_INET, ("127.0.0.1", port))]
 
-    monkeypatch.setattr(checks, "_resolve_public_addresses",
+    monkeypatch.setattr(checks_url, "_resolve_public_addresses",
                         fake_resolve)
     result = run_check(
         {"type": "url",

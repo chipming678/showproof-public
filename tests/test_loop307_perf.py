@@ -31,7 +31,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, visual  # noqa: E402
+from showproof import checks, checks_video, visual  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     not all(shutil.which(t) for t in ("ffmpeg", "ffprobe")),
@@ -41,7 +41,9 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture(autouse=True)
 def _clear_caches():
     checks._FRAME_CACHE.clear()
-    checks._FRAME_CACHE_BYTES = 0
+    # The byte counter is checks_video's global (the cache dict
+    # itself is the same shared object through the re-export).
+    checks_video._FRAME_CACHE_BYTES = 0
     visual._DECODE_CACHE.clear()
     visual._DECODE_CACHE_BYTES = 0
     visual._METRICS_CACHE.clear()

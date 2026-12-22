@@ -46,41 +46,41 @@ ROOT = Path(__file__).resolve().parent.parent
 # overall; loaded-prompt budgets price what one task actually
 # loads (core bundle + one routed recipe).
 BUDGETS = {
-    "core": 8881,  # Dec 22 lint-trap: warnings-not-a-gate, paid by trims
-    "recipe:checks.md": 10719,  # own-checks anchor rule, Dec 22 merge
-    "recipe:code.md": 5190,  # provided-input rule, Dec 22
-    "recipe:commands.md": 3811,  # token-saver default line, Dec 22
-    "recipe:document.md": 9224,  # Dec 22 sweep: example pins provided input (sha256 + consistent tie)
+    "core": 8997,  # Dec 22 r3 merge: inspect+lock/build-first/pinned tests (<=9000)
+    "recipe:checks.md": 11462,  # Dec 22 requirements coverage rule
+    "recipe:code.md": 8170,  # Dec 22 r3-12 sequence slots in example
+    "recipe:commands.md": 4397,  # Dec 22 prove + light routes (measured)
+    "recipe:document.md": 12138,  # Dec 22 r3-12 sequence slots (document+data examples)
     "recipe:failure-recovery.md": 10473,
     "recipe:video.md": 8030,
-    "recipe:visual.md": 11307,
-    "recipe:workflow.md": 17425,  # Dec 22 lint-trap warnings-not-a-gate
-    "recipes_total": 76179,  # Dec 22 sweep: document example input pin
-    "template:code": 1549,
+    "recipe:visual.md": 11489,
+    "recipe:workflow.md": 17857,  # Dec 22 prove one-command route (measured)
+    "recipes_total": 84016,  # r3-12 sequence slots in code/document recipes
+    "template:code": 3166,  # +pinned-test check name (anchor)
     "template:video": 2328,
     "template:web": 2634,
     "template:api": 2583,
-    "template:document": 1255,
-    "template:data": 1538,
-    "templates_total": 11887,
+    "template:document": 2912,
+    "template:data": 3289,
+    "templates_total": 16908,
     # Receipt samples below, ratcheted at measured size. Saver
     # stdout is the real saver rendering (non-claims live in
     # the full receipt it points at) + the receipt-path line.
-    "receipt_terminal_plain": 774,
+    "receipt_terminal_plain": 916,  # +requirements-not-declared line/non-claim
     "receipt_compact_stdout": 141,
     "receipt_saver_stdout": 75,
-    "receipt_compact_json": 304,
-    "receipt_fail_terminal": 641,
+    "receipt_compact_json": 518,  # +requirements block (measured r3 merge)
+    "receipt_fail_terminal": 704,  # +requirements line
     "receipt_fail_compact": 275,
     "receipt_fail_saver": 229,
-    "receipt_fail_compact_json": 671,
+    "receipt_fail_compact_json": 891,  # +requirements block (measured)
     "receipt_weak_fail_compact": 184,
     "receipt_weak_fail_saver": 138,
-    "receipt_dup_fail_terminal": 473,
-    "receipt_dup_fail_compact_json": 348,
+    "receipt_dup_fail_terminal": 536,  # +requirements line
+    "receipt_dup_fail_compact_json": 568,  # +requirements block (measured)
     # Lint text: every fresh template (grouped REPLACE_ME
     # errors), a weak claim, and the clean strong sample.
-    "lint_templates_total": 5306,
+    "lint_templates_total": 4368,  # anchor: no repeated generic suggestions
     "lint_weak": 1023,  # Dec 22 lint-trap next line
     "lint_clean": 129,
 }
@@ -99,6 +99,10 @@ BUDGETS = {
 # does not vary by machine.
 SAMPLE_CLAIM = {
     "task": "log tool",
+    # Runner anchor: test files pinned (input_lock), else cap 79.
+    "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                   "manifest_sha256": "b" * 64,
+                   "inputs": ["tests/test_tool.py"]},
     "claim": "tool summarizes logs; README matches sample",
     "max_age_seconds": 3600,
     "checks": [
@@ -245,7 +249,8 @@ def receipt_sample(root=ROOT):
             task=claim_dict.get("task", ""),
             claim=claim_dict.get("claim", ""),
             checks=claim_dict.get("checks", []),
-            max_age_seconds=claim_dict.get("max_age_seconds"))
+            max_age_seconds=claim_dict.get("max_age_seconds"),
+            input_lock=claim_dict.get("input_lock"))
         warnings = explain.lint_claim(claim)
         text = explain.lint_text(claim, warnings) + "\n"
         return _bytes(text), text, warnings

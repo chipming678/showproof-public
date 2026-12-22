@@ -533,7 +533,7 @@ def test_huge_tool_name_echo_bounded():
 
 def test_tool_surface_descriptions_and_schemas_are_true():
     tools = {t["name"]: t for t in mcp.TOOLS}
-    assert set(tools) == {"showproof_check", "showproof_fix",
+    assert set(tools) == {"showproof_check", "showproof_prove", "showproof_fix",
                           "showproof_lint", "showproof_explain",
                           "showproof_compare"}
     for tool in tools.values():
@@ -549,7 +549,9 @@ def test_tool_surface_descriptions_and_schemas_are_true():
         "claim"]
     assert set(inline["properties"]) == {
         "$schema", "task", "claim", "id", "agent", "include",
-        "max_age_seconds", "checks", "fixed_from"}
+        "max_age_seconds", "checks", "fixed_from",
+            "input_lock", "requirements",
+            "requirement_map"}
 
 
 # ------------------------------------------------------------ anchors
@@ -567,8 +569,8 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

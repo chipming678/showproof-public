@@ -1,4 +1,4 @@
-"""Minimal MCP stdio server: showproof_check/fix/lint/explain/compare tools.
+"""Minimal MCP stdio server: showproof_check/prove/fix/lint/explain/compare tools.
 
 Implements the JSON-RPC subset MCP clients need (initialize, tools/list,
 tools/call) with no dependencies, so Claude Code / Codex / Cursor can gate
@@ -50,7 +50,7 @@ except Exception:  # standalone file load, no package context
 
 # Inline claim object as the engine validates it (claim.py
 # _parse_claim_data): advertising only {claim, checks} hid the
-# task/id/agent/$schema/fixed_from/max_age_seconds fields the
+# task/id/agent/$schema/fixed_from/input_lock/max_age_seconds fields the
 # server accepts, and no additionalProperties anywhere meant a
 # client could send typo'd arguments the schema called valid
 # and the server then rejected (schema drift = agent-facing lie).
@@ -65,10 +65,27 @@ _INLINE_CLAIM_SCHEMA = {
         "agent": {"type": "string"},
         "$schema": {"type": "string"},
         "fixed_from": {"type": "string"},
+        "input_lock": {"type": "object",
+                       "description": "Pre-work provided-input "
+                                      "lock (lock-inputs); "
+                                      "enforced by the engine, "
+                                      "refused by the builtin "
+                                      "fallback"},
         "include": {"type": ["string", "array"],
                     "description": "Only in claim files; inline "
                                    "claims cannot include"},
         "max_age_seconds": {"type": "number", "minimum": 0},
+        "requirements": {
+            "type": ["array", "object"],
+            "description": "Inline [{id, text}] list, or "
+                           "{file, sha256} pinned manifest "
+                           "(claim files only); every "
+                           "requirement must be mapped in "
+                           "requirement_map or declared "
+                           "not_proven -- partial coverage "
+                           "verdicts PARTIAL, never PASS"},
+        "requirement_map": {"type": "array",
+                            "items": {"type": "object"}},
         "checks": {"type": "array", "minItems": 1,
                    "items": {"type": "object"}},
     },
@@ -79,7 +96,10 @@ _INLINE_CLAIM_SCHEMA = {
 # Light mode gate, mirroring cli.LIGHT_MIN_STRENGTH (pinned equal
 # by tests): mode="light" is the explicit tiny low-risk path
 # (CLI check --light) -- exactly 2 checks (file + command,
-# refused pre-run otherwise), compact payload, gate exactly 50
+# refused pre-run otherwise; command declares >=3 test cases,
+# max_tests_skipped 0), compact payload, gate exactly 50, and
+# a would-be PASS verifies red/green against the changed
+# file's pre-fix git version (light.py)
 # (any min_strength combination is an error), and the receipt
 # is labelled mode="light" / not full proof. Omitted mode is a
 # full check, unchanged.
@@ -95,7 +115,9 @@ TOOLS = [
                        "command, git, image, screenshot, video, video-score, "
                        "diff, audio, url, json, text, document, data, archive. "
                        "Returns a "
-                       "PASS/FAIL verdict with per-check evidence. Only "
+                       "PASS/FAIL/PARTIAL verdict with per-check evidence "+
+                       "(PARTIAL = requirements coverage incomplete, "+
+                       "not done). Only "
                        "claim done when the verdict is PASS. For an "
                        "untrusted claim pass no_commands=true (safe "
                        "mode, like CLI --no-commands): command checks "
@@ -126,8 +148,13 @@ TOOLS = [
                        "explicit tiny low-risk path (CLI check "
                        "--light): exactly 2 checks (one file "
                        "check on the changed file, one command "
-                       "check running its test; any other shape "
-                       "is refused before running), the payload "
+                       "check running its test, "
+                       "min_tests_passed >= 3, "
+                       "max_tests_skipped 0; any other shape "
+                       "is refused before running; a PASS "
+                       "requires verified red/green: the test "
+                       "fails on the changed file's pre-fix "
+                       "git version), the payload "
                        "is compact, the proof-strength gate is "
                        "exactly 50 (combining with min_strength "
                        "is an error before anything runs), and "
@@ -215,7 +242,11 @@ TOOLS = [
                                         "exactly 2 checks "
                                         "(file on the changed "
                                         "file + command "
-                                        "running its test), "
+                                        "running its test, "
+                                        ">=3 declared cases), "
+                                        "requires verified "
+                                        "red/green vs the "
+                                        "pre-fix git version, "
                                         "returns the compact "
                                         "receipt, gates proof "
                                         "strength at exactly "
@@ -240,6 +271,77 @@ TOOLS = [
             },
             "anyOf": [{"required": ["claim_path"]},
                       {"required": ["claim"]}],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "showproof_prove",
+        "description": "One command, full route: lint, then "
+                       "interrogate, then check, and the tool "
+                       "writes the receipt itself (default "
+                       ".showproof/receipt.json beside the "
+                       "claim; a FAIL receipt replaces any "
+                       "stale PASS at every hook candidate "
+                       "path). This is the verdict to quote: "
+                       "never type a PASS the tool did not "
+                       "write. min_strength defaults to 80 "
+                       "(the full-route bar); a lower gate is "
+                       "the operator's explicit choice and is "
+                       "recorded in the receipt route. "
+                       "claim_path only (prove invalidates and "
+                       "writes receipts beside the claim file, "
+                       "so inline claims cannot prove); "
+                       "receipt_out overrides the receipt path, "
+                       "max_age_seconds tightens freshness, "
+                       "max_attacks caps interrogate, jobs "
+                       "parallelises checks. "
+                       "no_commands=true is safe mode for "
+                       "untrusted claims (command checks FAIL "
+                       "blocked, so such a claim cannot PASS). "
+                       "Returns the tool-written receipt plus "
+                       "exit_code (0 PASS, 1 stage FAIL).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "claim_path": {"type": "string",
+                               "description": "Path to claim.json/claim.yaml"},
+                "receipt_out": {"type": "string",
+                                "description": "Receipt file to "
+                                               "write (default "
+                                               ".showproof/receipt.json "
+                                               "beside the claim; "
+                                               "prove owns and "
+                                               "invalidates it)"},
+                "min_strength": {"type": "integer", "minimum": 0,
+                                 "maximum": 100, "default": 80,
+                                 "description": "Proof-strength "
+                                                "gate 0-100 "
+                                                "(default 80, "
+                                                "the full-route "
+                                                "bar)"},
+                "max_age_seconds": {"type": "number", "minimum": 0,
+                                    "description": "Freshness "
+                                                   "ceiling for "
+                                                   "the check "
+                                                   "stage"},
+                "max_attacks": {"type": "integer", "minimum": 1,
+                                "default": 200,
+                                "description": "Cap interrogate "
+                                               "mutated "
+                                               "check-runs"},
+                "jobs": {"type": "integer", "minimum": 1,
+                         "maximum": 64, "default": 1,
+                         "description": "Run up to N "
+                                        "independent checks "
+                                        "in parallel"},
+                "no_commands": {"type": "boolean", "default": False,
+                                "description": "Safe mode for "
+                                               "untrusted claims: "
+                                               "command checks "
+                                               "FAIL blocked "
+                                               "without executing"},
+            },
+            "required": ["claim_path"],
             "additionalProperties": False,
         },
     },
@@ -464,7 +566,8 @@ TOOLS = [
 _OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
-        "verdict": {"type": "string", "enum": ["PASS", "FAIL"]},
+        "verdict": {"type": "string",
+                    "enum": ["PASS", "FAIL", "PARTIAL"]},
         # Present only on a light receipt (mode="light" request);
         # a full receipt carries no mode key.
         "mode": {"type": "string", "enum": ["light"]},
@@ -480,6 +583,12 @@ _OUTPUT_SCHEMA = {
 }
 _TOOL_META = {
     # check runs command checks and may fetch URLs / write a bundle.
+    "showproof_prove": ("Prove a done-claim (full route, "
+                        "tool-written receipt)",
+                        {"readOnlyHint": False,
+                         "destructiveHint": False,
+                         "idempotentHint": False,
+                         "openWorldHint": True}),
     "showproof_check": ("Verify a done-claim",
                         {"readOnlyHint": False,
                          "destructiveHint": False,
@@ -625,7 +734,7 @@ def _did_you_mean(name, valid) -> str:
 # --check is CLI-only -- was pointed at a tool that cannot do
 # it instead of being told where the capability lives.
 _CLI_ONLY_TOOLS = ("badge", "completions", "doctor", "init",
-                   "log", "verify-dir", "watch")
+                   "interrogate", "log", "verify-dir", "watch")
 
 
 def _unknown_tool_hint(name) -> str:
@@ -3130,7 +3239,8 @@ def _builtin_claim_error(claim: dict):
     a 100k-check claim was its own denial of service)."""
     valid_top = {"$schema", "task", "claim", "id", "agent",
                  "include", "max_age_seconds", "checks",
-                 "fixed_from"}
+                 "fixed_from", "input_lock", "requirements",
+                 "requirement_map"}
     unknown = sorted(map(str, set(claim) - valid_top))
     if unknown:
         # Bounded, escaped echo like claim._named_unknowns: the
@@ -3150,7 +3260,8 @@ def _builtin_claim_error(claim: dict):
                 and "checks" not in claim else "")
         return (f"unknown top-level field(s): {shown}; valid: "
                 f"$schema, task, claim, id, agent, include, "
-                f"max_age_seconds, checks, fixed_from{bare}")
+                f"max_age_seconds, checks, fixed_from, input_lock, "
+                f"requirements, requirement_map{bare}")
     for field_name in ("task", "claim", "id", "agent", "$schema",
                        "fixed_from"):
         value = claim.get(field_name)
@@ -3167,6 +3278,26 @@ def _builtin_claim_error(claim: dict):
                 and not value.strip():
             return (f"'{field_name}' must not be "
                     f"whitespace-only")
+    if "input_lock" in claim:
+        # The builtin fallback has no manifest verifier; running
+        # the checks without the lock would silently drop the
+        # pre-work input guarantee. Refuse loudly instead.
+        return ("'input_lock' requires the showproof engine "
+                "(the builtin fallback cannot verify the "
+                "locked-input manifest); run `showproof check` "
+                "on the claim file")
+    if os.environ.get("SHOWPROOF_INPUT_LOCK") \
+            or os.environ.get("SHOWPROOF_INPUT_LOCK_SHA256"):
+        # Same fail-closed rule for the reviewer/CI environment
+        # form: a claim with no input_lock field still carries
+        # an enforced lock when the environment names one, and
+        # the builtin cannot verify it. Dropping the field (or
+        # routing through the fallback) must not drop the lock.
+        return ("an environment input lock is configured and "
+                "requires the showproof engine (the builtin "
+                "fallback cannot verify the locked-input "
+                "manifest); run `showproof check` on the "
+                "claim file")
     max_age = claim.get("max_age_seconds")
     if max_age is not None and (isinstance(max_age, bool)
                                 or not isinstance(
@@ -3198,6 +3329,30 @@ def _builtin_claim_error(claim: dict):
         if total > 20000:
             return (f"{total} needles across all checks exceeds "
                     f"the 20000 total-needles cap")
+    # Requirements: same fail-closed shape as the engine.
+    # Inline lists validate here; a manifest reference needs
+    # the claim file (pin verification), so the fallback
+    # refuses it rather than PASSing unjudged coverage.
+    if "requirements" in claim or "requirement_map" in claim:
+        if not isinstance(claim.get("requirements"), list):
+            return ("'requirements' file reference needs a "
+                    "claim file so the manifest pin can be "
+                    "verified; use claim_path, or declare "
+                    "requirements inline with requirement_map")
+        try:
+            from .requirements import (RequirementsError,
+                                       normalize_items,
+                                       validate_map)
+            items = normalize_items(claim["requirements"],
+                                    "requirements")
+            validate_map(
+                items, claim.get("requirement_map"),
+                check_names=[c.get("name") for c in checks
+                             if isinstance(c, dict)]
+                if isinstance(checks, list) else None,
+                source="requirements")
+        except Exception as exc:
+            return str(exc)
     return None
 
 
@@ -3230,6 +3385,70 @@ def _builtin_check_error(check: dict):
     return None
 
 
+def _builtin_req_signals(claim, cov=None):
+    """Requirements label/cap signals for the builtin fallback.
+
+    The engine receipt always carries the coverage block, a
+    non-claim naming self-declared/not-declared requirements,
+    and strength capped by coverage; the fallback returned a
+    bare PASS/PARTIAL with none of that, so an inline
+    (self-declared, cap 89) or partial (cap below the gate)
+    claim read as unqualified proof. Mirror the signals here:
+    coverage block, non_claims label, and the strength cap
+    that would bind -- on every return path, errors included."""
+    if cov is None:
+        try:
+            from .requirements import coverage as _cov_fn
+            cov = _cov_fn(claim if isinstance(claim, dict)
+                          else {})
+        except Exception:
+            declared = isinstance(claim, dict) and (
+                "requirements" in claim
+                or "requirement_map" in claim)
+            cov = {"declared": declared,
+                   "status": "invalid" if declared
+                   else "not_declared",
+                   "total": 0, "proven": 0, "failed": 0,
+                   "not_proven": 0, "complete": False,
+                   "items": []}
+    cap = None
+    try:
+        from .requirements import strength_cap as _cap_fn
+        found = _cap_fn(claim if isinstance(claim, dict)
+                        else {})
+        if found is not None:
+            cap = {"points": found[0], "reason": found[1]}
+    except Exception:
+        if cov.get("declared"):
+            cap = {"points": 49,
+                   "reason": "requirements declared but "
+                             "invalid/unresolved"}
+    if not cov.get("declared"):
+        non_claims = ["Requirements not declared: this "
+                      "verdict covers only these checks, "
+                      "not a spec."]
+    elif cov.get("status") == "invalid":
+        non_claims = ["Requirements declared but invalid/"
+                      "unresolved; coverage cannot be "
+                      "judged."]
+    elif cov.get("not_proven"):
+        ids = ", ".join(row["id"] for row in cov.get("items")
+                        or [] if row.get("status")
+                        == "not_proven")
+        non_claims = [f"Requirements coverage is partial: "
+                      f"NOT PROVEN: {ids}. This is not a "
+                      f"PASS."]
+    elif not cov.get("pinned"):
+        non_claims = ["Requirements self-declared in the "
+                      "claim, not pinned: list authorship "
+                      "is not verified; strength caps at 89."]
+    else:
+        non_claims = []
+    return {"requirements": cov, "non_claims": non_claims,
+            "strength_cap": cap}
+
+
+
 def _builtin_verify(claim: dict, no_commands: bool = False) -> dict:
     results = []
     checks = claim.get("checks") if isinstance(claim, dict) else None
@@ -3238,6 +3457,7 @@ def _builtin_verify(claim: dict, no_commands: bool = False) -> dict:
                 "checks": [{"type": None, "pass": False,
                             "detail": "claim has no checks"}],
                 "no_commands": bool(no_commands),
+                **_builtin_req_signals(claim),
                 "verifier": "builtin-fallback"}
     claim_error = _builtin_claim_error(claim)
     if claim_error:
@@ -3250,6 +3470,7 @@ def _builtin_verify(claim: dict, no_commands: bool = False) -> dict:
                 "checks": [{"type": None, "pass": False,
                             "detail": claim_error}],
                 "no_commands": bool(no_commands),
+                **_builtin_req_signals(claim),
                 "verifier": "builtin-fallback"}
     if claim.get("max_age_seconds") is not None and any(
             isinstance(c, dict) and c.get("type") in (
@@ -3267,6 +3488,7 @@ def _builtin_verify(claim: dict, no_commands: bool = False) -> dict:
                                       "claim-level max_age_seconds "
                                       "freshness; engine unavailable"}],
                 "no_commands": bool(no_commands),
+                **_builtin_req_signals(claim),
                 "verifier": "builtin-fallback"}
     if claim.get("include") is not None:
         # Included checks would be silently dropped here: fail closed.
@@ -3276,6 +3498,7 @@ def _builtin_verify(claim: dict, no_commands: bool = False) -> dict:
                             "detail": "builtin verifier cannot expand "
                                       "'include'; engine unavailable"}],
                 "no_commands": bool(no_commands),
+                **_builtin_req_signals(claim),
                 "verifier": "builtin-fallback"}
     for check in checks:
         if not isinstance(check, dict):
@@ -3370,11 +3593,40 @@ def _builtin_verify(claim: dict, no_commands: bool = False) -> dict:
                 ok, detail = False, f"check error: {exc}"
         results.append({"type": check.get("type"), "pass": ok,
                         "detail": detail})
+    # NOT PROVEN requirements append FAIL results here too:
+    # partial coverage cannot PASS on the fallback either.
+    _partial = False
+    _cov = None
+    if isinstance(claim.get("requirements"), list):
+        try:
+            from .requirements import coverage as _req_cov
+            _named = [{"name": c.get("name"),
+                       "status": "pass" if r["pass"] else "fail"}
+                      for c, r in zip(checks, results)
+                      if isinstance(c, dict)]
+            _cov = _req_cov(claim, _named)
+            for _row in _cov["items"]:
+                if _row["status"] == "not_proven":
+                    results.append({
+                        "type": "requirement", "pass": False,
+                        "detail": f"requirement {_row['id']} "
+                                  f"NOT PROVEN: {_row['text']}"})
+            _partial = _cov["status"] == "partial" and all(
+                r["pass"] for r in results
+                if r.get("type") != "requirement")
+        except Exception:
+            results.append({
+                "type": "requirement", "pass": False,
+                "detail": "requirements coverage could not "
+                          "be judged; refusing to PASS"})
     passed = sum(r["pass"] for r in results)
     return {"claim": claim.get("task") or claim.get("claim", ""),
-            "verdict": "PASS" if results and passed == len(results) else "FAIL",
+            "verdict": ("PARTIAL" if _partial else
+                        "PASS" if results
+                        and passed == len(results) else "FAIL"),
             "passed": passed, "total": len(results), "checks": results,
             "no_commands": bool(no_commands),
+            **_builtin_req_signals(claim, _cov),
             "verifier": "builtin-fallback"}
 
 
@@ -4015,29 +4267,60 @@ def _engine_verify(args: dict) -> dict:
         claim_dict["_light_mode"] = True
         if min_strength is None:
             min_strength = _LIGHT_MIN_STRENGTH
-    if args.get("compact") or since is not None or light:
-        # Bundle still written when outdir set; stdout payload
-        # stays compact either way.
-        if outdir:
-            write_bundle(claim_dict, results, outdir,
-                         min_strength=min_strength)
-        payload = compact_summary(claim_dict, results,
-                                  min_strength=min_strength,
-                                  since=since)
-    else:
-        payload = write_bundle(claim_dict, results, outdir,
-                               min_strength=min_strength) if outdir \
-            else summarize(claim_dict, results,
-                           min_strength=min_strength)
-    if args.get("junit"):
-        write_junit(claim_dict, results, args["junit"],
-                    min_strength=min_strength)
-        payload["junit"] = args["junit"]
-    if args.get("sarif"):
-        write_sarif(claim_dict, results, args["sarif"],
-                    claim_path=args.get("claim_path"),
-                    min_strength=min_strength)
-        payload["sarif"] = args["sarif"]
+        # Same red/green verification as CLI check --light,
+        # before bundle/payload emitters judge the results.
+        from .light import apply_light_red_green
+        apply_light_red_green(
+            claim_dict, results,
+            getattr(claim, "base_dir", ".") or ".")
+    def _write_payload():
+        if args.get("compact") or since is not None or light:
+            # Bundle still written when outdir set; stdout
+            # payload stays compact either way.
+            if outdir:
+                write_bundle(claim_dict, results, outdir,
+                             min_strength=min_strength)
+            payload = compact_summary(
+                claim_dict, results,
+                min_strength=min_strength, since=since)
+        else:
+            payload = write_bundle(
+                claim_dict, results, outdir,
+                min_strength=min_strength) if outdir \
+                else summarize(claim_dict, results,
+                               min_strength=min_strength)
+        if args.get("junit"):
+            write_junit(claim_dict, results, args["junit"],
+                        min_strength=min_strength)
+            payload["junit"] = args["junit"]
+        if args.get("sarif"):
+            write_sarif(claim_dict, results, args["sarif"],
+                        claim_path=args.get("claim_path"),
+                        min_strength=min_strength)
+            payload["sarif"] = args["sarif"]
+        return payload
+
+    payload = _write_payload()
+    # Re-verify the lock after the writers (bundle/junit/
+    # sarif run after run_checks' after-checks verification):
+    # a mutation landing during them must flip the payload
+    # and the written reports, not ride under a PASS.
+    try:
+        from .cli import _input_lock_failure
+        _lock_failure = _input_lock_failure(
+            claim_dict, getattr(claim, "base_dir", ".") or ".",
+            "after report writers")
+    except Exception:
+        _lock_failure = None
+    if _lock_failure is not None:
+        results.append(_lock_failure)
+        payload = _write_payload()
+        _again = _input_lock_failure(
+            claim_dict, getattr(claim, "base_dir", ".") or ".",
+            "after report writers")
+        if _again is not None:
+            _lock_failure.update(_again)
+            payload = _write_payload()
     if args.get("max_age_seconds") is not None:
         payload["max_age_seconds"] = args["max_age_seconds"]
     # Echo the mode actually applied, so a caller can prove safe
@@ -4387,6 +4670,62 @@ def _scrub_exact_secrets(payload, args: dict):
     return scrub(payload)
 
 
+def _engine_prove(args: dict) -> dict:
+    """Full route via the CLI's cmd_prove: lint -> interrogate
+    -> check, tool writes the receipt (gate 80 by default).
+
+    No builtin fallback: a prove the engine cannot run is an
+    honest error, never a plain check wearing prove's name."""
+    claim_path = args.get("claim_path")
+    if not claim_path:
+        raise ValueError(
+            "showproof_prove needs claim_path (prove invalidates "
+            "and writes receipts beside the claim file; inline "
+            "claims cannot prove)")
+    try:
+        from .cli import cmd_prove
+    except Exception as exc:
+        raise ValueError(
+            "showproof engine unavailable; showproof_prove "
+            "cannot run the full route (reinstall showproof, "
+            "or run `showproof prove` on the CLI)") from exc
+    import argparse
+    import contextlib
+    import io
+    namespace = argparse.Namespace(
+        claim=claim_path, json=False, full=False, bundle=None,
+        receipt_out=args.get("receipt_out"),
+        max_age_seconds=args.get("max_age_seconds"),
+        max_attacks=args.get("max_attacks", 200),
+        min_strength=args.get("min_strength", 80),
+        no_commands=args.get("no_commands", False),
+        jobs=args.get("jobs", 1), no_history=True,
+        history_file=None, junit=None, sarif=None,
+        github_summary=False)
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), \
+            contextlib.redirect_stderr(stderr):
+        code = cmd_prove(namespace)
+    receipt_path = namespace.receipt_out
+    try:
+        with open(receipt_path, encoding="utf-8") as fh:
+            receipt = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise ValueError(
+            f"prove exited {code} but left no readable receipt "
+            f"at {receipt_path} ({exc.__class__.__name__}); "
+            "done is not proven") from exc
+    if not isinstance(receipt, dict):
+        raise ValueError("prove receipt is not a JSON object; "
+                         "done is not proven")
+    receipt = dict(receipt)
+    receipt["exit_code"] = code
+    receipt["prove_lines"] = [
+        line for line in stdout.getvalue().splitlines() if line]
+    return receipt
+
+
+
 def _call(name: str, args: dict) -> dict:
     if name not in _TOOL_NAMES:
         raise ValueError(
@@ -4467,7 +4806,8 @@ def _call(name: str, args: dict) -> dict:
                          "{claim, checks:[...]}, got "
                          f"{type(args['claim']).__name__}{hint}")
     for field_name in ("claim_path", "outdir", "sarif", "junit",
-                       "old_path", "new_path", "since_receipt"):
+                       "old_path", "new_path", "since_receipt",
+                       "receipt_out"):
         value = args.get(field_name)
         if value is not None and (not isinstance(value, str)
                                   or not value.strip()):
@@ -4577,6 +4917,17 @@ def _call(name: str, args: dict) -> dict:
             raise ValueError(
                 f"max_age_seconds must be a finite number "
                 f">= 0, got {_echo(repr(max_age))}")
+    if "max_attacks" in args:
+        attacks = args["max_attacks"]
+        if isinstance(attacks, float) and attacks.is_integer():
+            attacks = args["max_attacks"] = int(attacks)
+        if isinstance(attacks, bool) \
+                or not isinstance(attacks, int) or attacks < 1:
+            raise ValueError(
+                f"max_attacks must be a positive integer, "
+                f"got {_echo(repr(attacks))}")
+    if name == "showproof_prove":
+        return _scrub_exact_secrets(_engine_prove(args), args)
     if name == "showproof_compare":
         return _scrub_exact_secrets(_engine_compare(args), args)
     if name == "showproof_fix":

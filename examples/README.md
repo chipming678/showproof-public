@@ -95,7 +95,8 @@ self-proof (90/100, fresh receipt 2026-12-21, 8490 passed).
   (real screenshot PASS, blank FAIL); smoke fixtures, not model
   claims — see its README.
 - `agent-hooks/` — stop-hook pack that blocks an agent finishing
-  without a fresh PASS receipt; see its README.
+  without a fresh PASS receipt, and rejects a typed PASS/DONE
+  no matching receipt backs; see its README.
 
 ## Verify -> fix loop (video)
 

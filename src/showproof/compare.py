@@ -368,6 +368,27 @@ def _side(receipt: dict, source: str, check_map=None) -> dict:
     verdict = "PASS" if total and passed == total \
         and not (gate is not None and not gate["passed"]) \
         else "FAIL"
+    # Requirements coverage: the block is validated against the
+    # verdict/counts/checks/strength, never trusted -- a receipt
+    # hand-edited to PASS (requirement FAIL rows stripped) while
+    # its own block still says not_proven > 0 recomputes PARTIAL
+    # and flags inconsistent, and a block whose counts/items/
+    # strength contradict each other is inconsistent whatever
+    # the verdict word says. not_proven > 0 never diffs PASS.
+    from .requirements import (receipt_block_verdict,
+                               validate_receipt_block)
+    _req = receipt.get("requirements")
+    _checks = receipt.get("checks") \
+        if isinstance(receipt.get("checks"), list) else None
+    _real = [c for c in _checks or [] if isinstance(c, dict)
+             and c.get("type") != "requirement"]
+    _real_pass = bool(_real) and all(
+        c.get("status") == "pass" for c in _real)
+    _forced = receipt_block_verdict(_req, _real_pass)
+    if _forced is not None:
+        verdict = _forced
+    _req_error = validate_receipt_block(
+        _req, checks=_checks, strength_score=strength)
     chain = _chain_status(receipt)
     # receipt_version is the schema contract: absent is a
     # pre-versioning receipt (same shape, read as v1), but a
@@ -381,11 +402,13 @@ def _side(receipt: dict, source: str, check_map=None) -> dict:
     version_bad = "receipt_version" in receipt \
         and version != RECEIPT_VERSION
     inconsistent = strength_bad or gate_bad or chain == "broken" \
-        or version_bad
+        or version_bad or _req_error is not None
     raw_verdict = _scalar_text(receipt.get("verdict")).strip().upper()
-    if raw_verdict in ("PASS", "FAIL") and raw_verdict != verdict:
+    if raw_verdict in ("PASS", "FAIL", "PARTIAL") \
+            and raw_verdict != verdict:
         inconsistent = True
-    if raw_verdict and raw_verdict not in ("PASS", "FAIL"):
+    if raw_verdict and raw_verdict not in ("PASS", "FAIL",
+                                           "PARTIAL"):
         inconsistent = True
     # Respelled verdict/status words ("pass", " PASS "): every
     # emitter writes and reads them exact (report._status_of),
@@ -394,7 +417,7 @@ def _side(receipt: dict, source: str, check_map=None) -> dict:
     # clean PASS. The diff still shows the recomputed verdict;
     # the gate refuses to trust it.
     if "verdict" in receipt and receipt.get("verdict") \
-            not in ("PASS", "FAIL"):
+            not in ("PASS", "FAIL", "PARTIAL"):
         inconsistent = True
     for check in receipt.get("checks") or []:
         if isinstance(check, dict) \
@@ -466,6 +489,13 @@ def _side(receipt: dict, source: str, check_map=None) -> dict:
     }
     if gate is not None:
         side["strength_gate"] = gate
+    if isinstance(_req, dict):
+        side["requirements"] = {
+            key: _req.get(key) for key in
+            ("declared", "status", "total", "proven", "failed",
+             "not_proven", "undeclared_claims", "errored_claims",
+             "pinned", "source", "complete")
+            if key in _req}
     if receipt.get("mode") == "light":
         # A light PASS diffed against a full one must not read
         # as full proof on either side (CLI text + MCP payload).
@@ -681,10 +711,22 @@ def _side_line(word: str, side: dict) -> str:
                      f"{gate['min_strength']})")
     light_text = (" [light mode, not full proof]"
                   if side.get("mode") == "light" else "")
+    req = side.get("requirements") or {}
+    req_text = ""
+    if req.get("declared"):
+        req_text = (f", requirements {req.get('proven', 0)}/"
+                    f"{req.get('total', 0)} proven"
+                    + (f", {req['not_proven']} NOT PROVEN"
+                       if req.get("not_proven") else "")
+                    + (f", {req['undeclared_claims']} claim(s) "
+                       f"undeclared"
+                       if req.get("undeclared_claims") else ""))
+    elif req:
+        req_text = ", requirements not declared"
     return (f"  {word}: {side['verdict']}{light_text} "
             f"{side['passed']}/{side['total']} at "
             f"{_display_text(side.get('checked_at'), '?', limit=64)}"
-            f"{strength_text}{gate_text}"
+            f"{strength_text}{gate_text}{req_text}"
             + (f"  ({_display_text(side['source'])})"
                if side.get("source") else ""))
 

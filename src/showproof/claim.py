@@ -38,6 +38,7 @@ and the directory error repeats the path inside its suggested
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import math
 import os
@@ -288,6 +289,11 @@ class Claim:
     base_dir: str = "."          # relative paths resolve against this
     source_path: str = ""
     max_age_seconds: float | None = None  # default freshness limit (file/image/video)
+    # Pre-work input lock reference (inputlock.py): manifest
+    # location by path/env-name + pinned manifest digest +
+    # locked input paths. None = no lock declared (an
+    # environment lock can still enforce one at check time).
+    input_lock: dict | None = None
     raw: dict = field(default_factory=dict)
     # Resolved paths of claim files merged in via "include", in
     # first-encounter order, duplicates removed. Empty for a plain claim.
@@ -301,9 +307,14 @@ class Claim:
     # Whether each check's max_age_seconds was explicit per-check
     # (True) or inherited/pinned from a claim-level limit (False).
     check_max_age_explicit: list = field(default_factory=list)
+    # Normalized requirements block (requirements.py) when the
+    # claim declares requirements, else None. Root claim only:
+    # an included suite declaring requirements is an error, so
+    # composition cannot smuggle or drop the bar.
+    requirements: dict | None = None
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "id": self.id,
             "task": self.task,
             "claim": self.claim,
@@ -313,6 +324,13 @@ class Claim:
             "max_age_seconds": self.max_age_seconds,
             "includes": list(self.includes),
         }
+        if self.input_lock is not None:
+            out["input_lock"] = self.input_lock
+        if self.requirements is not None:
+            # In the claim hash: editing the manifest items or
+            # the mapping changes the receipt identity.
+            out["requirements"] = self.requirements
+        return out
 
 
 # Check fields naming a local path. When a check is merged in from an
@@ -1040,6 +1058,13 @@ def _load_claim(path: str, stack: tuple, state: _IncludeState,
             f"{path}: 'include' is present but null; omit it "
             f"instead of leaving an empty value that silently "
             f"drops the included checks")
+    if stack and ("requirements" in data
+                  or "requirement_map" in data):
+        raise ClaimError(
+            f"{path}: an included claim file cannot declare "
+            f"'requirements'/'requirement_map'; requirements "
+            f"belong to the root claim so composition cannot "
+            f"smuggle in or drop the bar -- move them there")
     includes = _validate_include(data.get("include"), path)
     base_dir = os.path.dirname(os.path.abspath(path))
     own_limit = _validate_max_age(data.get("max_age_seconds"),
@@ -1113,6 +1138,16 @@ def _load_claim(path: str, stack: tuple, state: _IncludeState,
         state.seen[child_identity] = child_real
         child = _load_claim(child_path, stack + ((identity, real),),
                             state, effective_chain)
+        if child.input_lock is not None:
+            # A lock declared in an included suite would be
+            # silently dropped by the merge (only checks merge)
+            # -- the exact silent weakening input_lock exists to
+            # prevent. It belongs on the root claim, whose
+            # directory the locked paths resolve against.
+            raise ClaimError(
+                f"{child_path}: 'input_lock' in an included "
+                f"claim is not merged; move it to the root claim "
+                f"that includes this file")
         state.cache[child_identity] = child
         for included in [child_real] + list(child.includes):
             if included not in merged_include_set:
@@ -1143,8 +1178,9 @@ def _load_claim(path: str, stack: tuple, state: _IncludeState,
 
     own = dict(data)
     own.pop("include", None)
-    claim = _parse_claim_data(own, source=path,
-                              allow_empty_checks=bool(includes))
+    claim = _parse_claim_data(
+        own, source=path, allow_empty_checks=bool(includes),
+        base_dir=base_dir, defer_check_names=bool(includes))
     claim.base_dir = base_dir
     claim.source_path = path
     if includes:
@@ -1190,6 +1226,20 @@ def _load_claim(path: str, stack: tuple, state: _IncludeState,
         raise ClaimError(
             f"{path}: {len(claim.checks)} checks after expanding "
             f"'include' exceeds the {_MAX_CHECKS} cap")
+    if claim.requirements is not None:
+        # Mapping was deferred while suites merged: judge it
+        # against the final check names (included checks carry
+        # their "[suite] name" verdict label).
+        from .requirements import (RequirementsError,
+                                   validate_check_names)
+        try:
+            validate_check_names(
+                claim.requirements["items"],
+                claim.requirements["map"],
+                [c.get("name") for c in claim.checks
+                 if isinstance(c, dict)], source=path)
+        except RequirementsError as exc:
+            raise ClaimError(str(exc)) from exc
     total_needles = _total_needles(claim.checks)
     if total_needles > _MAX_TOTAL_NEEDLES:
         raise ClaimError(
@@ -1464,8 +1514,154 @@ def _named_unknowns(unknown, valid, suggestions=None) -> str:
     return shown
 
 
+
+def _resolve_requirements(data, source, base_dir, checks,
+                          defer_check_names=False):
+    """Normalized requirements block for a claim, or None.
+
+    Two declared forms: an inline list (self-declared in the
+    claim; receipt says so and strength caps at 89) or
+    {"file": "requirements.json", "sha256": "<pin>"} -- a
+    manifest defined by a person/separate process, pinned so the
+    judged agent cannot edit the bar down before running. The
+    pin is required for the file form: an unpinned manifest is
+    just another file the claimant controls. Either way
+    'requirement_map' must map every requirement to named
+    check(s) or explicit not_proven; holes are claim errors, so
+    lint and check both fail instead of PASSing partial work."""
+    from .requirements import (RequirementsError, inline_digest,
+                               normalize_items, validate_map)
+    has_req = "requirements" in data
+    has_map = "requirement_map" in data
+    if not has_req and not has_map:
+        return None
+    if has_map and not has_req:
+        raise ClaimError(
+            f"{source}: 'requirement_map' without "
+            f"'requirements'; declare the requirements it maps")
+    if has_req and not has_map:
+        raise ClaimError(
+            f"{source}: 'requirements' without "
+            f"'requirement_map'; map every requirement to check "
+            f"name(s) or declare it not_proven with a reason -- "
+            f"unmapped requirements are not covered by a PASS")
+    declared = data["requirements"]
+    check_names = None if defer_check_names else [
+        c.get("name") for c in checks if isinstance(c, dict)]
+    try:
+        if isinstance(declared, list):
+            items = normalize_items(declared, source)
+            mapping = validate_map(items, data["requirement_map"],
+                                   check_names=check_names,
+                                   source=source)
+            return {"declared": True, "source": "inline",
+                    "pinned": False, "file": None,
+                    "sha256": inline_digest(items),
+                    "items": items, "map": mapping}
+        if not isinstance(declared, dict):
+            raise ClaimError(
+                f"{source}: 'requirements' must be a list of "
+                "{id, text} objects or a {file, sha256} "
+                "manifest reference, got "
+                f"{type(declared).__name__}")
+        unknown = set(declared) - {"file", "sha256"}
+        if unknown:
+            raise ClaimError(
+                f"{source}: 'requirements' has unknown field(s): "
+                f"{_named_unknowns(unknown, {'file', 'sha256'})}; "
+                f"valid: file, sha256")
+        req_file = declared.get("file")
+        if not isinstance(req_file, str) or not req_file.strip() \
+                or _has_line_break(req_file):
+            raise ClaimError(
+                f"{source}: 'requirements.file' must be a "
+                f"non-empty single-line path string")
+        pin = declared.get("sha256")
+        if not isinstance(pin, str) or not re.fullmatch(
+                r"[0-9a-fA-F]{64}", pin or ""):
+            raise ClaimError(
+                f"{source}: 'requirements.sha256' pin is "
+                f"required for a requirements file (64 hex "
+                f"chars; `sha256sum {req_file}`): without a pin "
+                f"the claimant can edit the manifest down to "
+                f"what already passes. Whoever defines the "
+                f"requirements supplies the pin")
+        if base_dir is None:
+            raise ClaimError(
+                f"{source}: 'requirements.file' needs a claim "
+                f"file so the manifest path can resolve; use "
+                f"load_claim(path) instead of parse_claim, or "
+                f"declare requirements inline")
+        resolved = req_file if os.path.isabs(req_file) or \
+            _is_windows_abs(req_file) else os.path.normpath(
+                os.path.join(base_dir,
+                             _normalize_separators(req_file)))
+        if not os.path.isfile(resolved):
+            raise ClaimError(
+                f"{source}: requirements file not found: "
+                f"{_short_repr(req_file)} (resolved to "
+                f"{_short_repr(resolved)})")
+        try:
+            with open(resolved, "rb") as fh:
+                raw = fh.read(_MAX_CLAIM_BYTES + 1)
+        except OSError as exc:
+            raise ClaimError(
+                f"{source}: requirements file is not readable: "
+                f"{_short_repr(req_file)} "
+                f"({exc.strerror or type(exc).__name__})") from exc
+        if len(raw) > _MAX_CLAIM_BYTES:
+            raise ClaimError(
+                f"{source}: requirements file "
+                f"{_short_repr(req_file)} is over "
+                f"{_MAX_CLAIM_BYTES // (1024 * 1024)}MB; a "
+                f"requirements manifest is a list, not a dump")
+        actual = hashlib.sha256(raw).hexdigest()
+        if actual != pin.lower():
+            raise ClaimError(
+                f"{source}: requirements file "
+                f"{_short_repr(req_file)} sha256 mismatch: "
+                f"pinned {pin.lower()}, actual {actual}; the "
+                f"manifest changed after it was pinned -- if "
+                f"the change is legitimate, whoever defines "
+                f"the requirements re-pins it, never the agent "
+                f"being judged")
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ClaimError(
+                f"{source}: requirements file "
+                f"{_short_repr(req_file)} is not UTF-8 text "
+                f"({exc})") from exc
+        ext = os.path.splitext(resolved)[1].lower()
+        try:
+            if ext == ".json":
+                manifest = _loads_json(text)
+            elif ext in (".yaml", ".yml"):
+                manifest = _parse_yaml(text, resolved)
+            else:
+                try:
+                    manifest = _loads_json(text)
+                except ValueError:
+                    manifest = _parse_yaml(text, resolved)
+        except ClaimError as exc:
+            raise ClaimError(
+                f"{source}: requirements file "
+                f"{_short_repr(req_file)}: {exc}") from exc
+        items = normalize_items(manifest, resolved)
+        mapping = validate_map(items, data["requirement_map"],
+                               check_names=check_names,
+                               source=source)
+        return {"declared": True, "source": "file",
+                "pinned": True, "file": req_file,
+                "sha256": actual, "items": items, "map": mapping}
+    except RequirementsError as exc:
+        raise ClaimError(str(exc)) from exc
+
+
 def _parse_claim_data(data, source: str = "<claim>",
-                      allow_empty_checks: bool = False) -> Claim:
+                      allow_empty_checks: bool = False,
+                      base_dir=None,
+                      defer_check_names: bool = False) -> Claim:
     if isinstance(data, list):
         data = {"checks": data}
     if not isinstance(data, dict):
@@ -1484,7 +1680,8 @@ def _parse_claim_data(data, source: str = "<claim>",
     # hide under a typo ("chekcs:") names the typo instead of just
     # reporting the field it failed to spell.
     valid_top = {"$schema", "task", "claim", "id", "agent",
-                 "include", "max_age_seconds", "checks", "fixed_from"}
+                 "include", "max_age_seconds", "checks", "fixed_from",
+                 "input_lock", "requirements", "requirement_map"}
     unknown = set(data) - valid_top
     if unknown:
         # The bare-check slip: docs show single checks as snippets
@@ -1517,7 +1714,8 @@ def _parse_claim_data(data, source: str = "<claim>",
             f"{source}: unknown top-level field(s): "
             f"{_named_unknowns(unknown, valid_top)}; valid: $schema, "
             f"task, claim, id, agent, include, max_age_seconds, "
-            f"checks, fixed_from{bare}")
+            f"checks, fixed_from, input_lock, requirements, "
+            f"requirement_map{bare}")
     checks = data.get("checks")
     if checks is None:
         if allow_empty_checks:
@@ -1599,6 +1797,17 @@ def _parse_claim_data(data, source: str = "<claim>",
             f"silently drops the freshness gate")
     max_age = _validate_max_age(data.get("max_age_seconds"),
                                  f"{source}: 'max_age_seconds'")
+    input_lock = None
+    if "input_lock" in data:
+        from .inputlock import InputLockError, validate_claim_lock
+        try:
+            input_lock = validate_claim_lock(data["input_lock"],
+                                             source)
+        except InputLockError as exc:
+            raise ClaimError(str(exc)) from None
+    requirements = _resolve_requirements(
+        data, source, base_dir, checks,
+        defer_check_names=defer_check_names)
     return Claim(
         task=task,
         claim=str(data.get("claim") or ""),
@@ -1607,10 +1816,12 @@ def _parse_claim_data(data, source: str = "<claim>",
         checks=checks,
         raw=data,
         max_age_seconds=max_age,
+        input_lock=input_lock,
         check_sources=[""] * len(checks),
         check_origins=[("",)] * len(checks),
         check_max_age_explicit=[
             "max_age_seconds" in c for c in checks],
+        requirements=requirements,
     )
 
 
@@ -1733,7 +1944,8 @@ def _validate_check(check, where: str) -> None:
         # its own hint above.
         misplaced = sorted(unknown & {
             "$schema", "task", "claim", "id", "agent", "include",
-            "checks", "fixed_from"})
+            "checks", "fixed_from", "input_lock",
+            "requirements", "requirement_map"})
         if misplaced:
             for name in misplaced:
                 suggestions[name] = None

@@ -485,7 +485,7 @@ def test_invisible_set_parity_with_engine():
 
 def test_tool_surface_matches_enforcement():
     assert [t["name"] for t in mcp.TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     for tool in mcp.TOOLS:
         schema = tool["inputSchema"]
@@ -517,8 +517,8 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

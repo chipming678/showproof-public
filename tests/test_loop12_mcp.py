@@ -294,7 +294,7 @@ def test_full_handshake_and_all_tools(tmp_path):
     assert by_id[0]["result"]["protocolVersion"] == "2025-06-18"
     assert by_id[0]["result"]["serverInfo"]["name"] == "showproof"
     names = [t["name"] for t in by_id[1]["result"]["tools"]]
-    assert names == ["showproof_check", "showproof_fix",
+    assert names == ["showproof_check", "showproof_prove", "showproof_fix",
                      "showproof_lint", "showproof_explain",
                      "showproof_compare"]
     check = by_id[2]["result"]

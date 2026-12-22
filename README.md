@@ -34,7 +34,10 @@ Docs: [Install guide](docs/install.md) · [Recipes](docs/recipes.md) ·
 [Integrations](docs/integrations.md) ·
 [Completions](docs/completions.md) · [Chain](docs/chain.md) ·
 [FAQ](docs/faq.md) · [Architecture](docs/architecture.md) ·
-[Light mode](docs/light-mode.md) · [Contributing](CONTRIBUTING.md)
+[Light mode](docs/light-mode.md) ·
+[Benefit results 2026-12-22](docs/benefit-results-2026-12-22.md) ·
+[Benefit results template](docs/benefit-results-template.md) ·
+[Contributing](CONTRIBUTING.md)
 
 Does it actually help? Our own A/B runs tied on product quality and
 differed on proof — read the honest version, losses included, in
@@ -356,13 +359,22 @@ showproof init claim.json --suggest     # pick template from repo signals
 showproof init final.claim.json --from out/final.mp4 \
     --task "Rendered the final short"   # scaffold from a real artifact
                                         # (docs/scaffold.md)
+showproof lock-inputs data/orders.csv   # BEFORE the work: hash provided
+                                        # inputs into a manifest outside
+                                        # the project; check FAILs if they
+                                        # were edited/replaced/deleted
 showproof draft-claim --out claim.json  # draft a claim from the git
                                         # diff (deterministic, no LLM)
+showproof prove claim.json --bundle evidence/   # full route, one
+                                        # command: lint ->
+                                        # interrogate -> check,
+                                        # tool writes the receipt
 showproof check claim.json --bundle evidence/   # verify + HTML bundle
 showproof check claim.json --light      # tiny low-risk fix only:
                                         # exactly 2 checks (changed
-                                        # file + its test), gate
-                                        # exactly 50, compact, receipt
+                                        # file + >=3 test cases),
+                                        # red/green vs pre-fix git
+                                        # version, gate exactly 50,
                                         # labelled light, not full proof
                                         # (init --light writes
                                         # its starter claim)
@@ -417,6 +429,21 @@ showproof watch claim.json --min-strength 80
 showproof completions bash              # bash/zsh/fish completions
 ```
 
+`prove` is the full route as one command: lint, then
+interrogate, then check, short-circuiting at the first failing
+stage, with the proof-strength gate at 80 by default and compact
+token-saver stdout. The tool writes the receipt itself
+(`.showproof/receipt.json` beside the claim, `--receipt-out` to
+move it; the bundle copy carries the same `route` record of each
+stage). A stage FAIL still writes a FAIL receipt, replacing any
+stale PASS, and exits 1; a usage/claim error exits 2 with no
+verdict. Quote that receipt: a typed PASS/DONE with no matching
+fresh receipt behind it is not a verdict, and the stop-hook pack
+in `examples/agent-hooks/` rejects it. Lint warnings are advice
+and do not block prove; lint errors, strength under the gate,
+interrogate risks, and check failures do. `--json` prints the
+full receipt, `--full` the terminal verdict.
+
 Three commands judge the claim itself, not the work. `explain`
 says check by check what will be verified and how it could fail,
 running nothing. `lint` flags proof that would still pass if the
@@ -435,7 +462,7 @@ but command checks and screenshot `url` capture FAIL as blocked
 without executing, and `url` checks fetch public addresses only
 (loopback/private/metadata targets FAIL, including via DNS or
 redirects). Blocked is a failure, not a skip. It works on `check`,
-`fix`, `verify-dir`, `badge`, and `watch`. Safe mode is not a
+`prove`, `fix`, `verify-dir`, `badge`, and `watch`. Safe mode is not a
 sandbox — read the claim first. Report outputs cannot overwrite
 the proof: a report path pointing at the claim, its evidence, or
 inside the `--bundle` directory is refused (exit 2).
@@ -445,6 +472,8 @@ into a closed pipe exits `141` quietly, which is not a verdict.
 Full rules: [reference](docs/reference.md#proof-strength-anti-padding-gate-safe-mode).
 
 ### Proof strength (0-100)
+
+Requirements coverage closes the other gap: declare what a person or separate process said the work must do -- a manifest pinned by sha256 (`requirements: {file, sha256}`) or an inline list -- and map every requirement to named check(s) or explicit `not_proven` in `requirement_map`. Unmapped/duplicate/unknown mappings fail lint/check; partial coverage verdicts `PARTIAL` (exit 1, strength capped below the 80 gate), never a plain PASS; and a claim with no requirements says so on the receipt (`requirements: not declared`) instead of implying a list nobody wrote. See [Requirements coverage](docs/claim-format.md#requirements-coverage).
 
 Every verdict scores how hard the claim is to fake: coverage (25),
 specificity (30), visual evidence (15), freshness (10), and command
@@ -470,7 +499,10 @@ passed, on `check`, `verify-dir`, `lint`, `fix`, `badge`, and
 Whoever runs the verifier sets the bar, never the claim, so an
 agent cannot lower its own. Pick N by job size: for a tiny
 low-risk fix, `showproof check claim.json --light` requires
-exactly 2 checks (changed file + its test), sets the
+exactly 2 checks (changed file with a fix needle + its test
+declaring >=3 cases, none skipped), verifies red/green —
+the same test must fail on the changed file's pre-fix git
+version (`HEAD`, or `HEAD^` for a committed fix) — sets the
 strength-50 bar exactly (no `--min-strength` combination),
 and labels the receipt light — not full proof, so the lower
 bar is never passed off as the full one (weak proof still
@@ -581,10 +613,12 @@ and [docs/chain.md](docs/chain.md).
 - **pre-commit**: `showproof-check` blocks commits whose staged
   claims FAIL; `showproof-lint` warns on weak proof without running
   anything.
-- **MCP**: `showproof-mcp` is a stdio MCP server exposing five
+- **MCP**: `showproof-mcp` is a stdio MCP server exposing six
   tools —
-  `showproof_check`, `showproof_fix`, `showproof_lint`,
-  `showproof_explain`, `showproof_compare` (the last three run
+  `showproof_check`, `showproof_prove` (full route, gate 80 by
+  default, tool-written receipt), `showproof_fix`,
+  `showproof_lint`, `showproof_explain`, `showproof_compare`
+  (the last three run
   nothing, so they are safe on untrusted claims/receipts). Point
   your MCP client at the `showproof-mcp` command with no arguments
   (`showproof-mcp --help` / `--version` print and exit 0 without
@@ -711,7 +745,8 @@ what it cannot check: [docs/faq.md](docs/faq.md).
 - [docs/architecture.md](docs/architecture.md) — module map, check
   types, trust boundaries, safe mode, and time/token cost notes
 - [docs/light-mode.md](docs/light-mode.md) — `check --light`:
-  tiny low-risk check, exactly 2 checks, gate 50, not full proof
+  tiny low-risk check, exactly 2 checks, red/green verified,
+  gate 50, not full proof, honest loopholes
 - [examples/README.md](examples/README.md) — four example claims,
   demo, fix demo
 - [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) ·

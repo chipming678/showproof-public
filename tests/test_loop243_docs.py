@@ -1,7 +1,7 @@
 """Loop-243 docs round 10.
 
 Audit after rounds through loop242. Inventory verified by
-running the CLI: 15 check types, 15 subcommands, 5 MCP tools,
+running the CLI: 15 check types, 17 subcommands, 6 MCP tools,
 6 templates, --min-strength gate on check/verify-dir/lint/
 fix/badge/watch + MCP check/fix/lint, doctor --claim,
 compare, receipt_version 1, safe mode, hash chain/HMAC,
@@ -89,21 +89,22 @@ def test_inventory_derived_from_code():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web",
                                      "api", "document", "data"]
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     assert list(_subs().choices) == [
         "doctor", "check", "fix", "watch", "init",
-        "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-        "compare", "pr-comment", "completions", "draft-claim"]
+        "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+        "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"]
     gate = {n for n in _subs().choices
             if "--min-strength" in _flags(n)}
-    assert gate == {"check", "verify-dir", "lint", "fix",
+    assert gate == {"check", "prove", "verify-dir", "lint",
+                    "fix",
                     "badge", "watch"}
     mcp = {t["name"]: set(t["inputSchema"]["properties"])
            for t in TOOLS}
     assert {n for n, a in mcp.items()
             if "min_strength" in a} == {
-        "showproof_check", "showproof_fix", "showproof_lint"}
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint"}
     assert "--claim" in _flags("doctor")
     assert {"--trend", "--fail-on-regression",
             "--verify-chain"} <= _flags("log")
@@ -126,8 +127,8 @@ def test_doc_counts_match_code():
     assert f"CLI ({len(_subs().choices)} subcommands):" in spec
     assert f"Init templates ({len(TEMPLATE_NAMES)}):" in spec
     for rel in ("README.md", "docs/integrations.md"):
-        assert "exposing five" in _flat(rel) or \
-            "exposing five tools" in _flat(rel), rel
+        assert "exposing six" in _flat(rel) or \
+            "exposing six tools" in _flat(rel), rel
     # No stale count claims anywhere in the audited docs.
     for rel in DOCS:
         flat = _flat(rel)
@@ -349,8 +350,8 @@ def test_anchors_owner_and_self_proof_fresh_note():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     assert set(anchors) == set(TEMPLATE_NAMES)
     for name, template in _TEMPLATES.items():
         assert proof_strength(

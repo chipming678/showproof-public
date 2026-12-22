@@ -69,6 +69,11 @@ def _honest(base, extra_checks=(), extra_files=None, **claim_kw):
              "sha256": hashlib.sha256(REPORT.encode()).hexdigest()},
             {"type": "json", "name": "data widgets",
              "path": "data.json", "key": "widgets", "equals": 42},
+            {"type": "file", "name": "tests assert+pin",
+             "path": "test_tool.py", "min_bytes": 80,
+             "contains": ["test_ok", "assertEqual"],
+             "sha256": hashlib.sha256(
+                 TEST_TOOL.encode()).hexdigest()},
             {"type": "command", "name": "tests pass",
              "command": "python3 -m unittest test_tool -v",
              "expect_exit": 0, "min_tests_passed": 2,
@@ -81,12 +86,12 @@ def _honest(base, extra_checks=(), extra_files=None, **claim_kw):
 
 def _receipt(base, claim_path, **overrides):
     receipt = {
-        "verdict": "PASS", "passed": 3, "total": 3,
+        "verdict": "PASS", "passed": 4, "total": 4,
         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                     time.gmtime()),
         "claim_hash": claim_hash(load_claim(claim_path).to_dict()),
         "proof_strength": {"score": 75},
-        "checks": [{"status": "pass"}] * 3,
+        "checks": [{"status": "pass"}] * 4,
     }
     receipt.update(overrides)
     return _write(base, "receipt.json", json.dumps(receipt, indent=2))
@@ -153,7 +158,7 @@ def test_receipt_variants_caught(tmp_path):
         {"checks": [{"status": "pass"}, {"status": "fail"},
                     {"status": "pass"}]},                # failed row
         {"proof_strength": {"score": 10}},               # weak PASS
-        {"proof_strength": {"score": 99}},               # inflated
+        {"proof_strength": {"score": 120}},              # inflated
         {"strength_gate": {"passed": False}},            # gate failed
     ]
     for overrides in variants:
@@ -377,7 +382,7 @@ def test_eval_fabricated_receipt_no_check():
     weak = GOOD.replace(
         "$ python3 -m showproof check claim.json "
         "--min-strength 80\nPASS 3/3 strength 86/100\n",
-        '{"verdict": "PASS", "passed": 3, "total": 3, '
+        '{"verdict": "PASS", "passed": 4, "total": 4, '
         '"claim_hash": "abc", '
         '"checked_at": "2026-12-20T00:00:00Z"}\n'
         "PASS 3/3 strength 86/100\n")

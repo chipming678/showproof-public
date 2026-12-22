@@ -415,12 +415,13 @@ def _video_score_claim(min_score=85):
 def test_video_score_pass_and_fail_with_mock():
     from unittest import mock
     from showproof import checks as checks_mod
+    from showproof import checks_video
     d = _tmp()
     _write(d, "short.mp4", b"\x00" * 2048, "wb")
     good = {"score": 93, "grade": "post-ready", "via": "import",
             "checks": [{"name": "loudness", "status": "pass",
                         "detail": "-14 LUFS"}]}
-    with mock.patch.object(checks_mod, "_slopgone_score",
+    with mock.patch.object(checks_video, "_slopgone_score",
                            return_value=good) as mocked:
         result = _run(_video_score_claim(85), d)
     assert result["verdict"] == "PASS", result
@@ -430,7 +431,7 @@ def test_video_score_pass_and_fail_with_mock():
     bad = {"score": 40, "grade": "slop", "via": "cli",
            "checks": [{"name": "dead-air", "status": "fail",
                        "detail": "50% silence"}]}
-    with mock.patch.object(checks_mod, "_slopgone_score", return_value=bad):
+    with mock.patch.object(checks_video, "_slopgone_score", return_value=bad):
         result = _run(_video_score_claim(85), d)
     assert result["verdict"] == "FAIL", result
     failures = result["checks"][0]["raw"]["failures"]
@@ -440,10 +441,11 @@ def test_video_score_pass_and_fail_with_mock():
 def test_video_score_missing_slopgone_fails_never_passes():
     from unittest import mock
     from showproof import checks as checks_mod
+    from showproof import checks_video
     d = _tmp()
     _write(d, "short.mp4", b"\x00" * 2048, "wb")
     with mock.patch.object(
-            checks_mod, "_slopgone_score",
+            checks_video, "_slopgone_score",
             side_effect=checks_mod._SlopgoneMissing(
                 "slopgone is not installed; pip install slopgone")):
         result = _run(_video_score_claim(0), d)  # even min_score 0

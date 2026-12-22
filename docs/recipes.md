@@ -1,6 +1,6 @@
 # Majority recipes: proof for the work agents actually do
 
-[← README](../README.md) · [Install](install.md) · **Recipes** · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
+[← README](../README.md) · [Install](install.md) · **Recipes** · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Most agent work is not websites or video. It is code changes,
 documents and reports, research with citations, and everyday file
@@ -47,6 +47,9 @@ repro a user would run, asserting its output), opt-in `git` with
   "task": "REPLACE_ME the bug or feature, in one line",
   "claim": "REPLACE_ME bug fixed; suite passes; entry point runs",
   "max_age_seconds": 3600,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                 "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                 "inputs": ["REPLACE_ME/tests/test_module.py"]},
   "checks": [
     {"type": "file", "path": "REPLACE_ME/src/module.py",
      "min_bytes": 500, "contains": "REPLACE_ME_DISTINCTIVE_LINE",
@@ -520,6 +523,9 @@ UI/page — serving, right content, screenshot at two viewports:
   "task": "REPLACE_ME the page, in one line",
   "claim": "REPLACE_ME page built, serving, layout verified by eye",
   "max_age_seconds": 3600,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                 "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                 "inputs": ["tests/test_ui.py"]},
   "checks": [
     {"type": "file", "path": "REPLACE_ME/index.html",
      "min_bytes": 2000, "contains": "REPLACE_ME_HEADLINE",

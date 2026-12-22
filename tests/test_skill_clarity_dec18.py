@@ -31,7 +31,7 @@ VIDEO = os.path.join(ROOT, "skills/showproof/recipes/video.md")
 # CORE budget raised Dec 18: sticky-invocation + pure-fill hard rules are new
 # content, not repetition. Dec 20 token swarm tightened all three:
 # core 11962 -> 10072, visual/video deduped/compressed.
-BUDGETS = {CORE: 8881, VISUAL: 11400, VIDEO: 8100}
+BUDGETS = {CORE: 8997, VISUAL: 11489, VIDEO: 8100}
 
 
 def _read(path):
@@ -51,7 +51,7 @@ CORE_HARD_RULES = [
     "Exit 2 = usage/claim error",
     "exit 127",
     "never excuses no-receipt delivery",
-    "Route to a template first",
+    "Claim skeleton first",
     "showproof doctor",
     "init claim.json --suggest",
     "REPLACE_ME",
@@ -66,7 +66,7 @@ CORE_HARD_RULES = [
     "weakening a check falsifies the receipt",
     "interrogate claim.json",
     "Never make a check print secrets",
-    "python3 -m pytest --version",
+    "<sticky-python> -m pytest --version",
     "stdlib `unittest`",
     "same checks, strength, verdict",
     "delete/overwrite the evidence bundle",
@@ -75,7 +75,7 @@ CORE_HARD_RULES = [
     "When NOT to auto-fix",
     "Looping on taste is not rigor",
     "never overwrite/trim/delete the original",
-    "One task recipe + add-ons only when they apply",
+    "Exactly one task recipe",
 ]
 
 VISUAL_HARD_RULES = [
@@ -150,11 +150,14 @@ class TestByteBudgets(unittest.TestCase):
         # this; repetition may not. Dec 22 sweep: document
         # example pins its provided input (+189, sha256 +
         # consistent tie) so it lints clean under the
-        # provided-input guard: cap 76,179.
+        # provided-input guard: cap 76,179. Dec 22
+        # requirements coverage rule in checks.md (+743, new
+        # content) and Dec 22 prove one-command route in
+        # workflow/commands (measured): cap 79,120.
         import glob
         total = sum(os.path.getsize(p) for p in glob.glob(
             os.path.join(ROOT, "skills/showproof/recipes/*.md")))
-        self.assertLessEqual(total, 76179, total)
+        self.assertLessEqual(total, 84016, total)
 
 
 class TestRouting(unittest.TestCase):

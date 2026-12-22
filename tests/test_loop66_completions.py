@@ -505,7 +505,7 @@ def test_json_flag_parity_and_shapes(tmp_path, monkeypatch, capsys):
     # the shape assertions below) deliberately.
     assert with_json == {"doctor", "check", "fix", "verify-dir",
                          "explain", "lint", "interrogate", "log", "compare",
-                         "badge"}
+                         "badge", "prove", "lock-inputs"}
     monkeypatch.chdir(tmp_path)
     (tmp_path / "out.txt").write_text("hello\n")
     (tmp_path / "claim.json").write_text(json.dumps(PASSING_CLAIM))
@@ -578,9 +578,18 @@ def test_json_flag_parity_and_shapes(tmp_path, monkeypatch, capsys):
     code, payload = run_json(
         ["badge", "claim.json", "--check", "badge.svg", "--json"])
     assert code == 0
+
     assert payload["ok"] is True and payload["current"] is True
     assert payload["verdict"] == "PASS"
     assert payload["problems"] == []
+
+    # lock-inputs --json: manifest path/digest + claim snippet.
+    code, payload = run_json(
+        ["lock-inputs", "--manifest",
+         str(tmp_path / "lock.json"), "--json", "out.txt"])
+    assert code == 0
+    assert {"manifest_path", "manifest_sha256", "inputs",
+            "claim_snippet", "env"} <= set(payload)
 
 
 def test_exit_codes_spot_checks(tmp_path, monkeypatch, capsys):

@@ -125,8 +125,16 @@ def test_entry_point_and_plain_grep_are_not_recounts():
 
 
 def test_runner_provenance_needs_bound_and_no_weak_mode():
-    def kinds(check):
+    def kinds(check, pinned=True):
         claim = {"task": "t", "claim": "c", "checks": [check]}
+        if pinned:
+            # Round 13: the runner anchors only with its test
+            # files pinned (input_lock/sha256); unpinned is
+            # own-checks however green.
+            claim["input_lock"] = {
+                "manifest_env": "SHOWPROOF_INPUT_LOCK",
+                "manifest_sha256": "b" * 64,
+                "inputs": ["tests/test_x.py"]}
         return independent_anchor(claim)["kinds"]
 
     base = {"type": "command",
@@ -135,6 +143,8 @@ def test_runner_provenance_needs_bound_and_no_weak_mode():
     assert kinds(base) == []  # no count bound
     assert kinds({**base, "min_tests_passed": 42}) == \
         ["runner-provenance"]
+    assert kinds({**base, "min_tests_passed": 42},
+                 pinned=False) == []  # unpinned tests: no anchor
     assert kinds({**base, "min_tests_passed": 42,
                   "command": "python3 -m pytest tests/ -q "
                              "--deselect tests/test_x.py"}) == []
@@ -204,10 +214,16 @@ def test_anchor_kinds():
 def test_every_template_anchors():
     for name in TEMPLATE_NAMES:
         anchor = independent_anchor(get_template(name))
+        if name in ("code", "api"):
+            # Round 13: their runner anchors only once the
+            # test files are pinned (template check names say
+            # so); unfilled/unpinned it is own-checks.
+            assert "runner-provenance" not in anchor["kinds"], (
+                name, anchor)
+            continue
         assert anchor["has_anchor"], (name, anchor)
         assert not anchor["own_tests"], name
-    assert independent_anchor(get_light_template())["kinds"] == \
-        ["runner-provenance"]
+    assert independent_anchor(get_light_template())["kinds"] == []
 
 
 OWN_TESTS = {
@@ -217,6 +233,7 @@ OWN_TESTS = {
     "checks": [
         {"type": "file", "name": "tests",
          "path": "tests/test_checkout.py", "min_bytes": 2000,
+         "sha256": "a" * 64,
          "contains": ["def test_checkout_total_applies_discount():",
                       "assert compute_checkout_total(sample) "
                       "== 128400"]},
@@ -277,6 +294,10 @@ def test_copied_expected_warns_even_with_runner_anchor():
         "type": "command", "name": "suite",
         "command": "python3 -m pytest tests/ -q",
         "min_tests_passed": 42, "stdout_contains": "42 passed"}
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     anchor = independent_anchor(claim)
     assert anchor["kinds"] == ["runner-provenance"]
     assert anchor["copied_expected"] == ["entry"]
@@ -296,7 +317,11 @@ def test_copied_expected_warns_even_with_runner_anchor():
                  {"type": "command",
                   "command": "python3 -m pytest tests/ -q",
                   "min_tests_passed": 42,
-                  "stdout_contains": "42 passed"}]}
+                  "stdout_contains": "42 passed"}],
+             "input_lock": {
+                 "manifest_env": "SHOWPROOF_INPUT_LOCK",
+                 "manifest_sha256": "b" * 64,
+                 "inputs": ["tests/test_page.py"]}}
     assert independent_anchor(claim)["copied_expected"] == []
 
 
@@ -415,6 +440,10 @@ def test_checked_deliverables_clear_gap():
          "contains": ["compute_widget_total("]},
     ]
     assert deliverable_coverage_gap(claim) == []
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_widget.py"]}
     assert proof_strength(claim)["score"] > 79
 
 

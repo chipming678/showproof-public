@@ -30,7 +30,7 @@ prune examples/demo/real/.showproof-evidence
 exclude examples/demo/demo.mp4
 # Fresh self-proof receipt/index (2026-12-21) carry no local
 # home paths and ship with the example.
-include claim.schema.json scripts/check_versions.py scripts/skip_reasons.py scripts/run_tests_sharded.py
+include claim.schema.json scripts/check_versions.py scripts/skip_reasons.py scripts/run_tests_sharded.py scripts/clean_install_smoke.py
 prune examples/video-task/.showproof-evidence
 # Local verdict history from running the demo: the *.jsonl pattern
 # above would otherwise ship it in the sdist.

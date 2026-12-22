@@ -111,12 +111,12 @@ def test_trivial_piles_cannot_buy_coverage():
                 "not_contains": "forbidden string xyz"}
                for i in range(8)]
     result = _score(absence)
-    assert result["score"] == 28
-    assert result["components"]["coverage"]["points"] == 9.0
+    assert result["score"] == 18  # padding: zero coverage weight
+    assert result["components"]["coverage"]["points"] == 0.0
     exists = [{"type": "file", "path": f"f{i}.txt"}
               for i in range(8)]
-    assert _score(exists)["score"] == 24
-    assert _score(exists)["components"]["coverage"]["points"] == 6.0
+    assert _score(exists)["score"] == 18
+    assert _score(exists)["components"]["coverage"]["points"] == 0.0
     diverse = [
         {"type": "file", "path": "a.txt"},
         {"type": "image", "path": "i.png"},
@@ -131,7 +131,7 @@ def test_trivial_piles_cannot_buy_coverage():
     # One or two trivial checks beside real proof still count.
     assert _score(HONEST + [{"type": "file", "path": "x.txt"},
                             {"type": "file", "path": "y.txt"}]
-                  )["score"] == 68
+                  )["score"] == 65  # trivial beside proof: +0
     # A pile cannot clear an operator strength gate either.
     gate = strength_gate(_score(absence), 50)
     assert gate["passed"] is False
@@ -186,7 +186,10 @@ def test_fixture_paths_discounted_and_linted():
             "min_bytes": 5000,
             "contains": f"export function widget{i}Factory()"}
            for i in range(4)]
-    assert _score(src + [tests])["score"] == 89
+    pinned = {"type": "file", "path": "tests/test_widget.py",
+              "min_bytes": 200, "sha256": "a" * 64,
+              "contains": ["test_widget_factory", "assert"]}
+    assert _score(src + [pinned, tests])["score"] == 92
     assert "fixture/snapshot path" not in _lint(src)
     snap = {"type": "file", "path": "src/__tests__/app.snap",
             "contains": "specific snapshot needle text"}
@@ -278,7 +281,7 @@ def test_trivial_sha256_earns_nothing(content):
     digest = hashlib.sha256(content.encode()).hexdigest()
     check = {"type": "file", "path": "a.txt", "sha256": digest}
     assert _spec([check]) == 0
-    assert _score([check])["score"] == 19
+    assert _score([check])["score"] == 18
     assert "hash of trivial content" in _lint([check])
     real = {"type": "file", "path": "a.txt", "sha256": "b" * 64}
     assert _spec([real]) == 5
@@ -453,8 +456,8 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

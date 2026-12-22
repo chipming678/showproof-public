@@ -25,13 +25,16 @@ Per-template audit against current check features:
 
 - code: the test command carries min_tests_passed/max_tests_skipped
   (exit 0 with zero tests collected, or everything skipped, must not
-  pass as "tests pass" -- the skill rule). The entry-point command
+  pass as "tests pass" -- the skill rule), and the tests check is
+  where the test file gets pinned (sha256 field, or input_lock
+  listing it): an unpinned runner is own-checks, cap 79, however
+  green -- the tests can be rewritten to match the deliverable. The entry-point command
   asserts output, not just exit 0 (`true` exits 0). One OPT-IN git
   check proves the work is committed on the claimed branch; delete
   it only when the task is explicitly uncommitted work. The
   implementation needle is a distinctive signature/line, not a
   short or generic name alone: beside min_bytes a stock/short
-  needle earns capped size-only credit (lint names it once the
+  needle earns no strength credit (lint names it once the
   placeholder is filled; the unfilled placeholder itself is
   already a lint error, not a stock needle).
 - video: stream-spec assertions (aspect_ratio, fps bounds, codec
@@ -59,6 +62,17 @@ Per-template audit against current check features:
   cannot), and the test command carries test-count bounds. One
   OPT-IN json check covers list payloads; delete it for
   single-object endpoints.
+- code/document/data also carry the sequence slots: an
+  `input_lock` slot (zero digest + REPLACE_ME input: paste the
+  `lock-inputs` snippet from BEFORE the work; delete only when
+  inspect found no provided input), `requirements` +
+  `requirement_map` (one requirement per check, anchor included;
+  add/delete pairs to match the spec, never map two requirements
+  to one check), and a `consistent_values` slot on a document
+  check (one entry per repeated number, value counted from the
+  locked input/recount, not copied from the deliverable; delete
+  only when no number repeats). Document also gains an anchor
+  recount command re-reading the locked input.
 - document: uses the document check itself (extracted text, not raw
   bytes, so a renamed text file cannot pose as a PDF). No min_pages
   by default: page counts are unprovable for MD/TXT and FAIL rather
@@ -100,23 +114,58 @@ from .toolpath import apply_sticky_python
 
 TEMPLATE_NAMES = ("code", "video", "web", "api", "document", "data")
 
+# Sequence slots shared by code/document/data (see module
+# docstring): lock first, one requirement per check, numbers tied
+# back to the locked input. Zero digest / value 0 are the
+# cannot-be-a-placeholder numbers: they FAIL until replaced with
+# the lock-inputs digest / the counted value.
+_INPUT_LOCK_SLOT = {
+    "manifest_env": "SHOWPROOF_INPUT_LOCK",
+    "manifest_sha256": "0" * 64,
+    "inputs": ["REPLACE_ME_INPUT"],
+}
+
+
+def _requirements_slot(check_names):
+    """One requirement per check (anchor included), 1:1 mapped."""
+    return (
+        [{"id": f"R{i + 1}",
+          "text": f"REPLACE_ME_REQUIREMENT_{i + 1}"}
+         for i in range(len(check_names))],
+        [{"id": f"R{i + 1}", "checks": [name]}
+         for i, name in enumerate(check_names)],
+    )
+
+
+def _readme_numbers_check(files):
+    return {"type": "document",
+            "name": "README numbers agree (consistent_values "
+                    "per number, value from locked input)",
+            "path": "REPLACE_ME/README.md", "min_length": 100,
+            "min_words": 100, "no_placeholders": True,
+            "contains": ["REPLACE_ME_LABEL",
+                         "REPLACE_ME_README_HEADING"],
+            "consistent_values": [
+                {"label": "REPLACE_ME_LABEL", "files": files,
+                 "value": 0}]}
+
+
 _TEMPLATES = {
     "code": {
         "task": "REPLACE_ME: feature/fix done",
         "claim": "Code real, tests ran+pass, entry runs",
         "max_age_seconds": 3600,
         "checks": [
-            {"type": "file", "name": "impl real, not stub (distinctive signature/line, "
-             "not short or generic)",
+            {"type": "file", "name": "impl real, not stub (distinctive line)",
              "path": "REPLACE_ME/src/module.py", "min_bytes": 500,
              "contains": "REPLACE_ME_FUNCTION_OR_CLASS_NAME",
              "not_contains": "TODO"},
-            {"type": "file", "name": "tests assert change (assertion needle)",
+            {"type": "file", "name": "tests assert+pin test file",
              "path": "REPLACE_ME/tests/test_module.py", "min_bytes": 200,
              "contains": ["REPLACE_ME_TEST_ASSERTION_OR_NAME",
                           "assert"]},
-            {"type": "command", "name": "tests pass+ran: min_tests_passed=real suite size, "
-             "max_tests_skipped 0 unless skips claimed",
+            {"type": "command", "name": "tests pass+ran (min_tests_passed=real "
+             "size, max_tests_skipped 0)",
              "command": "python3 -m pytest REPLACE_ME/tests -q",
              "stdout_contains": "passed",
              "stdout_not_contains": "Traceback",
@@ -125,8 +174,9 @@ _TEMPLATES = {
             {"type": "command", "name": "entry runs, prints claimed result",
              "command": "REPLACE_ME_COMMAND_A_USER_WOULD_RUN",
                           "stdout_contains": "REPLACE_ME_EXPECTED_OUTPUT"},
-            {"type": "git", "name": "OPT-IN committed clean, branch+commit; DELETE "
-             "only if uncommitted (gitignore caches/evidence)",
+            _readme_numbers_check(["REPLACE_ME_SAMPLE_OR_OUTPUT"]),
+            {"type": "git", "name": "OPT-IN committed clean; DELETE only if "
+             "uncommitted",
              "path": "REPLACE_ME_REPO_DIR", "clean": True,
              "branch": "REPLACE_ME_BRANCH",
              "contains_commit": "REPLACE_ME_COMMIT_SHA",
@@ -270,8 +320,9 @@ _TEMPLATES = {
              "path": "REPLACE_ME/src/api.py", "min_bytes": 500,
              "contains": "REPLACE_ME_ROUTE_OR_HANDLER",
              "not_contains": "TODO"},
-            {"type": "command", "name": "API tests pass+ran: min_tests_passed=real suite "
-             "size, max_tests_skipped 0 unless skips claimed",
+            {"type": "command", "name": "API tests pass+ran, pinned: "
+             "min_tests_passed=real size, max_tests_skipped 0 "
+             "unless claimed",
              "command": "python3 -m pytest REPLACE_ME/tests -q",
              "stdout_contains": "passed",
              "stdout_not_contains": "Traceback",
@@ -309,23 +360,32 @@ _TEMPLATES = {
              "path": "REPLACE_ME/report.md", "min_bytes": 2000,
              "contains": "REPLACE_ME_TITLE",
              "not_contains": "TODO"},
-            {"type": "document", "name": "title+sections+headings, no filler (PDF/DOCX add "
-             "min_pages)",
+            {"type": "document", "name": "title+sections, no filler (PDF/DOCX add "
+             "min_pages; consistent_values per number)",
              "path": "REPLACE_ME/report.md",
              "contains": ["REPLACE_ME_TITLE",
                           "REPLACE_ME_SECTION_HEADING"],
              "not_contains": ["Lorem ipsum", "TODO"],
-             "regex": "(?m)^#{1,2} .+", "min_length": 2000},
+             "regex": "(?m)^#{1,2} .+", "min_length": 2000,
+             "consistent_values": [
+                 {"label": "REPLACE_ME_LABEL",
+                  "files": ["REPLACE_ME_LOCKED_SOURCE"],
+                  "value": 0}]},
             {"type": "text", "name": "final section (PDF/DOCX: move to document check, "
              "delete this)",
              "path": "REPLACE_ME/report.md",
              "contains": "REPLACE_ME_FINAL_SECTION_HEADING",
              "min_length": 2000},
-            {"type": "command", "name": "words >= bar (adjust path/500; PDF/DOCX extracted)",
+            {"type": "command", "name": "words >= bar (adjust path/500)",
              "command": "python3 -c \"import sys; "
                         "n=len(open('REPLACE_ME/report.md').read().split()); "
                         "print(n, 'words'); sys.exit(0 if n >= 500 else 1)\"",
              "stdout_contains": "words"},
+            {"type": "command", "name": "anchor recount from locked input "
+             "(read output, then fill)",
+             "command": "REPLACE_ME_RECOUNT_COMMAND_READING_LOCKED_INPUT",
+             "stdout_contains": "REPLACE_ME_LABEL: "
+                                "REPLACE_ME_TOTAL_FROM_LOCKED_INPUT"},
         ],
     },
     "data": {
@@ -333,7 +393,7 @@ _TEMPLATES = {
         "claim": "Claimed columns/types/rows; summary+recount agree",
         "max_age_seconds": 3600,
         "checks": [
-            {"type": "data", "name": "shape+types (column_types real, min_rows claimed)",
+            {"type": "data", "name": "shape+types (min_rows claimed)",
              "path": "REPLACE_ME/data.csv", "min_rows": 100,
              "columns": ["REPLACE_ME_COLUMN_A", "REPLACE_ME_COLUMN_B"],
              "no_nulls_in": ["REPLACE_ME_COLUMN_A",
@@ -343,28 +403,47 @@ _TEMPLATES = {
             {"type": "file", "name": "data header+size",
              "path": "REPLACE_ME/data.csv", "min_bytes": 1000,
              "contains": "REPLACE_ME_COLUMN_A,REPLACE_ME_COLUMN_B"},
-            {"type": "json", "name": "summary rows exact number, unquoted",
+            {"type": "json", "name": "summary rows exact, unquoted",
              "path": "REPLACE_ME/summary.json",
              "key": "rows", "equals": "REPLACE_ME_ROW_COUNT_AS_NUMBER"},
-            {"type": "command", "name": "independent recount (real format if not CSV)",
+            {"type": "command", "name": "independent recount",
              "command": "python3 -c \"import csv; "
                         "n=sum(1 for _ in csv.reader("
                         "open('REPLACE_ME/data.csv'))) - 1; "
                         "print(n, 'rows')\"",
                           "stdout_contains": "REPLACE_ME_ROW_COUNT rows"},
-            {"type": "text", "name": "export header, no junk (real header/keys if not CSV)",
+            {"type": "text", "name": "export header, no junk",
              "path": "REPLACE_ME/data.csv",
              "contains": "REPLACE_ME_COLUMN_A,REPLACE_ME_COLUMN_B",
              "not_contains": "TODO",
              "min_length": 500},
+            _readme_numbers_check(
+                ["REPLACE_ME_SUMMARY_OR_LOCKED_SOURCE"]),
         ],
     },
 }
 
 
+# Inject the sequence slots into code/document/data: input_lock
+# plus one requirement per non-OPT-IN check, mapped 1:1, so the
+# map can never drift from the checks it names. OPT-IN checks
+# stay unmapped (deleting one must not orphan a mapping).
+for _slot_name in ("code", "document", "data"):
+    _slot_template = _TEMPLATES[_slot_name]
+    _slot_template["input_lock"] = dict(_INPUT_LOCK_SLOT)
+    _mapped = [c["name"] for c in _slot_template["checks"]
+               if not str(c.get("name", "")).startswith("OPT-IN")]
+    (_slot_template["requirements"],
+     _slot_template["requirement_map"]) = \
+        _requirements_slot(_mapped)
+del _slot_name, _slot_template, _mapped
+
 # Light-mode starter (`init --light`): exactly two checks for a
 # small fix -- the changed file carries a distinctive needle,
-# and the targeted tests actually ran and passed. Sized to
+# and the targeted tests actually ran and passed: at least 3
+# cases (regression + extra/property inputs), none skipped,
+# and the same command must FAIL on the file's pre-fix git
+# version (red/green, light.py) before a LIGHT PASS. Sized to
 # clear light mode's default strength gate (50) once filled in
 # honestly, and to FAIL untouched like every template. It is
 # deliberately not in TEMPLATE_NAMES / --template: light is a
@@ -383,13 +462,13 @@ _LIGHT_TEMPLATE = {
          "contains": "REPLACE_ME_FUNCTION_OR_CLASS_NAME",
          "not_contains": "TODO"},
         {"type": "command",
-         "name": "targeted tests pass+ran: min_tests_passed=real "
-                 "targeted count, max_tests_skipped 0 unless "
-                 "skips claimed",
+         "name": "regression+extra cases pass+ran, fail on "
+                 "pre-fix file: min_tests_passed>=3 real count, "
+                 "max_tests_skipped 0; pin tests full-route",
          "command": "python3 -m pytest REPLACE_ME/tests -q",
          "stdout_contains": "passed",
          "stdout_not_contains": "Traceback",
-         "min_tests_passed": 1, "max_tests_skipped": 0,
+         "min_tests_passed": 3, "max_tests_skipped": 0,
          "timeout": 600},
     ],
 }
@@ -701,7 +780,7 @@ def template_route_gap(checks):
     # are not missing: text contains the header the file slot
     # wanted, a file size floor is the text length floor.
     _EQUIV = {"contains": ("contains",),
-              "min_length": ("min_length", "min_bytes"),
+              "min_length": ("min_length", "min_bytes", "min_words"),
               "min_bytes": ("min_bytes", "min_length")}
     def _covered_elsewhere(slot, field):
         equiv = _EQUIV.get(field, (field,))
@@ -731,8 +810,22 @@ def template_route_gap(checks):
     for name in TEMPLATE_NAMES:
         if not (_DEFINING.get(name, set()) & _present):
             continue
+        # Code is the generic fallback route: a document/data
+        # check defines the task type, so a report/dataset claim
+        # with a recount command is not a weaker code claim.
+        if name == "code" and _present & {"document", "data"}:
+            continue
         slots = [c for c in _TEMPLATES[name]["checks"]
                  if not str(c.get("name", "")).startswith("OPT-IN")
+                 # README-numbers consistent_values slot: delete
+                 # only when no number repeats, so routing must
+                 # not demand it of every code/data claim.
+                 and not str(c.get("name", "")).startswith(
+                     "README numbers agree")
+                 # Words command beside the anchor recount is
+                 # redundant length evidence, not a route slot.
+                 and not str(c.get("name", "")).startswith(
+                     "words >= bar")
                  and "delete this" not in
                  str(c.get("name", "")).lower()
                  and "delete if" not in

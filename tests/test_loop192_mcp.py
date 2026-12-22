@@ -236,7 +236,7 @@ def test_structured_content_matches_text(tmp_path):
 
 def test_schema_strictness_all_tools():
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     for tool in TOOLS:
         schema = tool["inputSchema"]

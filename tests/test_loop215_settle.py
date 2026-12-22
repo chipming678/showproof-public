@@ -56,8 +56,8 @@ from showproof.cli import build_parser, main  # noqa: E402
 
 POSIX = os.name == "posix"
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"]
 
 
 @pytest.fixture()
@@ -189,9 +189,11 @@ _POSITIONAL = {"doctor": [], "check": ["c.json"], "fix": ["c.json"],
                "watch": ["c.json"], "init": ["c.json"],
                "verify-dir": ["claims"], "badge": ["c.json"],
                "explain": ["c.json"], "lint": ["c.json"],
-               "interrogate": ["c.json"], "log": [],
+               "interrogate": ["c.json"], "prove": ["c.json"],
+               "log": [],
                "compare": ["a", "b"], "pr-comment": ["r.json"],
-               "completions": ["bash"], "draft-claim": []}
+               "completions": ["bash"], "draft-claim": [],
+               "lock-inputs": ["data.csv"]}
 _VALUE = {"--min-strength": "5", "--jobs": "2", "--max-attacks": "5",
           "--max-age-seconds": "5", "--interval": "5",
           "--limit": "5", "--template": "code", "--from": "x.mp4",
@@ -479,8 +481,8 @@ def test_anchors():
         # has only their README, so this anchor is local-only.
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         assert proof_strength(get_template(name))["score"] == 49
         blob = re.sub(r"REPLACE_ME[A-Z_]*",

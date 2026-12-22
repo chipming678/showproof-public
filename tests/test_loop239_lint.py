@@ -176,11 +176,13 @@ SIZE_PILE = [
 
 
 def test_size_only_pile_capped_and_named():
-    assert _score(SIZE_PILE)["score"] == 40
+    # Round 13: padding checks earn nothing (was 40 with
+    # capped size-only credit); only the json equals earns.
+    assert _score(SIZE_PILE)["score"] == 28
     with_command = SIZE_PILE[:-1] + [
         {"type": "command", "command": "pytest -q",
          "min_tests_passed": 20}]
-    assert _score(with_command)["score"] == 62
+    assert _score(with_command)["score"] == 47
     joined = _lint(SIZE_PILE)
     for phrase in ("asserts size only",
                    "text check asserts no content",
@@ -308,7 +310,7 @@ def test_stock_furniture_needles_boilerplate():
         assert "stock page furniture" in _lint(check), needle
     nav = [{"type": "text", "path": "o.txt",
             "contains": "Home About Contact Privacy Policy Terms"}]
-    assert _score(nav)["score"] == 22
+    assert _score(nav)["score"] == 18
     assert "stock page furniture" in _lint(nav)
     specific = [{"type": "url", "url": "https://example.com",
                  "contains": NEEDLE}]
@@ -393,7 +395,7 @@ def test_all15_weak_composite_named():
          "contains": ["**/*.js", "dist/*"], "min_members": 10},
     ]
     assert len({c["type"] for c in weak}) == 15
-    assert _score(weak)["score"] == 91
+    assert _score(weak)["score"] == 90
     warnings = lint_claim(Claim(task="do the thing",
                                 checks=copy.deepcopy(weak),
                                 max_age_seconds=3600))
@@ -447,8 +449,9 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    # code filled: consistent_values anchor, requirements cap 89.
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

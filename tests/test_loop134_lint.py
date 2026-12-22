@@ -167,7 +167,10 @@ def test_vendored_checks_discounted_and_linted():
     own = [dict(c, path=f"src/pkg{i}/index.js")
            for i, c in enumerate(vendored)]
     assert _score(vendored + [tests])["score"] == 58
-    assert _score(own + [tests])["score"] > 85
+    pinned = {"type": "file", "path": "tests/test_widget.py",
+              "min_bytes": 200, "sha256": "a" * 64,
+              "contains": ["test_widget_factory", "assert"]}
+    assert _score(own + [pinned, tests])["score"] > 85
     assert "vendored" in _lint(vendored)
     for path in ("vendor/lib.go", ".venv/lib/x.py",
                  "src/__pycache__/x.pyc", "third_party/y.js"):
@@ -375,7 +378,7 @@ def test_lint_json_shape_stable(tmp_path, capsys):
              "contains": "def handle_checkout(order_id):",
              "not_contains": "TODO"},
             {"type": "file", "path": "tests/test_module.py",
-             "min_bytes": 200,
+             "min_bytes": 200, "sha256": "a" * 64,
              "contains": ["test_checkout_total_is_exact",
                           "assert"]},
             {"type": "command",
@@ -521,8 +524,8 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)  # placeholder cap

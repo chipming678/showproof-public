@@ -1952,8 +1952,21 @@ def fix_claim(claim_path: str, outdir: str | None = None,
         payload["$schema"] = claim.raw["$schema"]
     if claim.max_age_seconds is not None:
         payload["max_age_seconds"] = claim.max_age_seconds
+    if getattr(claim, "input_lock", None) is not None:
+        # The fixed claim must not silently drop the pre-work
+        # input lock the original claim carried.
+        payload["input_lock"] = claim.input_lock
     if claim.id:
         payload["id"] = claim.id
+    # Requirements ride along verbatim: a fixed claim that
+    # dropped them could PASS work the original claim only
+    # proved partially. Same directory, so a manifest path
+    # still resolves and its pin still judges.
+    _raw = claim.raw or {}
+    if "requirements" in _raw:
+        payload["requirements"] = _raw["requirements"]
+    if "requirement_map" in _raw:
+        payload["requirement_map"] = _raw["requirement_map"]
     if any(c.get("env") for c in new_checks):
         report.setdefault("notes", []).append(
             "the fixed claim copies command env values from the "

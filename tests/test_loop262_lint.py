@@ -185,7 +185,8 @@ def test_const_derived_print_is_trivial(command):
     check = [{"type": "command", "command": command,
               "stdout_contains": NEEDLE}]
     result = _score(check)
-    assert result["score"] == 15, command
+    # Padding/trivial coverage weight is 0 (was 15).
+    assert result["score"] == 14, command
     assert result["components"]["command"]["points"] == 1
     assert _spec(check) == 0.0
     assert "echo-only/trivial" in _lint(check)
@@ -222,7 +223,7 @@ def test_computed_print_keeps_credit():
 def test_non_web_and_example_urls_boilerplate():
     for url in ("file:///tmp/x.html", "ftp://files.example.org/x"):
         check = [{"type": "url", "url": url, "contains": NEEDLE}]
-        assert _score(check)["score"] == 14, url
+        assert _score(check)["score"] == 13, url
         assert "scheme is not http(s)" in _lint(check), url
     for url in ("https://example.com/",
                 "https://example.org/x",
@@ -269,8 +270,10 @@ def test_stock_needle_does_not_unlock_size_only():
               "min_length": 5000,
               "contains": ["Introduction", "Conclusion",
                            "Table of Contents"]}]):
-        assert _score(check)["score"] == 23, check
-        assert _spec(check) == 2.0
+        # Round 13: stock needle + size padding earns
+        # nothing (was 23 / specificity 2.0 capped credit).
+        assert _score(check)["score"] == 18, check
+        assert _spec(check) == 0.0
         assert "only stock or short needles" in _lint(check), check
     honest = [{"type": "file", "path": "a.bin",
                "min_bytes": 100000, "contains": NEEDLE}]
@@ -506,8 +509,9 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):  # local-only, absent in clones
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    # code filled: consistent_values anchor, requirements cap 89.
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

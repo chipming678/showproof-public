@@ -462,8 +462,8 @@ def test_anchors_unchanged():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         assert proof_strength(get_template(name))["score"] == 49
         blob = re.sub(r"REPLACE_ME[A-Z_]*",

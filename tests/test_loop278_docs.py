@@ -3,7 +3,7 @@
 Audit after rounds through loop277 (badge --check, fix
 [RE-ENCODED], video/audio cap legs, lint r9, masking).
 Inventory verified by running the CLI: 15 check types,
-15 subcommands, 5 MCP tools, 6 templates; examples PASS
+17 subcommands, 6 MCP tools, 6 templates; examples PASS
 91/98/90/91, demo fake FAIL 0/5 / real PASS 5/5 at
 strength 98, exit codes 0/1/2 as documented.
 
@@ -70,17 +70,17 @@ def test_inventory_derived_from_code():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web",
                                      "api", "document", "data"]
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     assert list(_subs().choices) == [
         "doctor", "check", "fix", "watch", "init",
-        "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-        "compare", "pr-comment", "completions", "draft-claim"]
+        "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+        "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"]
     # Docs claim the same counts.
     assert f"all {len(CHECK_TYPES)} check types" in _flat("README.md")
     assert f"CLI ({len(_subs().choices)} subcommands):" in _flat("SPEC.md")
     assert f"Init templates ({len(TEMPLATE_NAMES)}):" in _flat("SPEC.md")
-    assert "exposing five" in _flat("README.md")
+    assert "exposing six" in _flat("README.md")
     assert "six templates" in _flat("skills/showproof/SKILL.md")
     assert 'version = "0.3.0"' in _read("pyproject.toml")
 
@@ -166,8 +166,8 @@ def test_anchors_examples_demo_owner_self_proof():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     assert set(anchors) == set(TEMPLATE_NAMES)
     for name, template in _TEMPLATES.items():
         assert proof_strength(

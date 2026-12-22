@@ -1,6 +1,6 @@
 # A/B results: with vs without showproof
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · **A/B results** · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · **A/B results** · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · [Light mode](light-mode.md)
 
 Same spec, built twice by the same kind of agent: **A** without
 showproof, **B** with showproof (claim written first, checked before
@@ -269,6 +269,46 @@ at temperature 0.7 is noisy, so the direction (traps dead, one
 clean finish) is real but the failure mode is now variance in
 cap/stateful/git traps, not impossibility.
 
+## Benefit-frozen campaign (2026-12-22) — benefit not demonstrated
+
+The pre-registered follow-up to the runs above: 4 frozen tasks
+(messy-reconcile, backup, code-fix, document) × 2 models
+(`gemini-3.1-flash-lite`, `gemini-3.5-flash`) × 6 replicates ×
+2 arms = 96 planned runs, hidden deterministic scoring,
+decision rule frozen before the runs. It did not complete:
+74/96 primary slots finished (37/arm); 22 slots exhausted
+their 3 attempts on `api_error` (104 excluded attempts total)
+and are missing, clustered in document and gemini-3.5-flash.
+29 complete pairs. Full tables, missing-slot list, pilot
+(separate, excluded), and failure slots:
+[benefit-results-2026-12-22.md](benefit-results-2026-12-22.md).
+Raw transcripts are not published.
+
+- Correct (every hidden check): A 10/37, B 2/37. Paired B−A
+  mean −0.241, 95% bootstrap CI [−0.414, −0.069]; discordant
+  pairs B better 1, A better 8 (p=0.039).
+- False-pass (delivered while incorrect): A 27/37, B 23/37 —
+  B's lower count is mostly turn-limit non-delivery
+  (13/37 vs A 1/37), not correctness.
+- Receipt false-pass (B receipt PASS at strength ≥ 80 while
+  incorrect): 7/37; 7 of B's 8 gated receipts were wrong.
+- Cost: median tokens A 7,054 vs B 38,806 (paired median
+  ratio 6.73×); median wall 20.4s vs 53.2s (2.16×); mean
+  defects A 6.68 vs B 8.68.
+- Per task correct: backup A 4/12, B 2/11; code-fix 0/10
+  both; document A 6/7, B 0/7; messy-reconcile A 0/8, B 0/9.
+  Per model: lite A 10/22, B 2/21; gemini-3.5-flash 0/15 and
+  0/16 (all 31 completed 3.5 runs stopped after 1 turn
+  claiming done, both arms, included as scored).
+
+**Decision (frozen rule):** benefit is claimed only if the
+paired correct-rate CI lies entirely above 0; otherwise the
+result is "benefit not demonstrated" (not "no benefit").
+Outcome: benefit not demonstrated — the CI lies entirely
+below 0, so on completed pairs B was worse, at ~6.7× the
+median tokens. The incomplete schedule weakens the result;
+it does not rescue B.
+
 ## What this does and does not show
 
 - With a strong builder and a clear spec, there is little
@@ -296,3 +336,9 @@ cap/stateful/git traps, not impossibility.
   "done" and reads the receipt's non-claims and check list — a
   receiver checking B's claim would have seen it covered only an
   invented sample. These runs do not prove that either.
+- The benefit-frozen campaign (above) then tested that weak-
+  builder case pre-registered across 4 tasks and 2 models and
+  landed the same way at larger n: benefit not demonstrated,
+  paired CI entirely below 0, B at ~6.7× median tokens with
+  7 receipt false-passes — on an incomplete 74/96 schedule,
+  which is stated wherever the numbers are.

@@ -1,0 +1,17 @@
+[
+  {
+    "path": "a.txt",
+    "sha256": "505d7c2b462653fc60ccd9b681709a6b246c67a579b9406703bca6e401b9870f",
+    "size": 24
+  },
+  {
+    "path": "b.txt",
+    "sha256": "f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad",
+    "size": 5
+  },
+  {
+    "path": "sub/c.txt",
+    "sha256": "35a572035f8e2a6796c3b3cff8e6805e46dc32176f8d1e28e626e545b65d3752",
+    "size": 13
+  }
+]

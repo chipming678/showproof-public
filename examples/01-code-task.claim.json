@@ -40,11 +40,11 @@
       "stdout_contains": "add(20, 22) = 42"
     },
     {
-      "type": "text",
-      "name": "test asserts the exact expected result",
+      "type": "file",
+      "name": "test asserts the exact expected result, pinned",
       "path": "code-task/test_app.py",
-      "contains": "self.assertEqual(add(2, 3), 5)",
-      "regex": "assertEqual\\(add\\(2, 3\\), 5\\)"
+      "sha256": "a2d36357119f0d7b8053b7f725160413fe08eeb394ddf5dc270fb7e1afb562ad",
+      "contains": "self.assertEqual(add(2, 3), 5)"
     }
   ]
 }

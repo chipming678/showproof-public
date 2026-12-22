@@ -406,6 +406,88 @@ def _receipt_risks(receipt_path, claim, base=None,
             risks.append(("stale-receipt", "receipt", "high",
                           "receipt verdict is PASS but a "
                           "listed check failed"))
+    # Requirements block vs verdict/counts/checks/strength and
+    # vs this claim's own coverage: a receipt edited to PASS /
+    # complete while the claim (or its own block) says a
+    # requirement is NOT PROVEN is forged proof, however clean
+    # its hash/counts look. not_proven > 0 is never PASS.
+    from .requirements import (coverage as _req_coverage,
+                               receipt_block_verdict,
+                               validate_receipt_block)
+    _rows = receipt.get("checks") \
+        if isinstance(receipt.get("checks"), list) else None
+    _strength = receipt.get("proof_strength")
+    _score = _strength.get("score") \
+        if isinstance(_strength, dict) else None
+    _block = receipt.get("requirements")
+    _error = validate_receipt_block(
+        _block, checks=_rows,
+        strength_score=_score if isinstance(
+            _score, (int, float))
+        and not isinstance(_score, bool) else None)
+    if _error is not None:
+        risks.append(("stale-receipt", "receipt", "high",
+                      "receipt requirements block is "
+                      f"inconsistent: {_error}"))
+    _expected = _req_coverage(claim)
+    if _expected["declared"]:
+        if not isinstance(_block, dict) \
+                or _block.get("declared") is not True:
+            risks.append(
+                ("stale-receipt", "receipt", "high",
+                 "claim declares requirements but the receipt "
+                 "carries no declared requirements block; "
+                 "partial coverage cannot be ruled out"))
+        else:
+            _mismatch = []
+            for _key in ("total", "not_proven", "pinned",
+                         "source", "file", "sha256"):
+                if _block.get(_key) != _expected.get(_key):
+                    _mismatch.append(_key)
+            _exp_ids = [r["id"] for r in _expected["items"]]
+            _got_items = _block.get("items")
+            if isinstance(_got_items, list):
+                _got_ids = [r.get("id") for r in _got_items
+                            if isinstance(r, dict)]
+                if _got_ids != _exp_ids:
+                    _mismatch.append("items")
+                _exp_np = {r["id"] for r in _expected["items"]
+                           if r["status"] == "not_proven"}
+                _got_np = {r.get("id") for r in _got_items
+                           if isinstance(r, dict)
+                           and r.get("status") == "not_proven"}
+                if _got_np != _exp_np:
+                    _mismatch.append("not_proven items")
+            if _mismatch:
+                risks.append(
+                    ("stale-receipt", "receipt", "high",
+                     "receipt requirements block does not "
+                     "match this claim's requirements ("
+                     + ", ".join(sorted(set(_mismatch)))
+                     + "); the receipt was edited or reused "
+                     "from a claim with a smaller bar"))
+    elif isinstance(_block, dict) \
+            and _block.get("declared") is True:
+        risks.append(
+            ("stale-receipt", "receipt", "high",
+             "receipt declares requirements this claim does "
+             "not; the receipt belongs to a different claim"))
+    _real = [r for r in _rows or [] if isinstance(r, dict)
+             and r.get("type") != "requirement"]
+    _forced = receipt_block_verdict(
+        _block, bool(_real) and all(
+            r.get("status") == "pass" for r in _real)
+        if _rows else
+        (_block or {}).get("failed") == 0
+        if isinstance(_block, dict) else False)
+    if _forced is not None \
+            and receipt.get("verdict") != _forced:
+        risks.append(
+            ("stale-receipt", "receipt", "high",
+             f"receipt verdict {receipt.get('verdict')!r} "
+             f"contradicts its requirements block (coverage "
+             f"forces {_forced}; not_proven > 0 is never "
+             f"PASS)"))
     gate = receipt.get("strength_gate")
     if verdict_pass and isinstance(gate, dict) \
             and gate.get("passed") is False:
@@ -624,6 +706,18 @@ def _fake_script_risks(check, index, base):
              "prints a literal summary; it proves nothing ran")]
 
 
+def _report_requirements(claim):
+    """Coverage block for the interrogate report (mapping
+    coverage; baseline results judge reality)."""
+    try:
+        from .requirements import coverage
+        return coverage(claim)
+    except Exception:
+        return {"declared": False, "status": "not_declared",
+                "total": 0, "proven": 0, "failed": 0,
+                "not_proven": 0, "complete": False, "items": []}
+
+
 def interrogate_claim(claim_path, no_commands=False,
                       receipt_path=None, max_attacks=200):
     """Attack the claim at claim_path. Returns a report dict.
@@ -699,6 +793,7 @@ def interrogate_claim(claim_path, no_commands=False,
     # same; filtered below so it is reported once, here).
     if score >= 75:
         from .strength import (_ANCHOR_FIX, _COPIED_FIX,
+                               _RUNNER_PIN_FIX,
                                deliverable_coverage_gap,
                                deliverable_coverage_message,
                                independent_anchor)
@@ -725,12 +820,23 @@ def interrogate_claim(claim_path, no_commands=False,
                    "README/report totals to it with "
                    "consistent_values, or recount from the seed")
         if not anchor["has_anchor"]:
-            risk("own-checks", "claim", "warn",
-                 "no independent anchor: every expected value "
-                 "can be copied from the deliverable itself, "
-                 "so a wrong deliverable with matching copied "
-                 "needles/equals/stdout passes; strength caps "
-                 "at 79. To fix, " + _ANCHOR_FIX)
+            if anchor.get("unpinned_runner"):
+                risk("own-checks", "claim", "warn",
+                     "test-runner anchor unpinned: "
+                     + ", ".join(
+                         anchor["unpinned_test_files"][:4])
+                     + " not pinned, so tests rewritten to "
+                       "match a wrong deliverable still pass; "
+                       "strength caps at 79. To fix, "
+                     + _RUNNER_PIN_FIX)
+            else:
+                risk("own-checks", "claim", "warn",
+                     "no independent anchor: every expected "
+                     "value can be copied from the deliverable "
+                     "itself, so a wrong deliverable with "
+                     "matching copied needles/equals/stdout "
+                     "passes; strength caps at 79. To fix, "
+                     + _ANCHOR_FIX)
         elif anchor["own_tests"]:
             risk("own-checks", "claim", "warn",
                  "tests written and claimed in the same task "
@@ -757,6 +863,7 @@ def interrogate_claim(claim_path, no_commands=False,
                 or "proof strength" in warning["message"] \
                 or warning["message"].startswith(
                     ("template route:", "no independent anchor:",
+                     "test-runner anchor unpinned:",
                      "tests written and claimed",
                      "deliverable coverage gap:",
                      "git contains_commit self-pin:",
@@ -814,6 +921,23 @@ def interrogate_claim(claim_path, no_commands=False,
         baseline_passed = sum(1 for r in baseline if r.passed)
         baseline_verdict = "PASS" if baseline_passed == len(baseline) \
             and baseline else "FAIL"
+        if baseline_verdict == "FAIL":
+            # Partial requirements coverage is PARTIAL, not a
+            # plain FAIL: every real check passed, a declared
+            # requirement is NOT PROVEN. Label it so the agent
+            # finishes/maps that requirement instead of hunting
+            # a failing check that does not exist.
+            from .requirements import coverage as _req_cov
+            _cov = _req_cov(
+                claim,
+                [{"name": r.name,
+                  "status": "pass" if r.passed else "fail"}
+                 for r in baseline])
+            if _cov["declared"] and _cov["not_proven"] \
+                    and not _cov["failed"] and all(
+                        r.passed for r in baseline
+                        if r.type != "requirement"):
+                baseline_verdict = "PARTIAL"
         if baseline_verdict == "PASS":
             survived, attacks_run = _mutation_attacks(
                 work, sandbox, base, no_commands, max_attacks, risk)
@@ -841,6 +965,7 @@ def interrogate_claim(claim_path, no_commands=False,
                           "failures": list(r.failures)[:3]}
                          for r in baseline if not r.passed]},
         "proof_strength": score,
+        "requirements": _report_requirements(claim),
         "attacks_run": attacks_run,
         "attacks_survived": survived,
         "risks": unique,
@@ -1117,8 +1242,10 @@ def format_interrogate(report, claim_path=None):
         f"strength {report['proof_strength']}/100",
     ]
     if report["baseline"]["verdict"] != "PASS":
-        lines.append("Baseline FAILs in the sandbox copy; "
-                     "mutation attacks skipped. Failing checks:")
+        lines.append(
+            f"Baseline {report['baseline']['verdict']} in "
+            "the sandbox copy; mutation attacks skipped. "
+            "Failing checks:")
         for entry in report["baseline"].get("failures", [])[:6]:
             detail = "; ".join(entry["failures"]) or "failed"
             lines.append(f"  [FAIL] {entry['type']}: "

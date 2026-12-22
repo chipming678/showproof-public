@@ -21,6 +21,7 @@ from .report import (_bound_echo, _known_secret_values,
                      shell_quote_path)
 # Shared calibration: lint and strength must agree on what is trivial.
 from .strength import (VISUAL_WORDS, _ANCHOR_FIX, _COPIED_FIX,
+                       _RUNNER_PIN_FIX,
                        _GENERIC_EQUALS_WORDS,
                        _claim_coverage_gap, _data_url,
                        _equals_points,
@@ -1591,6 +1592,7 @@ def explain_claim(claim) -> dict:
             "mode), which fetches public addresses only.")
     else:
         execution_risk = None
+    from .requirements import coverage as _req_coverage
     # Explain output gets pasted into issues/chat: source/includes
     # and any path embedded in task/name/needles go through the
     # same redaction as a receipt, and labelled credentials
@@ -1608,6 +1610,16 @@ def explain_claim(claim) -> dict:
         "source": claim.source_path,
         "includes": list(getattr(claim, "includes", []) or []),
         "max_age_seconds": claim.max_age_seconds,
+        **({"input_lock": {
+            "inputs": list(
+                (getattr(claim, "input_lock", None) or {})
+                .get("inputs") or []),
+            "note": "locked provided inputs are verified "
+                    "against the pre-work manifest before and "
+                    "after checks; edited/replaced/deleted/"
+                    "symlink-swapped inputs FAIL"}}
+           if getattr(claim, "input_lock", None) else {}),
+        "requirements": _req_coverage(claim),
         "checks": checks,
         **({"execution_risk": execution_risk}
            if execution_risk else {}),
@@ -1636,8 +1648,34 @@ def explain_text(claim) -> str:
                      + ", ".join(info["includes"]))
     lines.append(f"{len(info['checks'])} check(s) will be verified. "
                  f"Nothing has been run yet.")
+    _req = info.get("requirements") or {}
+    if _req.get("declared"):
+        _np = [row["id"] for row in _req.get("items") or []
+               if row.get("status") == "not_proven"]
+        lines.append(
+            f"Requirements: {_req.get('total', 0)} declared "
+            f"({'pinned manifest' if _req.get('pinned') else 'in the claim itself, not pinned'}), "
+            f"{_req.get('proven', 0)} mapped to checks"
+            + (f", NOT PROVEN: {', '.join(_np)} -- verdict "
+               f"will be PARTIAL, never PASS, until each is "
+               f"mapped to a passing check" if _np else
+               " -- every requirement must be proved by its "
+               "mapped checks for a PASS")
+            + ".")
+    else:
+        lines.append("Requirements: not declared -- a PASS "
+                     "would cover only these checks, not a "
+                     "requirements list.")
     if info.get("execution_risk"):
         lines.append(f"Execution risk: {info['execution_risk']}")
+    if info.get("input_lock"):
+        locked = info["input_lock"].get("inputs") or []
+        lines.append(
+            "Locked provided inputs (verified against the "
+            "pre-work manifest before and after checks; "
+            "edited/replaced/deleted/symlink-swapped FAILs): "
+            + (", ".join(locked) if locked
+               else "as listed in the manifest"))
     for entry in info["checks"]:
         lines.append("")
         lines.append(f"{entry['index'] + 1}. [{entry['type']}] "
@@ -1870,6 +1908,52 @@ def lint_claim(claim, strength=None) -> list:
               f"drop redundant needles.")
     types = [c.get("type") for c in checks]
     text = f"{claim.task} {claim.claim}"
+    # Requirements coverage: mapping holes already fail at load;
+    # what lint must name is the honest-but-not-done state --
+    # NOT PROVEN requirements (error: verdict PARTIAL, strength
+    # capped, never PASS), self-declared inline requirements,
+    # and named checks no requirement maps to. No requirements
+    # at all stays silent here (back-compat); the receipt says
+    # not_declared instead of nagging every legacy claim.
+    from .requirements import coverage as _req_cov
+    from .requirements import unmapped_check_names as _unmapped
+    _cov = _req_cov(claim)
+    if _cov["declared"] and _cov["status"] == "invalid":
+        _warn(warnings, "error", "claim",
+              f"requirements declared but invalid/unresolved: "
+              f"{_cov.get('error')}; coverage cannot be judged "
+              f"and the claim cannot PASS.")
+    elif _cov["declared"]:
+        for _row in _cov["items"]:
+            if _row["status"] == "not_proven":
+                _warn(warnings, "error", "claim",
+                      f"requirement {_row['id']} NOT PROVEN: "
+                      f"{_row['text']} (declared not_proven: "
+                      f"{_row.get('not_proven_reason', '')}); "
+                      f"partial requirements coverage "
+                      f"({_cov['proven']}/{_cov['total']} "
+                      f"mapped) caps strength below the 80 "
+                      f"gate and the verdict will be PARTIAL, "
+                      f"never PASS -- map it to a check that "
+                      f"proves it, or the work is not done.")
+        if not _cov.get("pinned"):
+            _warn(warnings, "warn", "claim",
+                  "requirements are declared in the claim "
+                  "itself, not pinned from a person/separate "
+                  "process: strength caps at 89 and the "
+                  "receipt says so. Pin a manifest "
+                  "(requirements: {file, sha256}) when someone "
+                  "else defines the bar.")
+        _extra = _unmapped(claim)
+        if _extra:
+            _warn(warnings, "warn", "claim",
+                  f"check(s) not mapped to any requirement: "
+                  f"{', '.join(_extra[:6])}"
+                  f"{', ...' if len(_extra) > 6 else ''}; "
+                  f"extra evidence is fine, but it proves no "
+                  f"declared requirement -- map it or drop "
+                  f"the name confusion; a checked deliverable "
+                  f"left unmapped caps strength at 79.")
     # A file size floor beside a content-bearing check on the
     # SAME artifact is a truncation guard, not size-only proof:
     # padding a stub to the floor still fails the sibling
@@ -2443,7 +2527,7 @@ def lint_claim(claim, strength=None) -> list:
                       "file check asserts size only (min_bytes, "
                       "no contains/sha256): padding a stub to "
                       "the claimed size passes, so it earns "
-                      "capped size-only credit. Assert content "
+                      "no strength credit. Assert content "
                       "only the real artifact carries.")
 
         if ctype == "screenshot" and check.get("chromium_path"):
@@ -2833,7 +2917,7 @@ def lint_claim(claim, strength=None) -> list:
                   "size/shape assertions beside only stock or "
                   "short needles: padding a stub to the "
                   "claimed size carries those needles too, so "
-                  "it earns capped size-only credit. Assert a "
+                  "it earns no strength credit. Assert a "
                   "sentence only the real artifact shows.")
         if ctype == "text" and not check.get("contains") \
                 and not check.get("regex") \
@@ -2843,8 +2927,8 @@ def lint_claim(claim, strength=None) -> list:
             _warn(warnings, "warn", name,
                   "text check asserts no content (contains/regex): "
                   "any file of the claimed length passes, "
-                  "whatever it says, so it earns capped "
-                  "size-only credit. Assert a sentence only "
+                  "whatever it says, so it earns no "
+                  "strength credit. Assert a sentence only "
                   "the real output shows.")
         if ctype == "document" and not check.get("contains") \
                 and not check.get("regex") \
@@ -3683,13 +3767,24 @@ def lint_claim(claim, strength=None) -> list:
                     "what was written, not that it matches the "
                     "provided data.")
         if not anchor["has_anchor"]:
-            _warn(warnings, "warn", "claim",
-                  "no independent anchor: every expected value "
-                  "can be copied from the deliverable itself "
-                  "(needles/equals/stdout read off the work), "
-                  "so this proves the checks pass, not that "
-                  "the values are right, and strength caps at "
-                  "79. To fix, " + _ANCHOR_FIX + ".")
+            if anchor.get("unpinned_runner"):
+                _warn(warnings, "warn", "claim",
+                      "test-runner anchor unpinned: "
+                      + ", ".join(
+                          anchor["unpinned_test_files"][:4])
+                      + " not pinned, so green over "
+                        "rewriteable tests is own-checks and "
+                        "strength caps at 79. To fix, "
+                      + _RUNNER_PIN_FIX + ".")
+            else:
+                _warn(warnings, "warn", "claim",
+                      "no independent anchor: every expected "
+                      "value can be copied from the deliverable "
+                      "itself (needles/equals/stdout read off "
+                      "the work), so this proves the checks "
+                      "pass, not that the values are right, "
+                      "and strength caps at 79. To fix, "
+                      + _ANCHOR_FIX + ".")
         elif anchor["own_tests"]:
             _warn(warnings, "warn", "claim",
                   "tests written and claimed in the same task "
@@ -3737,11 +3832,20 @@ def lint_claim(claim, strength=None) -> list:
                   f"place or restart from `showproof init "
                   f"claim.json --suggest`")
     if strength["weak"]:
+        # Placeholder errors above already name the fix;
+        # repeating generic strengthening suggestions beside
+        # them is token repetition, and they mislead until
+        # the scaffold is filled.
+        _placeholder = any(
+            w.get("level") == "error"
+            and "REPLACE_ME" in w.get("message", "")
+            for w in warnings)
         _warn(warnings, "warn", "claim",
               f"proof strength {strength['score']}/100 (weak): "
               f"could pass on fake work. " + " ".join(
                   s[0].upper() + s[1:] + "."
-                  for s in strength["suggestions"][:3]))
+                  for s in strength["suggestions"][
+                      :1 if _placeholder else 3]))
     elif strength["score"] < 80:
         # Lint cannot see whether the final check keeps its
         # strength gate, so a lint-clean 50-79 claim read as

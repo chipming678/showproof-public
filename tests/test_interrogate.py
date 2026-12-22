@@ -52,6 +52,11 @@ def _honest(base):
              "contains": "Revenue grew across every region"},
             {"type": "json", "name": "data widgets",
              "path": "data.json", "key": "widgets", "equals": 42},
+            {"type": "file", "name": "tests assert+pin",
+             "path": "test_tool.py", "min_bytes": 80,
+             "contains": ["test_ok", "assertEqual"],
+             "sha256": hashlib.sha256(
+                 TEST_TOOL.encode()).hexdigest()},
             {"type": "command", "name": "tests pass",
              "command": "python3 -m unittest test_tool -v",
              "expect_exit": 0, "min_tests_passed": 2,
@@ -79,8 +84,8 @@ def _weak(base):
 def test_honest_claim_survives(tmp_path):
     claim = _honest(str(tmp_path))
     report = interrogate_claim(claim)
-    assert report["baseline"] == {"verdict": "PASS", "passed": 4,
-                                   "total": 4, "failures": []}
+    assert report["baseline"] == {"verdict": "PASS", "passed": 5,
+                                   "total": 5, "failures": []}
     assert report["attacks_run"] >= 10
     assert report["attacks_survived"] == report["attacks_run"]
     assert report["risks"] == []

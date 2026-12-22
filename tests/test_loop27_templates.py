@@ -85,8 +85,12 @@ def test_every_template_filled_strength_in_80_100_band():
 
 
 def test_untouched_lint_is_only_placeholders_and_weak_cap():
-    # Placeholders must be lint-flagged, and nothing else may warn:
-    # a second warning class means guidance drifted from lint.
+    # Placeholders must be lint-flagged, and nothing else may warn
+    # except the sequence-slot guidance on code/document/data:
+    # inline requirements cap at 89 (pin a manifest instead), and
+    # code's OPT-IN git check stays unmapped so deleting it cannot
+    # orphan a requirement mapping. Any other warning class means
+    # guidance drifted from lint.
     for name in TEMPLATE_NAMES:
         warnings = lint_claim(parse_claim(get_template(name),
                                           source=name))
@@ -96,7 +100,11 @@ def test_untouched_lint_is_only_placeholders_and_weak_cap():
             (name, warnings)
         others = [w for w in warnings
                   if "REPLACE_ME placeholder" not in w["message"]
-                  and "proof strength" not in w["message"]]
+                  and "proof strength" not in w["message"]
+                  and "requirements are declared in the claim itself"
+                  not in w["message"]
+                  and "not mapped to any requirement: OPT-IN"
+                  not in w["message"]]
         assert others == [], (name, others)
 
 

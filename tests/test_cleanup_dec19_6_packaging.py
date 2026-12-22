@@ -37,9 +37,22 @@ def test_lean_ci_applied():
     assert "timeout-minutes: ${{ matrix.timeout }}" in ci
     assert '"shard":[0,1,2,3],"shards":[4],"timeout":[30]' in ci
     assert '"shard":[0],"shards":[1],"timeout":[90]' in ci
-    # smoke/action/package are manual-dispatch only.
+    # Only the composite-action job is manual-dispatch only
+    # (2026-12-22): the cheap smoke + package jobs run on every
+    # push/PR so a broken claim/wheel fails the push. Pin per
+    # job, not just the count, so the gate cannot drift onto
+    # smoke/package while the count stays 1.
     assert ci.count(
-        "if: github.event_name == 'workflow_dispatch'") == 3
+        "if: github.event_name == 'workflow_dispatch'") == 1
+    jobs = ci.split("\n  smoke:\n", 1)[1]
+    smoke, rest = jobs.split("\n  action:\n", 1)
+    action, package = rest.split("\n  package:\n", 1)
+    # Job-level gate is 4-space indented; step-level ifs (e.g.
+    # smoke's upload `if: always()`) are 8-space and stay legal.
+    assert "\n    if:" not in smoke
+    assert "\n    if:" not in package
+    assert "\n    if: github.event_name == 'workflow_dispatch'" \
+        in action
 
 
 def test_showproof_zip_is_the_named_delivery_package():

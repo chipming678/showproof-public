@@ -49,7 +49,7 @@ import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, document, mcp, report, visual  # noqa: E402
+from showproof import checks, checks_document, document, mcp, report, visual  # noqa: E402
 
 
 class CountingStr(str):
@@ -232,8 +232,11 @@ def test_text_format_verdict_cached_per_identity(tmp_path, monkeypatch):
         calls.append(p)
         return real(p)
 
+    # _text_file_format_failure moved to checks_document; patch
+    # where it looks up the uncached scan.
     monkeypatch.setattr(
-        checks, "_text_file_format_failure_uncached", counting)
+        checks_document, "_text_file_format_failure_uncached",
+        counting)
     settled = _settle(
         lambda: checks._text_file_format_failure(str(path)), calls)
     for _ in range(5):

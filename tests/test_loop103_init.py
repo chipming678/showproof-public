@@ -65,8 +65,8 @@ needs_ffmpeg = pytest.mark.skipif(
     not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
     reason="ffmpeg/ffprobe required")
 
-ANCHORS = {"code": 91, "video": 100, "web": 98, "api": 91,
-           "document": 80, "data": 87}
+ANCHORS = {"code": 89, "video": 100, "web": 98, "api": 91,
+           "document": 85, "data": 89}
 
 
 def _filled(name):
@@ -105,7 +105,12 @@ def test_template_lint_only_placeholders_and_explain_covers_checks():
         warnings = lint_claim(claim)
         assert warnings and all(
             "REPLACE_ME placeholder" in w["message"]
-            or "proof strength" in w["message"] for w in warnings), \
+            or "proof strength" in w["message"]
+            # Sequence slots: inline requirements guidance.
+            or "requirements are declared in the claim itself"
+            in w["message"]
+            or "not mapped to any requirement: OPT-IN"
+            in w["message"] for w in warnings), \
             (name, warnings)
         explained = explain_claim(claim)
         assert len(explained["checks"]) == len(claim.checks), name

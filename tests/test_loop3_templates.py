@@ -26,6 +26,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from showproof.checks import run_checks
+from showproof.inputlock import ENV_MANIFEST, lock_inputs
 from showproof.claim import parse_claim
 from showproof.strength import proof_strength
 from showproof.templates import TEMPLATE_NAMES, get_template
@@ -63,6 +64,42 @@ def _run(template, base_dir):
     claim.base_dir = str(base_dir)
     return run_checks(claim)
 
+
+
+_README_BODY = (
+    "This project exports records for regional teams who need a "
+    "dependable summary every morning before planning begins. "
+    "Install the package, point it at the provided input, and run "
+    "the documented command from the project root directory. "
+    "Outputs land in a fresh folder so earlier runs stay intact "
+    "for comparison during reviews and audits by finance staff. "
+    "Counts in this file are checked against the sample output, "
+    "which is generated from the locked provided input rather "
+    "than typed by hand, so a drifted total fails verification. "
+    "Questions belong in the issue tracker with the command, the "
+    "input name, and the receipt attached for maintainers.")
+
+def _readme(heading, label, value):
+    return f"# {heading}\n\n{label}: {value}\n\n{_README_BODY}\n"
+
+def _finish_slots(filled, tmp_path, monkeypatch, input_rel, value):
+    """Fill sequence slots honestly: lock the provided input
+    (manifest outside the project), spec requirement texts, and
+    the consistent_values value counted from that input."""
+    for req in filled["requirements"]:
+        req["text"] = f"Spec requirement {req['id']}"
+    manifest = tmp_path.parent / f"{tmp_path.name}-input-lock.json"
+    locked = lock_inputs([input_rel], base_dir=str(tmp_path),
+                         manifest_path=str(manifest))
+    monkeypatch.setenv(ENV_MANIFEST, locked["manifest_path"])
+    filled["input_lock"] = {
+        "manifest_env": ENV_MANIFEST,
+        "manifest_sha256": locked["manifest_sha256"],
+        "inputs": [input_rel]}
+    for check in filled["checks"]:
+        for entry in check.get("consistent_values") or []:
+            entry["value"] = value
+    return filled
 
 # ------------------------------------------------------------ invariants --
 
@@ -171,7 +208,7 @@ def test_data_template_column_types_and_exact_summary():
 
 # ------------------------------------------------- filled templates pass --
 
-def test_filled_code_template_passes(tmp_path):
+def test_filled_code_template_passes(tmp_path, monkeypatch):
     (tmp_path / "src").mkdir()
     (tmp_path / "tests").mkdir()
     (tmp_path / "src" / "module.py").write_text(
@@ -194,6 +231,11 @@ def test_filled_code_template_passes(tmp_path):
         "@pytest.mark.parametrize('n', range(10))\n"
         "def test_compute_total(n):\n"
         "    assert compute_total([n, 1]) == n + 1\n")
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs" / "values.txt").write_text("Total: 42\n")
+    (tmp_path / "sample.txt").write_text("Total: 42\n")
+    (tmp_path / "README.md").write_text(
+        _readme("Totals helper", "Total", 42))
     (tmp_path / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
     git = ["git", "-C", str(tmp_path)]
     subprocess.run(git + ["init", "-q", "-b", "main"], check=True)
@@ -215,6 +257,10 @@ def test_filled_code_template_passes(tmp_path):
             "PYTHONPATH=src python3 -c \"from module import "
             "compute_total; print('total=', compute_total([20, 22]))\"",
         "REPLACE_ME_EXPECTED_OUTPUT": "total= 42",
+        "REPLACE_ME/README.md": "README.md",
+        "REPLACE_ME_LABEL": "Total",
+        "REPLACE_ME_README_HEADING": "Totals helper",
+        "REPLACE_ME_SAMPLE_OR_OUTPUT": "sample.txt",
         "REPLACE_ME_REPO_DIR": ".",
         "REPLACE_ME_BRANCH": "main",
         "REPLACE_ME_COMMIT_SHA": sha,
@@ -228,32 +274,46 @@ def test_filled_code_template_passes(tmp_path):
         if check["type"] == "command":
             check["command"] = check["command"].replace(
                 "python3", shlex.quote(sys.executable), 1)
+    _finish_slots(filled, tmp_path, monkeypatch,
+                  "inputs/values.txt", 42)
     results = _run(filled, tmp_path)
     assert all(r.passed for r in results), [
         (r.name, r.failures) for r in results if not r.passed]
 
 
-def test_filled_data_template_passes(tmp_path):
+def test_filled_data_template_passes(tmp_path, monkeypatch):
     rows = ["id,name"] + [f"{i},item-{i}" for i in range(100)]
     (tmp_path / "data.csv").write_text("\n".join(rows) + "\n")
     (tmp_path / "summary.json").write_text(json.dumps({"rows": 100}))
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs" / "source.csv").write_text(
+        "\n".join(rows) + "\n")
+    (tmp_path / "summary.txt").write_text("Rows: 100\n")
+    (tmp_path / "README.md").write_text(
+        _readme("Item export", "Rows", 100))
     filled = _replace(get_template("data"), {
         "REPLACE_ME/data.csv": "data.csv",
         "REPLACE_ME/summary.json": "summary.json",
         "REPLACE_ME_COLUMN_A": "id",
         "REPLACE_ME_COLUMN_B": "name",
         "REPLACE_ME_ROW_COUNT": "100",
+        "REPLACE_ME/README.md": "README.md",
+        "REPLACE_ME_LABEL": "Rows",
+        "REPLACE_ME_README_HEADING": "Item export",
+        "REPLACE_ME_SUMMARY_OR_LOCKED_SOURCE": "summary.txt",
         "REPLACE_ME": "item export",
     })
     # The summary placeholder is replaced by a number, not a string.
     summary = next(c for c in filled["checks"] if c["type"] == "json")
     summary["equals"] = 100
+    _finish_slots(filled, tmp_path, monkeypatch,
+                  "inputs/source.csv", 100)
     results = _run(filled, tmp_path)
     assert all(r.passed for r in results), [
         (r.name, r.failures) for r in results if not r.passed]
 
 
-def test_filled_document_template_passes(tmp_path):
+def test_filled_document_template_passes(tmp_path, monkeypatch):
     method = " ".join([
         "Survey responses were collected from every regional office.",
         "Interview notes were transcribed and checked against recordings.",
@@ -314,8 +374,10 @@ def test_filled_document_template_passes(tmp_path):
         "Lessons from the pilot are documented for other programmes.",
         "Success measures for expansion are agreed before launch begins.",
     ])
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "source.txt").write_text("Total: 27\n")
     (tmp_path / "report.md").write_text(
-        "# Quarterly Findings Report\n\n"
+        "# Quarterly Findings Report\n\nTotal: 27\n\n"
         f"## Method\n\n{method}\n\n"
         f"## Conclusion\n\n{conclusion}\n")
     filled = _replace(get_template("document"), {
@@ -323,8 +385,17 @@ def test_filled_document_template_passes(tmp_path):
         "REPLACE_ME_TITLE": "Quarterly Findings Report",
         "REPLACE_ME_SECTION_HEADING": "## Method",
         "REPLACE_ME_FINAL_SECTION_HEADING": "## Conclusion",
+        "REPLACE_ME_LABEL": "Total",
+        "REPLACE_ME_LOCKED_SOURCE": "data/source.txt",
+        "REPLACE_ME_TOTAL_FROM_LOCKED_INPUT": "27",
+        "REPLACE_ME_RECOUNT_COMMAND_READING_LOCKED_INPUT":
+            "python3 -c \"import re; print('Total:', "
+            "re.search(r'Total: (\\d+)', "
+            "open('data/source.txt').read()).group(1))\"",
         "REPLACE_ME": "quarterly report",
     })
+    _finish_slots(filled, tmp_path, monkeypatch,
+                  "data/source.txt", 27)
     results = _run(filled, tmp_path)
     assert all(r.passed for r in results), [
         (r.name, r.failures) for r in results if not r.passed]

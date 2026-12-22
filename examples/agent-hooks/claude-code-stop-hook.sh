@@ -10,7 +10,7 @@
 # Default mode is recheck (run showproof now) for compatibility;
 # set SHOWPROOF_MODE=receipt to gate on a fresh PASS receipt
 # instead. Knobs: SHOWPROOF_CLAIM, SHOWPROOF_RECEIPT,
-# SHOWPROOF_MIN_STRENGTH (default 50), SHOWPROOF_MAX_AGE_SECONDS,
+# SHOWPROOF_MIN_STRENGTH (default 80), SHOWPROOF_MAX_AGE_SECONDS,
 # SHOWPROOF_REQUIRE_CLAIM=1, SHOWPROOF_BIN, SHOWPROOF_FAIL_OPEN=1,
 # SHOWPROOF_STRICT_LOOP=1. No approval is ever asked.
 set -u

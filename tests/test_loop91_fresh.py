@@ -39,8 +39,8 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SRC = os.path.join(ROOT, "src")
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]  # +compare (loop166)
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"]  # +compare (loop166)
 
 
 def run(args, cwd):

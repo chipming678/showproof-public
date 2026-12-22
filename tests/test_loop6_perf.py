@@ -33,7 +33,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from showproof import checks, checks_audio, visual  # noqa: E402
+from showproof import checks, checks_audio, checks_video, visual  # noqa: E402
 from showproof._videofix import analyze as az  # noqa: E402
 from showproof._videofix import probe as probe_mod  # noqa: E402
 
@@ -287,7 +287,8 @@ def test_score_cache_counts_and_isolation(tmp_path, monkeypatch):
         calls.append(kw)
         return {"score": 90, "checks": [{"name": "a"}]}
 
-    monkeypatch.setattr(checks, "_slopgone_score_uncached", fake_uncached)
+    # _slopgone_score moved to checks_video; patch there.
+    monkeypatch.setattr(checks_video, "_slopgone_score_uncached", fake_uncached)
     first = checks._slopgone_score(str(media), profile="sfx")
     first["checks"].append({"name": "junk"})
     settled = _settle(
@@ -534,7 +535,9 @@ def test_video_frame_stdevs_run_concurrently(clip, tmp_path, monkeypatch):
             state["active"] -= 1
         return 42.0
 
-    monkeypatch.setattr(checks, "_image_stdev", fake_stdev)
+    # _check_video moved to checks_video; patch where it looks up
+    # _image_stdev.
+    monkeypatch.setattr(checks_video, "_image_stdev", fake_stdev)
     evidence, failures = checks._check_video(
         {"path": clip, "frame_at": 1.0}, ".", str(tmp_path / "bundle"))
     assert failures == []

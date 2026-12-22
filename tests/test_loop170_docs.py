@@ -3,7 +3,7 @@
 Sweep after --min-strength, showproof compare, archive,
 expect_headers, displayed-dimension bounds, container-lie cap,
 bundle-dir "." contract, MCP did-you-mean/capability guidance.
-Pins: counts (15 check types / 6 templates / 5 MCP tools / 12
+Pins: counts (15 check types / 6 templates / 6 MCP tools / 12
 subcommands), every subcommand+flag documented, min-strength
 only where the parser accepts it, json/yaml fences parse,
 claim-shaped fences validate, claim-format tables == schema
@@ -36,8 +36,8 @@ DOCS = (["README.md", "CHANGELOG.md"]
         + sorted(os.path.relpath(p, ROOT) for p in glob.glob(
             os.path.join(ROOT, "examples/*/README.md"))))
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim", "lock-inputs"]
 
 
 def _read(rel):
@@ -63,7 +63,7 @@ def test_counts_consistent():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web", "api",
                                      "document", "data"]
     assert [t["name"] for t in TOOLS] == [
-        "showproof_check", "showproof_fix", "showproof_lint",
+        "showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
         "showproof_explain", "showproof_compare"]
     parser = build_parser()
     subs = [a for a in parser._actions
@@ -72,7 +72,7 @@ def test_counts_consistent():
     docs = _all_docs()
     assert "15 check types" in docs
     assert "six templates" in docs
-    assert "five\ntools" in docs or "five tools" in docs
+    assert "six\ntools" in docs or "six tools" in docs
     # No stale counts in user-facing docs (CHANGELOG release
     # history below Unreleased is exempt by construction here).
     user = "\n".join(_read(r) for r in DOCS if r != "CHANGELOG.md")
@@ -102,7 +102,8 @@ def test_min_strength_only_where_parser_accepts():
                    for a in sub._actions)}
     # badge (loop172), fix (loop174) and watch (loop202) gained
     # the gate after check/verify-dir/lint (loop155).
-    assert have == {"check", "verify-dir", "lint", "fix", "badge",
+    assert have == {"check", "prove", "verify-dir", "lint",
+                    "fix", "badge",
                     "watch"}  # loop202 parity
     # Docs must name the gate on watch/badge/fix where the
     # parser accepts it.
@@ -160,8 +161,8 @@ def test_strength_anchors():
         assert proof_strength(load_claim(junk))["score"] == 74
     assert proof_strength(load_claim(os.path.join(
         ROOT, "examples/self-proof/claim.json")))["score"] == 90
-    anchors = {"code": 91, "video": 100, "web": 98, "api": 91,
-               "document": 80, "data": 87}
+    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+               "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(parse_claim(template))["score"] == 49
         filled = json.loads(re.sub(

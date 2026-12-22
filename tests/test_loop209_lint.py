@@ -133,7 +133,7 @@ def test_inline_text_json_earn_nothing():
              "text": f"unique specific content number {i} xyz abc",
              "contains": f"unique specific content number {i} xyz abc",
              "min_length": 30} for i in range(6)]
-    assert _score(pile)["score"] == 19
+    assert _score(pile)["score"] == 13  # inline padding: zero weight
     assert _spec(pile) == 0
     inline = [
         {"type": "text", "text": NEEDLE + " x" * 3000,
@@ -143,7 +143,7 @@ def test_inline_text_json_earn_nothing():
         {"type": "command", "command": "pytest -q",
          "min_tests_passed": 20},
     ]
-    assert _score(inline)["score"] == 45
+    assert _score(inline)["score"] == 42
     assert "carried by the claim itself" in _lint(inline)
     explained = explain_claim(Claim(
         task="t", checks=copy.deepcopy(inline[:1]),
@@ -280,7 +280,7 @@ def test_padding_sha256_earns_nothing(content):
     digest = hashlib.sha256(content.encode()).hexdigest()
     check = [{"type": "file", "path": "a.txt", "sha256": digest}]
     assert _spec(check) == 0
-    assert _score(check)["score"] == 19
+    assert _score(check)["score"] == 18
     assert "hash of trivial content" in _lint(check)
 
 
@@ -334,7 +334,7 @@ def test_stock_document_and_boilerplate_needles():
     doc = [{"type": "document", "path": "r.pdf",
             "contains": ["Introduction", "Conclusion"],
             "min_pages": 3, "min_length": 1000}]
-    assert _score(doc)["score"] == 23  # round 9: stock needles do not unlock size-only cap
+    assert _score(doc)["score"] == 18  # stock needles: zero padding credit
     assert "stock headings" in _lint(doc)
     for needle in ("import os\nimport sys\nimport json\nimport re",
                    "MIT License\n\nCopyright (c) 2026 Someone\n\n"
@@ -342,7 +342,7 @@ def test_stock_document_and_boilerplate_needles():
                    "def __init__(self, *args, **kwargs):"):
         check = [{"type": "file", "path": "src/app.py",
                   "contains": needle}]
-        assert _spec(check) == 1.0, needle
+        assert _spec(check) == 0, needle  # boilerplate: zero padding credit
     real = [{"type": "file", "path": "src/app.py",
              "contains": "def handle_checkout(order_id):"}]
     assert _spec(real) == 6.5
@@ -613,8 +613,8 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))
         assert raw["score"] == 49, (name, raw)

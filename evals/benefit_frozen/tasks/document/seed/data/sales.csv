@@ -1,0 +1,12 @@
+txn_id,region,amount,status
+t1, north ,"$1,200.00",completed
+t2,NORTH,800.50, Completed 
+t3,south,1500,completed
+t4,South,499.50,COMPLETED
+t5,east,"$2,750.25",completed
+t6,west,999.75,completed
+t7, West ,250.25,completed
+t1,north,"$1,200.00",completed
+t8,north,500.00,cancelled
+t9,east,300.00,pending
+t10,west,125.00,failed

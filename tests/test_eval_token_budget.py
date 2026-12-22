@@ -126,24 +126,32 @@ def test_token_budget_passes_at_baseline():
     # token-saver default); recipes 74774 -> 74633, then the
     # Dec 22 own-checks merge added the anchor rule to
     # checks.md (+1374, new content): recipes -> 76007;
-    # Dec 22 lint-trap: core 8890 -> 8881, recipes -> 75990
-    # (warnings-not-a-gate, paid by trims); Dec 22 sweep:
+    # Dec 22 lint-trap: core 8890 -> 8898, recipes -> 75990; costfix core -> 8876;
+    # r3 merge (sequence slots + anchor + costfix): core 8997, recipes 84016
+    # (warnings-not-a-gate, paid by trims); Dec 22 r3:
+    # core -> 8997 (lock-inputs provided-input rule, +117); Dec 22 sweep:
     # document example pins its provided input (+189) so the
-    # example lints clean under the provided-input guard.
-    assert items["core"]["bytes"] == 8881
-    assert items["core"]["budget"] == 8881
-    assert items["recipes_total"]["bytes"] == 76179
-    assert items["recipes_total"]["budget"] == 76179
+    # example lints clean under the provided-input guard;
+    # Dec 22 r3 merge: core lock-inputs + requirements +
+    # prove lines, checks recipe coverage rule, workflow/
+    # commands prove route, receipts carry requirements.
+    assert items["core"]["bytes"] == 8997
+    assert items["core"]["budget"] == 8997
+    assert items["recipes_total"]["bytes"] == 84016
+    assert items["recipes_total"]["budget"] == 84016
     # Saver measures real saver stdout (75), not compact+path.
     assert items["receipt_saver_stdout"]["bytes"] == 75
-    assert items["receipt_compact_stdout"]["bytes"] == 141
-    assert items["receipt_compact_json"]["bytes"] <= 304
+    assert items["receipt_compact_stdout"]["bytes"] == 135
+    assert items["receipt_compact_json"]["bytes"] <= 518
     assert items["receipt_fail_compact"]["bytes"] == 275
     assert items["receipt_fail_saver"]["bytes"] == 229
     # Dec 21 weak-model loop: next-step lines paid for by
-    # trimming repeated warning prose (5306 -> 5270).
-    assert items["lint_templates_total"]["bytes"] == 5270
-    assert items["templates_total"]["bytes"] == 11887
+    # trimming repeated warning prose (5306 -> 5270). Dec 22
+    # anchor: placeholder errors already name the fix, so the
+    # weak warning stops repeating generic suggestions beside
+    # them (5270 -> 4373).
+    assert items["lint_templates_total"]["bytes"] == 4368
+    assert items["templates_total"]["bytes"] == 16908
     assert items["templates_total"]["bytes"] == sum(
         i["bytes"] for n, i in items.items()
         if n.startswith("template:"))
@@ -209,7 +217,7 @@ def test_token_budget_cli_exit_codes(capsys):
     assert token_budget.main([]) == 0
     out = capsys.readouterr().out
     assert "token budget: PASS" in out
-    assert "core" in out and "8881" in out
+    assert "core" in out and "8997" in out
     assert token_budget.main(["--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["ok"] is True

@@ -1,11 +1,12 @@
 # Light mode: tiny low-risk check, not full proof
 
-[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · **Light mode**
+[← README](../README.md) · [Install](install.md) · [Recipes](recipes.md) · [Claim format](claim-format.md) · [Reference](reference.md) · [A/B results](ab-results.md) · [Benefit results 2026-12-22](benefit-results-2026-12-22.md) · [Benefit results template](benefit-results-template.md) · [Scaffold](scaffold.md) · [Integrations](integrations.md) · [Completions](completions.md) · [Chain](chain.md) · [FAQ](faq.md) · [Architecture](architecture.md) · **Light mode**
 
 Light mode is the explicit path for a tiny low-risk fix —
-one file changed, a typo or one-line bug, a test already
-covering it — where a full claim would cost more than the
-change. It is a preset, not a weaker verdict. Visual,
+one tracked file changed, a typo or one-line bug, a
+regression test that fails before the fix and passes after
+— where a full claim would cost more than the change. It is
+a preset, not a weaker verdict. Visual,
 release, security, multi-file or uncertain work is never
 light: escalate to the full route (`--min-strength 80`).
 
@@ -17,10 +18,48 @@ showproof check claim.json --light  # compact receipt, gate 50
 ## What `--light` does
 
 - **Exactly 2 checks, both still run.** One `file` check on
-  the changed file and one `command` check running its test;
-  any other shape is refused (exit 2) before anything runs.
-  Light skips no evidence and softens no bound; the claim you
-  wrote is the claim that is judged.
+  the changed code file — never a test file, rewinding the
+  tests proves nothing — with a distinctive `contains`
+  needle from the fix itself, and one `command` check
+  running its test, declaring `min_tests_passed >= 3` — the
+  regression case plus at least two extra/property cases
+  with different inputs — `max_tests_skipped: 0`, and
+  `expect_exit` absent or `0` (a nonzero expectation would
+  let a suite with failing tests count as the green run).
+  Any other shape is refused (exit 2) before anything runs:
+  one weak test, skips hiding cases, or an inverted exit
+  expectation cannot earn a LIGHT PASS. Light skips no
+  evidence and softens no bound; the claim you wrote is the
+  claim that is judged.
+- **Red/green is verified, not claimed.** The green run's
+  own summary must report `failed: 0`, `skipped: 0` and at
+  least the declared passed count. When it would otherwise
+  PASS, showproof rewinds the changed file to its pre-fix
+  git version — `HEAD` for an uncommitted fix, `HEAD^` when
+  the fix is already committed as `HEAD` — re-runs the same
+  command check (it must FAIL: red, with at least one real
+  test failure in its summary — a collection/syntax error,
+  a stdout-needle miss, or a dropped passed count with zero
+  failures does not count), restores the fix byte-for-byte
+  (hash-verified, mode and times restored, never written
+  through a symlink or hardlink: the changed file must be
+  regular and singly-linked, every swap write is no-follow
+  and inode-checked, and a path replaced during red is
+  unlinked by name and recreated, never followed), then
+  re-runs the command a third time (green again) and
+  rechecks workspace identity — git status plus hashes of
+  code/test/config files — after both extra runs, so a
+  command that breaks or rewrites a helper file
+  mid-verification fails. Base ref/commit, pre-fix/fixed
+  SHA-256, green/red/re-green counts and the recheck land
+  in the receipt (`light_red_green` evidence). No git
+  base, a new/untracked file, an unchanged file, another
+  dirty non-test file beside the fix (or changed in the
+  fix commit), or a test that also passes on pre-fix code
+  (never failed) flips the command result to FAIL — no
+  LIGHT PASS on a recorded promise of a pre-fix run. The
+  red and re-green runs always execute fresh, even when
+  `--token-saver` caches green.
 - **Compact receipt on stdout** (like `--compact`): one
   `LIGHT PASS`/`LIGHT FAIL` line with strength and counts;
   failures list only the failed checks.
@@ -70,8 +109,10 @@ absent, never a silent downgrade:
   `--template`/`--from`/`--suggest`) once it is on the line.
 - **MCP** — `showproof_check` with `mode: "light"` (omitted
   mode, or `mode: "full"`, is the unchanged full check). Same
-  rules: exactly 2 checks (file + command, refused pre-run
-  otherwise) and gate exactly 50 — any `min_strength`
+  rules: exactly 2 checks (file needle + command with >=3
+  declared cases, refused pre-run otherwise), verified
+  red/green against the pre-fix git version, and gate
+  exactly 50 — any `min_strength`
   combination is an error before anything runs. The payload
   and labelled `mode: "light"`; bundle/JUnit/SARIF outputs
   are labelled too. `showproof_fix` has no light mode (it
@@ -100,17 +141,62 @@ absent, never a silent downgrade:
 
 Writes a 2-check starter: the changed file carries a
 distinctive needle (not a stub), and the targeted tests ran
-and passed (`min_tests_passed`/`max_tests_skipped` bounds).
+and passed (`min_tests_passed: 3` — regression plus extra
+cases — and `max_tests_skipped: 0`), failing on the file's
+pre-fix git version (red/green, above).
 Like every template it FAILs until the `REPLACE_ME`
 placeholders point at real evidence, and filled in honestly
 it clears the light gate of 50. It does not combine with
 `--template`, `--from`, or `--suggest`.
 
+## Remaining loopholes (honest limits)
+
+- Red/green proves the declared tests detect the *pre-fix*
+  code, not that they cover the input space. Extra cases are
+  author-declared, not hidden inputs showproof invents: three
+  weak cases chosen to pass a broken implementation (e.g.
+  only inputs where `a - b == a + b`) still pass if the
+  pre-fix version fails one of them. Pick extra/property
+  inputs the broken code gets wrong — zero, negative, edge
+  values — or escalate.
+- Only the one file-checked file is rewound. Other dirty
+  non-test files, and other non-test files in a committed
+  fix, are refused, but a fix spread over files that were
+  already committed earlier, or a test that imports the fix
+  through another module changed in an earlier commit, is
+  not red-tested as a whole; multi-file work is never
+  light, and light cannot see that history.
+- A test that asserts on the changed file's source text
+  (e.g. reads `calc.py` and asserts `"return a + b"` is in
+  it) instead of calling the code fails red and passes
+  green exactly like a behaviour test, while the behaviour
+  stays broken. Showproof cannot tell a source-text
+  assertion from a behaviour assertion in an arbitrary
+  runner, so this is a real remaining loophole: the cases
+  must call the changed code with inputs the broken code
+  gets wrong. The same applies to dirty test files and
+  `conftest`/test helpers, which are allowed beside the fix
+  (writing the regression test is the normal flow) and are
+  not rewound — a helper that manufactures the pass is not
+  caught unless it changes during the red/re-green runs.
+- The red run swaps the file in place and restores it
+  (hash- and mode-verified, no-follow, inode-checked). A
+  crash or kill mid-red can still leave the pre-fix version
+  in place; the receipt says so only if the restore itself
+  fails — check `git diff` if a light run dies midway.
+  Concurrent runs on the same file can race.
+- A test command with side effects runs three times
+  (green, red, green again) and must leave code/test/config
+  files byte-identical. Keep it a targeted test run.
+- Committed-fix mode trusts `HEAD^` as pre-fix: if the fix
+  commit also changed the tests to weaker ones, red uses the
+  current (weaker) tests. Review the commit diff.
+
 ## When light is not enough
 
 A light PASS says the tiny fix's 2 checks passed at strength
-≥ 50. It does not prove the change is correct, complete, or
-safe to ship. Before claiming the work done — merging,
+≥ 50 and its tests failed on the pre-fix file. It does not
+prove the change is correct, complete, or safe to ship. Before claiming the work done — merging,
 releasing, telling a user it is fixed — run the full check:
 
 ```bash

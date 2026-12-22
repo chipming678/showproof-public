@@ -50,7 +50,8 @@ BUNDLE_HTML_CARDS_MAX_CHARS = 8_000_000
 # keep the version.
 RECEIPT_VERSION = 1
 # Light mode (`check --light`, cli.py): a tiny low-risk preset
-# -- exactly 2 checks (file + command), compact receipt, and a
+# -- exactly 2 checks (file + command, >=3 declared test
+# cases), compact receipt, verified red/green, and a
 # proof-strength gate of exactly 50 --
 # explicitly NOT full proof. The CLI marks the run by setting
 # ``_light_mode`` on the claim dict (private run state like
@@ -59,7 +60,8 @@ RECEIPT_VERSION = 1
 # receipt from that one mark, so no format can present a light
 # PASS as a full one. Full receipts carry no ``mode`` key.
 LIGHT_NON_CLAIM = (
-    "Light mode (tiny low-risk check only, strength gate 50): "
+    "Light mode (tiny low-risk check only, strength gate 50, "
+    "red/green vs pre-fix git version): "
     "not full proof -- visual, release, security, multi-file "
     "or uncertain work needs the full route (gate 80); run a "
     "full `showproof check` without --light before claiming "
@@ -75,6 +77,63 @@ def _light_suffix(summary) -> str:
     """Verdict-line label for light receipts, else empty."""
     return (" (light mode, not full proof)"
             if summary.get("mode") == "light" else "")
+
+
+# Prove route (`showproof prove`, cli.py): one command runs the
+# full route -- lint, then interrogate, then check -- and writes
+# the receipt itself, so the verdict an agent quotes is always
+# tool-written, never typed. The CLI marks the run with the
+# private ``_prove_route`` key (same pattern as ``_light_mode``:
+# claim_hash excludes ``_`` keys, a claim file cannot set it) and
+# summarize() copies a strictly-shaped subset into the receipt
+# as ``route``. A plain `check` receipt carries no ``route``.
+# The shape is validated field by field: at the API level a
+# forged ``_prove_route`` can at worst label its own receipt,
+# never flip a verdict (verdict/counts are recomputed here).
+_PROVE_STAGES = ("lint", "interrogate", "check")
+
+
+def _prove_route(claim):
+    raw = claim.get("_prove_route") if isinstance(claim, dict) \
+        else None
+    if not isinstance(raw, dict) \
+            or raw.get("command") != "prove":
+        return None
+    stages = raw.get("stages")
+    if not isinstance(stages, dict):
+        return None
+    clean_stages = {}
+    for name in _PROVE_STAGES:
+        stage = stages.get(name)
+        if not isinstance(stage, dict) \
+                or stage.get("status") not in (
+                    "pass", "fail", "skipped"):
+            continue
+        clean = {"status": stage["status"]}
+        for key in ("errors", "warnings", "risks",
+                    "attacks_run", "attacks_survived",
+                    "passed", "total",
+                    "consecutive_failures"):
+            value = stage.get(key)
+            if isinstance(value, int) \
+                    and not isinstance(value, bool) \
+                    and 0 <= value <= 1_000_000:
+                clean[key] = value
+        if stage.get("warn_cap_only") is True:
+            clean["warn_cap_only"] = True
+        detail = stage.get("detail")
+        if isinstance(detail, str) and detail:
+            clean["detail"] = detail[:500]
+        clean_stages[name] = clean
+    if not clean_stages:
+        return None
+    route = {"command": "prove", "stages": clean_stages}
+    gate = raw.get("min_strength")
+    if isinstance(gate, (int, float)) \
+            and not isinstance(gate, bool) \
+            and math.isfinite(gate) and 0 <= gate <= 100:
+        route["min_strength"] = gate
+    return route
 
 
 # Extensions _safe_dest_name restores after a secret scrub eats
@@ -1569,6 +1628,48 @@ def verdict(results: list) -> str:
     return "PASS" if all(r.get("status") == "pass" for r in results) else "FAIL"
 
 
+def _requirements_line(summary) -> str:
+    """One-line requirements coverage for every emitter, so a
+    PASS without declared requirements -- or a PARTIAL -- cannot
+    be over-read in any format."""
+    cov = summary.get("requirements") or {}
+    if not cov.get("declared"):
+        return ("Requirements: not declared (verdict covers "
+                "only these checks).")
+    if cov.get("status") == "invalid":
+        return (f"Requirements: declared but invalid/"
+                f"unresolved ({cov.get('error', '')}); coverage "
+                f"cannot be judged.")
+    if cov.get("source") == "aggregate":
+        source = ("aggregate of per-claim coverage, all "
+                  "pinned manifests" if cov.get("pinned") else
+                  "aggregate of per-claim coverage, not all "
+                  "pinned")
+    elif cov.get("pinned"):
+        source = ("pinned manifest "
+                  f"{cov.get('file')} sha256 "
+                  f"{str(cov.get('sha256') or '')[:16]}...")
+    else:
+        source = "declared in the claim itself (not pinned)"
+    line = (f"Requirements: {cov.get('proven', 0)}/"
+            f"{cov.get('total', 0)} proven")
+    if cov.get("not_proven"):
+        ids = ", ".join(row["id"] for row in cov.get("items") or []
+                        if row.get("status") == "not_proven")
+        line += f", {cov['not_proven']} NOT PROVEN ({ids})"
+    if cov.get("failed"):
+        ids = ", ".join(row["id"] for row in cov.get("items") or []
+                        if row.get("status") == "failed")
+        line += f", {cov['failed']} failed ({ids})"
+    if cov.get("undeclared_claims"):
+        line += (f"; {cov['undeclared_claims']} claim(s) "
+                 f"declared no requirements")
+    if cov.get("errored_claims"):
+        line += (f"; {cov['errored_claims']} claim(s) were "
+                 f"not verified")
+    return line + f" [{source}]"
+
+
 def claim_hash(claim: dict) -> str:
     """SHA-256 of the canonical claim, so a receipt is tied to the exact
     claim that was checked (edit the claim, the hash changes).
@@ -2039,8 +2140,26 @@ def non_claims(claim: dict, results: list, strength=None,
     measured); strong claims get fewer, harder areas only."""
     if verdict_str is None:
         verdict_str = verdict(results)
+    from .requirements import coverage as _req_coverage
+    cov = _req_coverage(claim, results)
+    if verdict_str == "PARTIAL":
+        items = [LIGHT_NON_CLAIM] if _is_light(claim) else []
+        ids = ", ".join(row["id"] for row in cov["items"]
+                        if row["status"] == "not_proven")
+        return items + [
+            f"Requirements coverage is partial: "
+            f"{cov['proven']}/{cov['total']} proven; NOT "
+            f"PROVEN: {ids}. This is not a PASS and the work "
+            f"is not done until each NOT PROVEN requirement is "
+            f"mapped to a check that proves it."]
     if verdict_str != "PASS":
         items = [LIGHT_NON_CLAIM] if _is_light(claim) else []
+        if cov["declared"] and cov["not_proven"]:
+            ids = ", ".join(row["id"] for row in cov["items"]
+                            if row["status"] == "not_proven")
+            items.append(
+                f"Requirements coverage is also partial: "
+                f"NOT PROVEN: {ids}.")
         return items + ["This FAIL does not prove the work is "
                         "wrong everywhere — only that the "
                         "checks above did not pass as written."]
@@ -2052,6 +2171,25 @@ def non_claims(claim: dict, results: list, strength=None,
     # First, so the six-line cap can never truncate the label
     # that qualifies the whole receipt.
     items = [LIGHT_NON_CLAIM] if _is_light(claim) else []
+    if not cov["declared"]:
+        items.append(
+            "Requirements not declared: this PASS covers only "
+            "these checks, not a spec.")
+    elif cov.get("undeclared_claims") \
+            or cov.get("errored_claims"):
+        items.append(
+            "Requirements coverage is incomplete across "
+            "claims: some claims declared no requirements or "
+            "were not verified, so this PASS does not cover "
+            "a requirements list for every claim.")
+    elif not cov.get("pinned"):
+        items.append(
+            "Requirements are not all pinned manifests: "
+            "list authorship is not verified for every "
+            "requirement." if cov.get("source") == "aggregate"
+            else "Requirements self-declared in the claim, "
+                 "not pinned: list authorship is not "
+                 "verified.")
 
     score = strength.get("score") if isinstance(strength, dict) \
         else None
@@ -2298,11 +2436,56 @@ def summarize(claim: dict, results: list,
     # when every check passed -- a weak PASS must not read as done
     # in any emitter. passed/total still count checks only, and
     # strength_gate says exactly why the verdict differs.
+    from . import __version__
+    # Requirements coverage (requirements.py): partial coverage
+    # is PARTIAL, never a plain PASS -- even when every check
+    # that ran passed, and even under a strength gate (the gate
+    # field still says whether the number cleared it). A mapped
+    # requirement whose check failed or is missing from the
+    # results is FAIL, as is an invalid/unresolved block: this
+    # choke point judges forged/hand-built result lists too, not
+    # only run_checks output (which also appends a FAIL result
+    # per NOT PROVEN requirement).
+    from .requirements import coverage as _req_coverage
+    from .requirements import strength_cap as _req_strength_cap
+    req_cov = _req_coverage(claim, results)
+    # The requirements ceiling binds the _proof_strength
+    # override too: a forged/aggregate override of 93 beside a
+    # partial-coverage claim (or 100 beside self-declared
+    # inline requirements) must not outrun the cap proof_
+    # strength() would have applied -- the number beside a
+    # PARTIAL verdict says partial too, and the gate judges
+    # the capped score.
+    _cap = _req_strength_cap(claim)
+    if _cap is not None and isinstance(strength, dict) \
+            and isinstance(strength.get("score"), (int, float)) \
+            and not isinstance(strength.get("score"), bool) \
+            and strength["score"] > _cap[0]:
+        strength = {**strength, "score": _cap[0],
+                    "grade": ("weak" if _cap[0] < 50 else
+                              "moderate" if _cap[0] < 75 else
+                              "strong" if _cap[0] < 90
+                              else "excellent"),
+                    "weak": _cap[0] < 50,
+                    "cap": {"points": _cap[0],
+                            "reason": _cap[1]}}
     gate = strength_gate(strength, min_strength) \
         if min_strength is not None else None
-    from . import __version__
-    verdict_str = verdict(results) if gate is None \
-        or gate["passed"] else "FAIL"
+    _real_results = [r for r in results
+                     if not (isinstance(r, dict)
+                             and r.get("type") == "requirement")]
+    if req_cov["declared"] and req_cov["status"] == "invalid":
+        verdict_str = "FAIL"
+    elif req_cov["declared"] and req_cov["failed"]:
+        verdict_str = "FAIL"
+    elif req_cov["declared"] and req_cov["not_proven"] \
+            and _real_results and all(
+                r.get("status") == "pass" for r in _real_results):
+        verdict_str = "PARTIAL"
+    elif gate is not None and not gate["passed"]:
+        verdict_str = "FAIL"
+    else:
+        verdict_str = verdict(results)
     summary = {
         "receipt_version": RECEIPT_VERSION,
         "showproof_version": __version__,
@@ -2323,6 +2506,11 @@ def summarize(claim: dict, results: list,
             MAX_DURATION_SECONDS), 3),
         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "claim_hash": claim_hash(claim),
+        # Requirements coverage, always present: declared with
+        # per-requirement proven/failed/not_proven, or honestly
+        # not_declared so a PASS cannot imply a requirements
+        # list nobody wrote.
+        "requirements": req_cov,
         "proof_strength": strength,
         "checks": results,
     }
@@ -2348,6 +2536,9 @@ def summarize(claim: dict, results: list,
         summary["cache"] = cache
     if gate is not None:
         summary["strength_gate"] = gate
+    route = _prove_route(claim)
+    if route is not None:
+        summary["route"] = route
     # Silent drift guard (drift.py, CLI check only): warnings ride
     # in under a private key a claim file cannot set (to_dict drops
     # it, claim_hash excludes "_"-keys). Advisory only -- they can
@@ -2405,6 +2596,7 @@ def terminal_verdict(claim: dict, results: list,
         f"({summary['passed']}/{summary['total']} checks passed, "
         f"{format_duration(summary['duration_seconds'])} check time)")
     lines.append(strength_line(summary["proof_strength"]))
+    lines.append(_requirements_line(summary))
     gate = summary.get("strength_gate")
     if gate is not None:
         lines.append(strength_gate_line(gate))
@@ -2421,7 +2613,14 @@ def terminal_verdict(claim: dict, results: list,
             [log_safe(redact_text(str(item)))
              for item in summary.get("non_claims") or []]))
     if summary["verdict"] != "PASS":
-        if gate is not None and not gate["passed"] \
+        if summary["verdict"] == "PARTIAL":
+            lines.append(
+                "Not done. Requirements coverage is partial: "
+                "map each NOT PROVEN requirement to a check "
+                "that proves it (or finish that work first), "
+                "then re-run showproof. A partial receipt is "
+                "not a PASS.")
+        elif gate is not None and not gate["passed"] \
                 and verdict(results) == "PASS":
             lines.append(
                 "Not done. Every check passed, but the proof is "
@@ -2596,6 +2795,74 @@ def _compact_row_line(tag: str, row: dict) -> str:
     return line
 
 
+# Suggestion markers naming each cap's exact, gap-specific fix
+# (the deliverable/input/self-pin named in the suggestion, not
+# just the generic action). Keyed by coach token (strength.
+# cap_fix); the fix tail is cut from the matching suggestion.
+_CAP_SUGGESTION_MARKERS = {
+    "pin-inputs": "provided-input coverage gap",
+    "add-independent-anchor": "no independent anchor:",
+    "check-named-deliverable": "deliverable coverage gap",
+    "fix-git-self-pin": "git contains_commit self-pin",
+    "cover-claim-terms": "checks do not mention",
+    "replace-placeholders": "replace every REPLACE_ME",
+    "substantial-check": "trivial pin",
+    "add-acceptance-spec": "tests written and claimed",
+    "map-requirements": "strength caps at",
+    "fix-requirements": "strength caps at",
+    "pin-requirements-manifest": "strength caps at",
+}
+
+
+def _compact_cap(strength: dict):
+    """{points, reason, fix} for a binding cap, or None.
+
+    Compact used to drop the cap entirely: a prove FAIL at
+    strength 79/gate 80 said only "next:substantial-check~+N",
+    so agents added checks that gained 0 under the cap and
+    re-proved in a loop. The compact FAIL now names the cap
+    reason and the exact fix (gap-specific suggestion tail
+    when the scorer wrote one, else strength.cap_fix)."""
+    cap = strength.get("cap") \
+        if isinstance(strength, dict) else None
+    if not isinstance(cap, dict) \
+            or not isinstance(cap.get("reason"), str) \
+            or not cap["reason"]:
+        return None
+    from .strength import cap_fix
+    token, fix = cap_fix(cap["reason"])
+    marker = _CAP_SUGGESTION_MARKERS.get(token)
+    suggestions = strength.get("suggestions")
+    if marker and isinstance(suggestions, list):
+        for suggestion in suggestions:
+            if not isinstance(suggestion, str) \
+                    or marker not in suggestion:
+                continue
+            text = suggestion
+            # Deliverable/anchor suggestions carry the exact
+            # bound after a separator; cut the explanation head
+            # there. The rest name the specific gap (which input
+            # is unpinned, which pin is a self-pin) before the
+            # fix, so the whole suggestion is the exact fix.
+            if token == "check-named-deliverable" \
+                    and "Fix in place -- " in text:
+                text = text.split("Fix in place -- ", 1)[1]
+            elif token == "add-independent-anchor" \
+                    and "caps at " in text:
+                tail = text.split("caps at ", 1)[1]
+                if " -- " in tail:
+                    text = tail.split(" -- ", 1)[1]
+            fix = text.strip()
+            break
+    points = cap.get("points")
+    return {
+        "points": points if isinstance(points, (int, float))
+        and not isinstance(points, bool) else None,
+        "reason": log_safe(redact_text(cap["reason"]))[:300],
+        "fix": log_safe(redact_text(fix))[:1000],
+    }
+
+
 def compact_summary(claim: dict, results: list,
                     min_strength=None, since: dict | None = None) -> dict:
     """Token-cheap receipt: verdict, strength, failures only.
@@ -2611,6 +2878,7 @@ def compact_summary(claim: dict, results: list,
     # the breakdown, never trusted from an embedded copy.
     from .strength import next_best_token
     coach = next_best_token(strength)
+    cap = _compact_cap(strength)
     non_claims = summary.get("non_claims") or []
     payload = {
         "verdict": summary["verdict"],
@@ -2621,7 +2889,14 @@ def compact_summary(claim: dict, results: list,
         "proof_strength": {
             "score": strength.get("score"),
             "grade": strength.get("grade"),
+            **({"cap": cap} if cap else {}),
         },
+        "requirements": {
+            key: (summary.get("requirements") or {}).get(key)
+            for key in ("declared", "status", "total",
+                        "proven", "failed", "not_proven",
+                        "undeclared_claims", "errored_claims",
+                        "pinned", "source", "complete")},
         "failed": _dedupe_rows(
             [_compact_check_row(r) for r in summary["checks"]
              if _status_of(r) != "pass"]),
@@ -2710,7 +2985,11 @@ def compact_verdict(claim: dict, results: list,
     file -- is not repeated here; repeating it plus the
     receipt-path line made saver stdout larger than plain
     --compact. Verdict, strength, gate, next-best, warnings,
-    failures and their evidence paths are always shown.
+    failures and their evidence paths are always shown. A
+    non-PASS under a strength cap also prints the cap reason
+    and its exact fix: without them the agent cannot tell a
+    capped 79 from a weak 79 and loops adding checks that
+    gain 0 under the cap.
     """
     payload = compact_summary(claim, results,
                               min_strength=min_strength, since=since)
@@ -2720,6 +2999,12 @@ def compact_verdict(claim: dict, results: list,
             f"{payload['passed']}/{payload['total']} "
             f"strength {strength['score']}/100 "
             f"({strength['grade']})")
+    req = payload.get("requirements") or {}
+    if req.get("declared"):
+        head += (f" requirements {req.get('proven', 0)}/"
+                 f"{req.get('total', 0)} proven")
+        if req.get("not_proven"):
+            head += f", {req['not_proven']} NOT PROVEN"
     gate = payload.get("strength_gate")
     if gate is not None and not gate["passed"]:
         head += f" gate {gate['min_strength']} not met"
@@ -2730,6 +3015,14 @@ def compact_verdict(claim: dict, results: list,
             and not (saver or saver_stdout_mode(payload)):
         head += f" | does not prove: {payload['non_claims_short']}"
     lines = [head]
+    cap = strength.get("cap")
+    if cap and payload["verdict"] != "PASS":
+        points = cap.get("points")
+        shown = f"{points:g}" if isinstance(
+            points, (int, float)) else "?"
+        lines.append(
+            f"  cap {shown}: {cap['reason']} -- "
+            f"fix: {cap['fix']}")
     lines += _dedupe_lines(
         [f"  [warn] {warning}"
          for warning in payload.get("warnings") or []])
@@ -3951,8 +4244,13 @@ def _write_bundle_locked(claim: dict, results: list,
     summary["evidence_sha256"] = dict(sorted(copy_hashes.items()))
     summary["evidence_missing"] = sorted(evidence_missing)
     passed = summary["verdict"] == "PASS"
-    icon = "✅" if passed else "❌"
-    banner_cls = "banner-pass" if passed else "banner-fail"
+    icon = ("✅" if passed
+            else "⚠️" if summary["verdict"] == "PARTIAL"
+            else "❌")
+    banner_cls = ("banner-pass" if passed
+                  else "banner-partial"
+                  if summary["verdict"] == "PARTIAL"
+                  else "banner-fail")
     task = html.escape(_strip_bidi(_truncate(redact_text(
         str(summary["task"] or "(no task stated)"), copied,
         _items=copied_items), 500)))
@@ -4059,8 +4357,9 @@ h1,.card h2,.detail,figcaption,.files{{unicode-bidi:isolate}}
 border:1px solid var(--line)}}
 .banner-pass{{background:var(--pass-bg);border-color:var(--pass)}}
 .banner-fail{{background:var(--fail-bg);border-color:var(--fail)}}
+.banner-partial{{background:var(--error-bg);border-color:var(--error)}}
 .banner .verdict{{font-size:52px;font-weight:800;line-height:1;margin:0}}
-.banner-pass .verdict{{color:var(--pass)}} .banner-fail .verdict{{color:var(--fail)}}
+.banner-pass .verdict{{color:var(--pass)}} .banner-fail .verdict{{color:var(--fail)}} .banner-partial .verdict{{color:var(--error)}}
 .banner p{{margin:8px 0 0;color:var(--muted)}}
 .banner .nonclaims-head{{font-weight:700;color:var(--text)}}
 .nonclaims{{margin:4px 0 0;padding-left:20px;color:var(--muted)}}
@@ -4115,6 +4414,7 @@ border:1px solid CanvasText}} .card{{border-left-width:6px}}}}
 <p class="verdict"><span aria-hidden="true">{icon}</span> {summary['verdict']}{' (light mode)' if summary.get('mode') == 'light' else ''}</p>
 <p>{counts}</p>
 <p>{html.escape(strength_line(summary['proof_strength']))}</p>
+<p>{html.escape(_requirements_line(summary))}</p>
 {('<p>' + html.escape(strength_gate_line(summary['strength_gate'])) + '</p>') if summary.get('strength_gate') else ''}
 {('<p class="nonclaims-head">Does not prove:</p><ul class="nonclaims">' + ''.join('<li>' + html.escape(str(item)) + '</li>' for item in summary.get('non_claims') or []) + '</ul>') if summary['verdict'] == 'PASS' else ''.join('<p>' + html.escape(str(item)) + '</p>' for item in summary.get('non_claims') or [])}
 </section>
@@ -4727,7 +5027,7 @@ def _cap_markdown_table(header: list, rows: list, extra: list,
         # to a compact verdict + gate line that still states both,
         # then to the verdict alone; only a budget under the
         # verdict word itself raw-cuts.
-        verdict_match = re.search(r"\b(PASS|FAIL)\b",
+        verdict_match = re.search(r"\b(PASS|PARTIAL|FAIL)\b",
                                   pinned[0] if pinned else "")
         verdict_word = verdict_match.group(1) \
             if verdict_match else "FAIL"
@@ -4820,7 +5120,9 @@ def github_summary_md(claim: dict, results: list,
     verdict/counts complete."""
     from .strength import strength_gate_line, strength_line
     summary = summarize(claim, results, min_strength=min_strength)
-    icon = "✅" if summary["verdict"] == "PASS" else "❌"
+    icon = ("✅" if summary["verdict"] == "PASS"
+            else "⚠️" if summary["verdict"] == "PARTIAL"
+            else "❌")
     lines = [
         f"## {icon} showproof: {summary['verdict']}"
         f"{_light_suffix(summary)} "
@@ -4831,6 +5133,7 @@ def github_summary_md(claim: dict, results: list,
         f"**{strength_line(summary['proof_strength'])}**",
         "",
     ]
+    lines += [f"**{_md_cell(_requirements_line(summary))}**", ""]
     if summary.get("strength_gate"):
         # Header, not a table row: the byte cap trims rows first,
         # and the gate verdict must survive truncation.
@@ -4903,7 +5206,9 @@ def _markdown_receipt_summary(summary, has_results,
     from urllib.parse import quote
 
     from .strength import strength_gate_line, strength_line
-    icon = "✅" if summary["verdict"] == "PASS" else "❌"
+    icon = ("✅" if summary["verdict"] == "PASS"
+            else "⚠️" if summary["verdict"] == "PARTIAL"
+            else "❌")
     lines = [
         f"## {icon} showproof receipt: {summary['verdict']}"
         f"{_light_suffix(summary)} "
@@ -4914,6 +5219,7 @@ def _markdown_receipt_summary(summary, has_results,
         f"**{strength_line(summary['proof_strength'])}**",
         "",
     ]
+    lines += [f"**{_md_cell(_requirements_line(summary))}**", ""]
     if summary.get("strength_gate"):
         lines += [f"**{strength_gate_line(summary['strength_gate'])}**",
                   ""]

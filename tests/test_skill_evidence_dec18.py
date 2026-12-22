@@ -155,6 +155,12 @@ def test_full_example_claims_lint_clean():
             "REPLACE_ME_COMMIT_SHA",
             "9f2c41ab7e03d5f81a6c2b4907de13f5a8c6b201")
         warnings = lint_claim(parse_claim(json.loads(filled)))
+        # Inline requirements slot (r3-12 sequence): the
+        # self-declared cap-89 warning is the guidance, not drift;
+        # a person-pinned manifest removes it.
+        warnings = [w for w in warnings
+                    if "requirements are declared in the claim itself"
+                    not in w["message"]]
         # Light-shaped examples (exactly file + command, the
         # `check --light` route) are judged at gate 50: the
         # under-80 warning is expected, nothing else may warn.

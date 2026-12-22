@@ -43,9 +43,57 @@ def render_pr_comment(summary: dict) -> str:
     if not isinstance(summary, dict):
         raise PrCommentError("receipt must be a JSON object")
     verdict = summary.get("verdict")
-    if verdict not in ("PASS", "FAIL"):
+    if verdict not in ("PASS", "FAIL", "PARTIAL"):
         raise PrCommentError(
-            "receipt has no PASS/FAIL verdict; refusing to post")
+            "receipt has no PASS/FAIL/PARTIAL verdict; "
+            "refusing to post")
+    # The requirements block is validated against the verdict/
+    # counts/checks/strength before anything is posted in the
+    # user's name: a hand-edited PASS whose own block says
+    # not_proven > 0 (or counts/status/items contradicting each
+    # other, or strength above the partial cap) must never
+    # headline a PR comment as PASS.
+    from .requirements import (receipt_block_verdict,
+                               validate_receipt_block)
+    _strength = summary.get("proof_strength")
+    _score = _strength.get("score") \
+        if isinstance(_strength, dict) else _strength
+    _checks = summary.get("checks") \
+        if isinstance(summary.get("checks"), list) else None
+    _error = validate_receipt_block(
+        summary.get("requirements"), checks=_checks,
+        strength_score=_score if isinstance(
+            _score, (int, float))
+        and not isinstance(_score, bool) else None)
+    if _error is not None:
+        raise PrCommentError(
+            f"receipt requirements block is inconsistent "
+            f"({_error}); refusing to post")
+    _real = [c for c in _checks or [] if isinstance(c, dict)
+             and c.get("type") != "requirement"]
+    _forced = receipt_block_verdict(
+        summary.get("requirements"),
+        bool(_real) and all(c.get("status") == "pass"
+                            for c in _real)
+        if _checks else
+        (summary.get("requirements") or {}).get("failed") == 0)
+    if _forced is not None and verdict != _forced:
+        raise PrCommentError(
+            f"receipt verdict {verdict} contradicts its "
+            f"requirements block (coverage forces {_forced}; "
+            f"not_proven > 0 is never PASS); refusing to post")
+    if verdict == "PARTIAL" and _forced != "PARTIAL":
+        raise PrCommentError(
+            "receipt verdict PARTIAL but its requirements "
+            "block shows no NOT PROVEN requirement; "
+            "refusing to post")
+    if verdict == "PASS" and _checks is not None and (
+            not _checks or any(
+                not isinstance(c, dict)
+                or c.get("status") != "pass" for c in _checks)):
+        raise PrCommentError(
+            "receipt verdict PASS but its check list does "
+            "not all pass; refusing to post")
     passed = summary.get("passed")
     total = summary.get("total")
     strength = summary.get("proof_strength") or {}
@@ -72,6 +120,20 @@ def render_pr_comment(summary: dict) -> str:
         coach = next_best_token(strength)
         if coach:
             bits.append(f"next:{coach}")
+    req = summary.get("requirements")
+    if isinstance(req, dict) and req.get("declared"):
+        bits.append(
+            f"requirements {req.get('proven', 0)}/"
+            f"{req.get('total', 0)} proven"
+            + (f", {req['not_proven']} NOT PROVEN"
+               if req.get("not_proven") else "")
+            + (f", {req['undeclared_claims']} claim(s) "
+               f"declared no requirements"
+               if req.get("undeclared_claims") else "")
+            + (", pinned manifest" if req.get("pinned")
+               else ", not pinned"))
+    elif isinstance(req, dict):
+        bits.append("requirements not declared")
     gate = summary.get("strength_gate")
     if isinstance(gate, dict) and "passed" in gate:
         bits.append("strength gate "

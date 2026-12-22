@@ -67,6 +67,87 @@
       "maxLength": 4096,
       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"
     },
+    "input_lock": {
+      "description": "Pre-work lock on provided inputs (showproof lock-inputs, run before the work): the manifest holds each input's sha256 outside the project by default, manifest_sha256 pins the manifest itself, and check FAILs if a locked input was edited, replaced, deleted, or symlink-swapped, or the manifest was edited to match. Exactly one of manifest/manifest_env; manifest_sha256 is required. SHOWPROOF_INPUT_LOCK in the environment enforces a lock even without this field.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifest": {
+          "description": "Manifest path (relative to the claim directory, or absolute).",
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_env": {
+          "description": "Name of the environment variable holding the manifest path, so an outside-project path never enters the claim. Only SHOWPROOF_INPUT_LOCK or a SHOWPROOF_INPUT_LOCK_<SUFFIX> variable may be named.",
+          "type": "string",
+          "pattern": "^SHOWPROOF_INPUT_LOCK(?:_(?!SHA256$)[A-Z0-9]+)*$"
+        },
+        "manifest_sha256": {
+          "description": "The manifest file's own sha256, printed by lock-inputs.",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "inputs": {
+          "description": "Locked input paths relative to the claim directory (hashes live in the manifest); must match the manifest exactly.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10000,
+          "items": {"type": "string", "minLength": 1}
+        }
+      },
+      "required": ["manifest_sha256"],
+      "oneOf": [{"required": ["manifest"]}, {"required": ["manifest_env"]}]
+    },
+    "requirements": {
+      "description": "Requirements defined outside the checks. Either an inline list of {id, text} (self-declared in the claim; receipt says so, strength caps at 89) or a manifest reference {file, sha256} written by a person/separate process and pinned by sha256 (pin required; mismatch is a claim error). Requires requirement_map mapping every requirement to named check(s) or explicit not_proven; partial coverage verdicts PARTIAL, never PASS. Cross-field rules (unique ids, exactly one mapping per requirement, mapped check names exist once) are runtime-enforced.",
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10000,
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"},
+              "text": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"},
+              "description": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"}
+            },
+            "anyOf": [{"required": ["text"]}, {"required": ["description"]}]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file", "sha256"],
+          "properties": {
+            "file": {"type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"},
+            "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"}
+          }
+        }
+      ]
+    },
+    "requirement_map": {
+      "description": "One entry per declared requirement: {id, checks: [check names]} or {id, not_proven: reason}. Exactly one of checks/not_proven per entry; unmapped, duplicate, unknown-id and unknown-check entries are claim errors (lint and check fail). Mapped checks need an explicit unique name.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"},
+          "checks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"}
+          },
+          "not_proven": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff\\ufff9-\\ufffb]*$"}
+        },
+        "oneOf": [{"required": ["checks"]}, {"required": ["not_proven"]}]
+      }
+    },
     "checks": {
       "description": "Checks proving the claim. May be empty/omitted only when include supplies checks.",
       "type": "array",

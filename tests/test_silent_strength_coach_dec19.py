@@ -170,7 +170,16 @@ def test_estimate_never_overpromises():
         improved = copy.deepcopy(claim)
         apply_suggestion(improved)
         gain = proof_strength(improved)["score"] - before["score"]
-        assert gain >= coach["est_gain"] >= 1, (coach, gain, before)
+        if coach["area"] == "cap":
+            # Under a binding cap the coach promises no gain
+            # (a second cap may still bind); it names the cap
+            # action at ~+0 instead of points a check cannot
+            # earn until the cap cause is fixed.
+            assert coach["est_gain"] == 0, (coach, before)
+            assert gain >= 1, (coach, gain, before)
+        else:
+            assert gain >= coach["est_gain"] >= 1, \
+                (coach, gain, before)
     assert seen == {"add-command-test", "fix-command",
                     "add-visual-dims", "max-age-1d",
                     "specific-content", "replace-placeholders"}

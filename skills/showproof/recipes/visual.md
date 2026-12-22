@@ -71,6 +71,7 @@ Web task:
   "task": "Build the landing page",
   "claim": "Landing page serves locally, pricing, desktop+mobile",
   "max_age_seconds": 3600,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK", "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "inputs": ["tests/test_landing.py"]},
   "checks": [
     {"type": "file", "path": "dist/index.html", "min_bytes": 2000, "contains": ["Pricing plans for every team", "Start your free trial"], "not_contains": ["TODO", "Lorem ipsum"]},
     {"type": "url", "url": "http://localhost:8000/", "expect_status": 200, "contains": ["Pricing plans for every team", "Start your free trial"]},

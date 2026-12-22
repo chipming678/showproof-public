@@ -213,5 +213,6 @@ def test_min_strength_command_set_includes_watch():
     have = {name for name, sub in subs.choices.items()
             if any("--min-strength" in act.option_strings
                    for act in sub._actions)}
-    assert have == {"check", "verify-dir", "lint", "fix", "badge",
+    assert have == {"check", "prove", "verify-dir", "lint",
+                    "fix", "badge",
                     "watch"}

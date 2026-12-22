@@ -47,16 +47,33 @@ inputs:
       Proof-strength gate (0-100, CLI --min-strength): the job
       FAILs if the claim's proof strength scores below this, even
       when every check passes, so a weak PASS cannot merge.
-      Empty = no gate (strength stays advisory).
+      Empty = the full-route default gate of 80 (light mode
+      keeps its exact gate of 50); set a lower value explicitly
+      only as an operator choice, recorded in the receipt.
     required: false
     default: ""
+  prove:
+    description: >-
+      Full route (true/false, CLI `showproof prove`): lint,
+      then interrogate, then check, and the tool writes the
+      receipt (a FAIL receipt replaces any stale PASS). Default
+      true for a single claim, so CI gates on the same verdict
+      an agent must quote. Set false for a plain `check`.
+      claims-dir uses verify-dir instead (full judging, gate
+      80 by default) and light uses its explicit tiny
+      low-risk check; neither runs prove.
+    required: false
+    default: "true"
   light:
     description: >-
       Light mode (true/false, CLI check --light): explicit
       tiny low-risk check only, not full proof. The claim must
       have exactly 2 checks (one file check on the changed
-      file, one command check running its test; any other
-      shape is refused before running), the log receipt is
+      file, one command check running its test with >=3
+      declared cases, none skipped; any other shape is
+      refused before running; a PASS requires verified
+      red/green against the file's pre-fix git version),
+      the log receipt is
       compact (LIGHT PASS/FAIL), the proof-strength gate is
       exactly 50 (combining with min-strength is an exit-2
       error), and the job summary, bundle, JUnit/SARIF and PR
@@ -288,6 +305,7 @@ runs:
         BUNDLE_DIR: ${{ inputs.bundle-dir }}
         MAX_AGE: ${{ inputs.max-age-seconds }}
         MIN_STRENGTH: ${{ inputs.min-strength }}
+        PROVE: ${{ inputs.prove }}
         LIGHT: ${{ inputs.light }}
         NO_COMMANDS: ${{ inputs.no-commands }}
         JOBS: ${{ inputs.jobs }}
@@ -457,6 +475,31 @@ runs:
             fi
             ;;
         esac
+        # Full route by default: prove (lint + interrogate +
+        # check, tool-written receipt) at gate 80, so a weak or
+        # un-interrogated PASS cannot merge on an ungated check.
+        # Light keeps its exact gate 50 and is check-only;
+        # claims-dir keeps verify-dir at the same default gate.
+        case "$(printf '%s' "$PROVE" | tr '[:upper:]' '[:lower:]')" in
+          true|"") PROVE=true ;;
+          false) PROVE=false ;;
+          *) note_error "showproof prove input must be true or false" ;;
+        esac
+        case "$(printf '%s' "$LIGHT" | tr '[:upper:]' '[:lower:]')" in
+          true)
+            # Light is itself the explicit opt-in to the tiny
+            # route; it never runs prove.
+            PROVE=false
+            ;;
+          *)
+            # Gate 80 defaults on the full routes (prove /
+            # verify-dir); plain check (prove: false) with no
+            # min-strength stays advisory, as before.
+            if [ -z "$MIN_STRENGTH" ] && { [ "$PROVE" = "true" ] || [ -n "$CLAIMS_DIR" ]; }; then
+              MIN_STRENGTH=80
+            fi
+            ;;
+        esac
         # = forms throughout: a bundle/report path starting with "-"
         # is a value, not a flag. "--" before the claim/dir likewise.
         args=("--bundle=$BUNDLE_DIR" --github-summary --no-history
@@ -535,6 +578,8 @@ runs:
         fi
         if [ -n "$CLAIMS_DIR" ]; then
           showproof verify-dir "${args[@]}" -- "$CLAIMS_DIR"
+        elif [ "$PROVE" = "true" ]; then
+          showproof prove "${args[@]}" -- "$CLAIM"
         else
           showproof check "${args[@]}" -- "$CLAIM"
         fi

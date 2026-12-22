@@ -45,14 +45,16 @@ from showproof.templates import TEMPLATE_NAMES  # noqa: E402
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 SUBCOMMANDS = ["doctor", "check", "fix", "watch", "init",
-               "verify-dir", "badge", "explain", "lint", "interrogate", "log",
-               "compare", "pr-comment", "completions", "draft-claim"]
-MCP_TOOLS = ["showproof_check", "showproof_fix", "showproof_lint",
+               "verify-dir", "badge", "explain", "lint", "interrogate", "prove", "log",
+               "compare", "pr-comment", "completions", "draft-claim",
+               "lock-inputs"]
+MCP_TOOLS = ["showproof_check", "showproof_prove", "showproof_fix", "showproof_lint",
              "showproof_explain", "showproof_compare"]
-MIN_STRENGTH_COMMANDS = {"check", "verify-dir", "lint", "fix",
-                         "badge", "watch"}
+MIN_STRENGTH_COMMANDS = {"check", "prove", "verify-dir", "lint",
+                         "fix", "badge", "watch"}
 JSON_COMMANDS = {"doctor", "check", "fix", "verify-dir", "explain",
-                 "lint", "interrogate", "log", "compare", "badge"}
+                 "lint", "interrogate", "log", "compare", "badge",
+                 "prove", "lock-inputs"}
 
 
 def _read(rel):
@@ -82,7 +84,7 @@ def _flag_commands(flag):
 
 def test_inventory_counts_exact():
     assert list(_subparsers()) == SUBCOMMANDS
-    assert len(SUBCOMMANDS) == 15
+    assert len(SUBCOMMANDS) == 17  # +lock-inputs +prove
     assert [t["name"] for t in TOOLS] == MCP_TOOLS
     assert len(CHECK_TYPES) == 15
     assert list(TEMPLATE_NAMES) == ["code", "video", "web", "api",
@@ -90,7 +92,7 @@ def test_inventory_counts_exact():
 
 
 def test_flag_inventories_exact():
-    # The gate lives on exactly these six (watch added feature
+    # The gate lives on exactly these seven (prove added Dec 22;
     # round 8, loop202); compare/log/doctor/init/explain/
     # completions must not grow it silently.
     assert _flag_commands("--min-strength") == MIN_STRENGTH_COMMANDS
@@ -189,8 +191,8 @@ def test_docs_and_readme_counts_current():
                      if name.endswith(".md"))
     user = readme + docs + _read("skills/showproof/SKILL.md")
     assert "15 check types" in user
-    assert re.search(r"exposing five\s+tools", readme)
-    assert "exposing five" in docs  # integrations MCP count
+    assert re.search(r"exposing six\s+tools", readme)
+    assert "exposing six" in docs  # integrations MCP count
     assert not re.search(r"\b(14|fourteen) check types\b", user)
     assert not re.search(r"\bfour tools\b", user)
     assert not re.search(r"\beleven (sub)?commands\b", user)

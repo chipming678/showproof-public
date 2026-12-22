@@ -59,6 +59,7 @@ BACKUP_CLAIM = {
          "not_contains": ["TODO", "NotImplementedError"]},
         {"type": "file", "name": "tests",
          "path": "tests/test_backup.py", "min_bytes": 300,
+         "sha256": "a" * 64,  # pinned: runner anchors
          "contains": ["TestBackupTool", "test_initial_backup",
                       "test_rerun_skipped"]},
         {"type": "file", "name": "manifest",

@@ -386,7 +386,7 @@ def test_lint_json_schema_keys_stable(tmp_path, capsys):
              "contains": "def handle_checkout(order_id):",
              "not_contains": "TODO"},
             {"type": "file", "path": "tests/test_module.py",
-             "min_bytes": 200,
+             "min_bytes": 200, "sha256": "a" * 64,
              "contains": ["test_checkout_total_is_exact",
                           "assert"]},
             {"type": "command",
@@ -438,8 +438,8 @@ def test_honest_anchors_exact():
     # attribution assert below proves removing it returns 89).
     # Other anchors unchanged; raw templates still cap at 49
     # (pinned in test_loop103_init), so no gaming cap moved.
-    exact = {"code": 91, "video": 100, "web": 98, "api": 91,
-             "document": 80, "data": 87}
+    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+             "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         blob = re.sub(r"REPLACE_ME[A-Z_]*",
                       "a realistic filled value here",

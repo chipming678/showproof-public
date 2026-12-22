@@ -162,7 +162,7 @@ def test_initialize_echoes_known_protocol_version():
 def test_tools_list_has_five_tools_with_schemas():
     _, responses, _ = run_server([rpc(1, "tools/list")])
     tools = {t["name"]: t for t in responses[0]["result"]["tools"]}
-    assert set(tools) == {"showproof_check", "showproof_fix",
+    assert set(tools) == {"showproof_check", "showproof_prove", "showproof_fix",
                           "showproof_lint", "showproof_explain",
                           "showproof_compare"}  # fifth (loop166)
     for tool in tools.values():

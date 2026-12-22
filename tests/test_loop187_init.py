@@ -55,8 +55,8 @@ from showproof.scaffold import ScaffoldError, scaffold_from_artifact
 from showproof.strength import proof_strength
 from showproof.templates import TEMPLATE_NAMES, get_template
 
-ANCHORS = {"code": 91, "video": 100, "web": 98, "api": 91,
-           "document": 80, "data": 87}
+ANCHORS = {"code": 89, "video": 100, "web": 98, "api": 91,
+           "document": 85, "data": 89}
 
 
 def _scaffold(tmp_path, name, task="Did the claimed work"):

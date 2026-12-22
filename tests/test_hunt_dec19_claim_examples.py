@@ -110,6 +110,12 @@ def test_filled_full_claims_lint_clean_and_clear_80():
         # reserved-domain warning is the documented fill-me signal.
         warnings = [w for w in warnings
                     if "reserved example domain" not in w]
+        # Inline requirements slot: the self-declared cap-89
+        # warning is the guidance, not drift; a pinned manifest
+        # removes it (docs show the inline form on purpose).
+        warnings = [w for w in warnings
+                    if "requirements are declared in the claim itself"
+                    not in w]
         # Light-shaped examples (exactly file + command, the
         # `check --light` route in recipes/code.md) are judged
         # at light's exact gate 50, not the full-route 80: the

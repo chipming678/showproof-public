@@ -24,6 +24,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from showproof import checks as checks_mod  # noqa: E402
+from showproof import checks_screenshot  # noqa: E402
 from showproof import screenshot as screenshot_mod  # noqa: E402
 from showproof.checks import run_check  # noqa: E402
 
@@ -100,8 +101,10 @@ def fake_capture(monkeypatch):
 
 def _probe_fails(monkeypatch, error="<urlopen error [Errno 111] "
                                   "Connection refused>"):
+    # _check_screenshot moved to checks_screenshot; patch where
+    # it looks up _probe_http_status.
     monkeypatch.setattr(
-        checks_mod, "_probe_http_status",
+        checks_screenshot, "_probe_http_status",
         lambda url, timeout, safe_network=False: (None, error))
 
 
@@ -146,7 +149,7 @@ def test_reachable_expect_status_still_passes(tmp_path, monkeypatch,
                                               fake_capture):
     # Positive control: same non-blank shot, probe OK -> PASS.
     monkeypatch.setattr(
-        checks_mod, "_probe_http_status",
+        checks_screenshot, "_probe_http_status",
         lambda url, timeout, safe_network=False:
         (200, "http://127.0.0.1:9/"))
     result = _shot(tmp_path, expect_status=200)

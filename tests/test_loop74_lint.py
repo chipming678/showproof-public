@@ -68,7 +68,7 @@ def test_replace_me_in_not_contains_gates_is_not_a_placeholder():
          "contains": "def handle_checkout(order_id):",
          "not_contains": ["TODO", "REPLACE_ME"]},
         {"type": "file", "path": "tests/test_module.py",
-         "min_bytes": 200,
+         "min_bytes": 200, "sha256": "a" * 64,
          "contains": ["test_checkout_total_is_exact", "assert"]},
         {"type": "command",
          "command": "python3 -m pytest tests -q",
@@ -247,7 +247,10 @@ def test_honest_anchors_stay_lint_clean():
          "stdout_contains": "passed",
          "stdout_not_contains": "Traceback",
          "min_tests_passed": 25, "max_tests_skipped": 0}],
-        task="users API endpoint built", max_age_seconds=3600)
+        task="users API endpoint built", max_age_seconds=3600,
+        input_lock={"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                    "manifest_sha256": "b" * 64,
+                    "inputs": ["tests/test_api.py"]})
     assert lint_claim(api) == [], lint_claim(api)
     junk_path = os.path.join(
         ROOT, "examples", "junks", "junk-01-bouncing-ball",
@@ -262,7 +265,7 @@ def test_honest_anchors_stay_lint_clean():
          "contains": "def handle_checkout(order_id):",
          "not_contains": "TODO"},
         {"type": "file", "path": "tests/test_module.py",
-         "min_bytes": 200,
+         "min_bytes": 200, "sha256": "a" * 64,
          "contains": ["test_checkout_total_is_exact", "assert"]},
         {"type": "command",
          "command": "rm tmp.txt && python3 -m pytest tests -q",
