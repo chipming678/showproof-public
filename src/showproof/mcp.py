@@ -4236,7 +4236,7 @@ def _engine_verify(args: dict) -> dict:
     if light:
         # Same shape refusal as CLI check --light, before any
         # check runs (inline claims included).
-        from .cli import light_shape_error
+        from .light import light_shape_error
         error = light_shape_error(claim.checks,
                                   label='mode="light"')
         if error:

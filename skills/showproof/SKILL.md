@@ -11,14 +11,14 @@ description: Proof-of-done. Before claiming done: claim, check PASS, receipt. Tr
 
 ## Cost rules
 - Aim proof <3x; never overrides hard rules. Never re-run an unchanged command.
-- Build first, prove last: inspect + lock, map, then deliverables batched. No doctor/init/lint/interrogate/prove until work exists, own checks pass; claim from map, never reverse-engineered from output.
+- Build first, prove last: inspect + lock, map, deliverables batched. No doctor/init/lint/interrogate/prove until work exists, checks pass; claim from map, never reverse-engineered from output.
 - Exactly 1 task recipe (Max 2 with named add-on); never third/re-read.
 - Stop caps = totals per prove, not per check: 3 prove runs total (initial + 2 fix/re-run); 2 lint passes; 2 interrogate strengthen passes. At cap: report FAIL, no loop. Light→full resets once.
 
 ## Step 0. One invocation, sticky
 - Bare `showproof` = placeholder: one exact form (`.venv/bin/showproof`, Windows `.venv\Scripts\showproof.exe`, `PYTHONPATH=... python3 -m showproof`), for EVERY command; never mix.
 - Form not given? Never bare; probe FIRST: POSIX `python3 --version`, Windows `python --version`, then `py -3 --version` (`python3` often a Store stub). Winner (3.10+) = sticky Python, ALL commands incl. claim `command` checks and template lines; Never mix `python`/`python3`/`py`: `<sticky-python> -m showproof`. Not-found (exit 127; Win 9009) never excuses no-receipt delivery: retry verbatim.
-- No CLI? Skill installs nothing: install BEFORE claim (`recipes/workflow.md`; wheel `<sticky-python> -m pip install --no-index --force-reinstall <wheel>`, no glob). No wheel/repo = stop; never licences hand-written fallback. Runner `<sticky-python> -m pytest --version`, else stdlib `unittest`.
+- No CLI? Skill installs nothing: install BEFORE any claim (`recipes/workflow.md`; `<sticky-python> -m pip install --no-index --force-reinstall <exact-wheel-filename>`, no glob). No wheel/repo = stop; never licences hand-written fallback. Runner `<sticky-python> -m pytest --version`, else stdlib `unittest`.
 
 ## Step 1. Set the workdir — inspect + Lock the inputs first
 - `mkdir -p <workdir> && cd <workdir>` (PowerShell `New-Item -ItemType Directory -Force <workdir>; cd <workdir>`).
@@ -33,7 +33,7 @@ description: Proof-of-done. Before claiming done: claim, check PASS, receipt. Tr
 2. `showproof check claim.json --light` (gate 50, labelled light).
 3. Red (FAIL)? Fix, re-run once; still red = full. Green (PASS)? red/green vs pre-fix `HEAD`/`HEAD^`; no base/never-failed = FAIL.
 
-## Step 3. Map the requirements
+## Step 3. Map requirements
 1. Requirements + deliverables, BEFORE init; one check per requirement = requirements map; never map two requirements to one check.
 2. Every named deliverable gets a check, mapped; unmapped caps 79. Exact task path/root for deliverables (`backup.py` = root, not `src/`/subdir unless named); unchecked = not proven, else non-claim.
 3. `requirements`/`requirement_map`: each -> one check or `not_proven`; PARTIAL != done. Pinned manifest beats inline (89).

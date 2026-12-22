@@ -87,7 +87,11 @@ TEMPLATE = {
 # fix is HEAD) and PASSes with the fix. No git base, a new/
 # untracked or unchanged file, or a never-failed test flips
 # the command result to FAIL: no LIGHT PASS on a promise.
-from .light import LIGHT_MIN_STRENGTH, light_shape_error
+# Spelled out, not imported from .light: light pulls toolpath ->
+# shutil/subprocess, which every --help/--version invocation used
+# to pay before argparse ran (pinned lazy by test_perf_startup).
+# Must match light.LIGHT_MIN_STRENGTH (pinned equal by test).
+LIGHT_MIN_STRENGTH = 50
 
 
 def _normalize(result) -> dict:
@@ -983,6 +987,7 @@ def _assert_light_claim(claim_path: str) -> None:
     (dry-run included: it would preview a run that can never
     happen)."""
     from .claim import load_claim
+    from .light import light_shape_error
     error = light_shape_error(load_claim(claim_path).checks)
     if error:
         raise ValueError(error)
