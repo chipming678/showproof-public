@@ -255,8 +255,14 @@ def test_filled_code_template_interrogates_clean(tmp_path):
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "compute_total"],
                    check=True)
+    # Pin the parent/pre-claim commit, never HEAD: a HEAD pin
+    # with the claim inside the repo is a self-pin (interrogate
+    # git-self-pin), since committing claim.json moves HEAD.
     sha = subprocess.run(git + ["rev-parse", "HEAD"], check=True,
                          capture_output=True, text=True).stdout.strip()
+    (tmp_path / "README.md").write_text("compute_total\n")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "readme"], check=True)
     filled = _filled("code")
     for check in filled["checks"]:
         if check["type"] == "git":

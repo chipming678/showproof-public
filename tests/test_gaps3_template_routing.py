@@ -100,7 +100,7 @@ def test_skill_routes_first():
     skill = open(os.path.join(
         ROOT, "skills", "showproof", "SKILL.md"),
         encoding="utf-8").read()
-    assert "Route first, never from a blank page" in skill
+    assert "Route first: init first, before deliverables" in skill
     assert "init claim.json --suggest" in skill
     assert "template route:" in skill
 

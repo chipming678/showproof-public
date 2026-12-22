@@ -512,8 +512,12 @@ def test_watch_sigint_clean_exit(tmp_path):
             stdout=out, stderr=subprocess.STDOUT, cwd=tmp_path,
             env=env)
         try:
+            # Banner prints before the first check runs; signal
+            # only once the first verdict is out and the watcher
+            # is in its poll loop (signalling mid-first-check
+            # raced cleanup on CI py3.10).
             assert _wait_for(
-                lambda: "Watching" in out_path.read_text())
+                lambda: "Verdict:" in out_path.read_text())
             proc.send_signal(signal.SIGINT)
             proc.wait(timeout=10)
         finally:

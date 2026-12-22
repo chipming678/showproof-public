@@ -148,7 +148,7 @@ def test_skill_states_pure_fill_order_and_route_action():
     assert "init claim.json" in skill and "--suggest" in skill
     assert "Pure-fill" in skill
     assert "never overwrite it with a hand-written" in skill
-    assert "Keep checks, add lacking ones" in skill
+    assert "Keep checks, add lacking." in skill
     assert "template route:" in skill
     assert "not advice" in skill
 

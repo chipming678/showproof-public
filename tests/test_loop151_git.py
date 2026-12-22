@@ -42,6 +42,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import showproof.checks as checks
+import showproof.checks_git as checks_git
 from showproof.checks import run_check
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"),
@@ -142,8 +143,9 @@ def test_local_filter_name_bytes_preserved(monkeypatch):
     # surrogate so the -c neutralization re-emits the raw byte
     # instead of a U+FFFD name that matches no driver.
     entry = "local\0filter.ev\udcffil.clean\ntouch pwned; cat\0"
+    # _git_local_config resolves _git in checks_git (split).
     monkeypatch.setattr(
-        checks, "_git",
+        checks_git, "_git",
         lambda *a, **kw: subprocess.CompletedProcess(
             a, 0, entry, ""))
     names, _sparse, bad = checks._git_local_config("/repo")

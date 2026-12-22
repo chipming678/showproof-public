@@ -196,5 +196,6 @@ def test_install_doc_first_run_pins():
 
 
 def test_skill_sticky_python_states_floor():
-    skill = _read("skills/showproof/SKILL.md")
+    skill = " ".join(
+        _read("skills/showproof/SKILL.md").split())
     assert "Winner (3.10+) = sticky Python" in skill

@@ -89,14 +89,13 @@ def test_code_recipe_evidence_strength():
     text = _norm("code")
     for phrase in (
         "`min_bytes: 500` is not a default",
-        "measure the file",
-        "a lone `\"contains\": \"def export_csv\"` likewise passes a stub",
-        "distinctive needles from different behaviours",
+        "measure, floor ~80%",
+        "a lone `\"contains\": \"def export_csv\"` passes a stub",
+        "distinctive needles per behaviour",
         "static text never proves code runs",
-        "derived from the input, not read back from the program's "
-        "own output",
-        "`min_tests_passed` is the measured suite size",
-        "what cheapest fake passes each check",
+        "derives from input, not the program's own output",
+        "`min_tests_passed` = measured suite size",
+        "what cheapest fake passes",
     ):
         assert phrase in text, phrase
 

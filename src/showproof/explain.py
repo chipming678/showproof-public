@@ -2538,9 +2538,15 @@ def lint_claim(claim, strength=None) -> list:
                       f"changed_files_max is "
                       f"{check['changed_files_max']}: a bound "
                       f"that wide excludes no scope creep.")
+            # Branch+clean with companion content checks is the
+            # sanctioned same-repo shape (a HEAD pin is a
+            # self-pin): the empty repo it warns about cannot
+            # pass those checks. Warn only when the git check
+            # is the claim's sole proof of content.
             if not check.get("contains_commit") and any(
                     check.get(f) is not None for f in
-                    ("clean", "branch", "changed_files_max")):
+                    ("clean", "branch", "changed_files_max")) \
+                    and not any(t != "git" for t in types):
                 _warn(warnings, "warn", name,
                       "git check pins no commit "
                       "(contains_commit): a clean tree on the "

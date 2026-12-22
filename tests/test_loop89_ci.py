@@ -62,11 +62,19 @@ STRONG_FAIL = {
          "min_bytes": 100},
         {"type": "command",
          "command": "python3 -m pytest tests/test_x.py -q",
-         "stdout_contains": "42 passed in"},
+         "stdout_contains": "42 passed in",
+         "min_tests_passed": 42, "max_tests_skipped": 0},
         {"type": "image", "path": "x.png",
          "min_width": 800, "min_height": 600},
         {"type": "video", "path": "v.mp4", "min_duration": 5,
-         "width": 720, "height": 1280}]}
+         "width": 720, "height": 1280, "not_static": True},
+        {"type": "audio", "path": "v.mp4", "min_duration": 5,
+         "min_lufs": -16, "max_lufs": -12},
+        # Independent anchor: without a pin the own-checks cap
+        # holds this at 79 and lint (rightly) exits 1.
+        {"type": "git", "path": ".", "clean": True,
+         "branch": "main",
+         "contains_commit": "abc1234def5678"}]}
 
 
 def _read(rel):

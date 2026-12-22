@@ -25,12 +25,12 @@ COMMANDS = _read("skills/showproof/recipes/commands.md")
 
 def test_core_invocation_picked_once_for_every_command():
     # Dec 22 readability rewrite wording; same pins.
-    assert "Use it, env prefix included, for EVERY command" in CORE
+    assert "for EVERY command; never mix" in CORE
     assert "Bare `showproof` is a placeholder" in CORE
-    assert "Pick one exact form" in CORE
-    assert "Never mix forms" in CORE
+    assert "pick one exact form" in CORE
+    assert "PYTHONPATH=... python3 -m showproof" in CORE
     # Fallback that works becomes the invocation, final check too.
-    assert "First form that works stays chosen for every later " \
+    assert "first working exact form stays for every later " \
         "command, check included" in CORE
     assert "Bare `showproof` not given? Never use it" in CORE
 
@@ -51,7 +51,7 @@ def test_recipes_repeat_chosen_invocation_placeholder():
 def test_explicit_mkdir_cd_working_directory():
     for text in (CORE, WORKFLOW, COMMANDS):
         assert "mkdir -p <workdir> && cd <workdir>" in text
-    assert "Set workdir first, stay in it" in CORE
+    assert "Set workdir first, stay there" in CORE
     assert "run every command from it" in WORKFLOW
 
 
@@ -78,7 +78,7 @@ def test_create_before_lint_order_everywhere():
     assert "Follow each `next:`" in CORE
     assert "never lint a claim pointing at files that do not " \
         "exist yet" in WORKFLOW
-    assert "Bounds from real files" in CORE
+    assert "bounds from real files" in CORE
 
 
 def test_command_sequence_lint_interrogate_check_in_order():
