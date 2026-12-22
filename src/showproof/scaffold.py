@@ -494,8 +494,17 @@ def scaffold_from_artifact(artifact: str, claim_path: str | None = None,
     claim = {
         "task": task or (f"REPLACE_ME: what {name} was for "
                          f"(state intent, review bounds)"),
-        "claim": (f"{name} matches measured {kind} spec (slack for "
-                  f"re-export; quality gates absolute)"),
+        # Narrow to what the checks assert. The old boilerplate
+        # ("matches measured <kind> spec (slack for re-export;
+        # quality gates absolute)") put five salient terms no
+        # check mentions into every scaffolded claim, so the
+        # claim-term coverage guard capped an honest moving-video
+        # scaffold at 74/moderate for the tool's own wording.
+        # Slack and the absolute quality gates stay visible in
+        # the check names/bounds themselves (and docs/scaffold.md);
+        # the claim text only names the artifact, its kind, and
+        # the bounds the checks enforce.
+        "claim": f"{name} matches its {kind} bounds",
         "max_age_seconds": 3600,
         "checks": checks,
     }

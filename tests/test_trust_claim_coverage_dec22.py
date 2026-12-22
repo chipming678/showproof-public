@@ -143,6 +143,35 @@ def test_paraphrase_synonyms_and_stemming_cover():
     assert proof_strength(claim)["cap"] is None
 
 
+def test_scaffold_boilerplate_does_not_manufacture_a_gap(tmp_path):
+    # The scaffold's own generated claim text once read "matches
+    # measured data spec (slack for re-export; quality gates
+    # absolute)": five salient terms no check mentions, so an
+    # honest scaffold with a generic task capped at 74 for the
+    # tool's wording (loop37 moving video). Generated claim text
+    # must only assert what its checks assert; a genuinely
+    # unrelated task over the same scaffolded checks still caps.
+    from showproof.scaffold import scaffold_from_artifact
+    data = tmp_path / "data.csv"
+    data.write_text("id,name,score\n" + "".join(
+        f"{i},user-{i},{i}\n" for i in range(20)))
+    claim = scaffold_from_artifact(
+        str(data), claim_path=str(tmp_path / "c.json"),
+        task="Did the claimed work")
+    strength = proof_strength(claim)
+    assert strength["cap"] is None, strength
+    assert strength["score"] >= 75, strength
+    unrelated = dict(
+        claim,
+        task="Add password reset email with expiry token and "
+             "rate limiting for accounts",
+        claim="Password reset email flow works with expiry and "
+              "rate limit")
+    assert proof_strength(unrelated)["score"] == 74
+    assert proof_strength(unrelated)["cap"] == {
+        "points": 74, "reason": "claim terms not covered by checks"}
+
+
 def test_generic_claim_text_is_not_judged():
     claim = {"task": "feature done", "claim": "tests pass",
              "max_age_seconds": 3600,
@@ -226,6 +255,50 @@ def test_receipt_labels_shallow_pass_below_cap():
     assert "No check mentions the claimed work's key terms" \
         in non_claims
     assert "password" in non_claims
+
+
+def test_path_terms_judged_but_never_named():
+    # A local path in the task tokenizes into salient terms
+    # (alice/secret/proj); naming them in the non-claim, lint
+    # warning or strength suggestion would re-leak what
+    # redaction removed from the task. They still count toward
+    # the coverage gap/cap -- only the naming is filtered.
+    for leak in ("path=/home/alice/secret-proj/x.txt",
+                 "</home/alice/secret-proj/x.txt>"):
+        claim = {"task": f"prove {leak}", "checks": []}
+        coverage = claim_term_coverage(claim)
+        assert coverage["ratio"] == 0
+        named = (coverage["terms"] + coverage["covered"]
+                 + coverage["uncovered"])
+        assert "alice" not in named
+        assert "secret" not in named
+        assert "proj" not in named
+        results = [{"type": "file", "name": "c", "status": "pass",
+                    "detail": "ok", "evidence": {}}]
+        summary = summarize(copy.deepcopy(claim), results)
+        non_claims = " ".join(summary["non_claims"])
+        assert "No check mentions the claimed work's key terms" \
+            in non_claims
+        assert "alice" not in non_claims
+        assert "secret" not in non_claims
+    # Prose terms beside a path are still named; path terms
+    # beside them are not, and the cap still applies.
+    claim = _with(copy.deepcopy(UNRELATED_CHECKS))
+    claim["task"] = ("Add password reset email expiry token "
+                     "in /home/alice/secret-proj/app.py")
+    claim["claim"] = "Password reset email expiry works"
+    coverage = claim_term_coverage(claim)
+    assert "password" in coverage["uncovered"]
+    assert "alice" not in coverage["uncovered"]
+    assert "secret" not in coverage["uncovered"]
+    strength = proof_strength(claim)
+    assert strength["score"] == 74
+    assert "alice" not in " ".join(strength["suggestions"])
+    warnings = [w["message"]
+                for w in lint_claim(parse_claim(claim))]
+    hits = [m for m in warnings if "key terms" in m]
+    assert len(hits) == 1
+    assert "password" in hits[0] and "alice" not in hits[0]
 
 
 def test_explain_execution_risk_label():

@@ -7404,6 +7404,47 @@ def _salient_claim_terms(task_text: str) -> list:
     return [(display, canon) for canon, display in seen.items()]
 
 
+def _display_safe_term_canons(texts) -> set:
+    """Canonical salient terms that may be NAMED in output.
+
+    Salient terms are tokenized from the raw claim text, so a
+    local path in the task ("path=/home/alice/secret-proj/x.txt",
+    "</home/alice/secret-proj/x.txt>") yields the terms alice /
+    secret / proj. Naming them in a receipt non-claim, a lint
+    warning or a strength suggestion would re-leak exactly what
+    redact_text removed from the task itself -- as bare words no
+    later redaction pass can recognise as a path. A term may be
+    named only when its stem still appears in the redacted
+    claim text: ordinary prose, an in-tree relative path, or a
+    basename redaction keeps. Each field redacts separately,
+    as every emitter renders it: concatenating task+claim
+    first would invent label/value pairs across the seam
+    ("...expiry token" + "Password reset..." masking the
+    prose term password). The coverage ratio and cap still
+    judge every salient term; only the display lists filter.
+    """
+    try:
+        from .report import redact_text
+    except Exception:
+        return set()
+    safe = set()
+    for text in texts:
+        window = text[:20000]  # _claim_tokens' window
+        if len(text) > len(window):
+            # A token straddling the window edge would redact
+            # as its truncated basename ("/home/alice" ->
+            # "alice"); judge only whole tokens.
+            cut = max(window.rfind(ch) for ch in " \t\r\n")
+            window = window[:cut] if cut >= 0 else ""
+        try:
+            safe_text = redact_text(window)
+        except Exception:
+            continue
+        safe.update(_claim_stem(word)
+                    for word in _claim_tokens(safe_text))
+    return safe
+
+
 # Corpus keys that never prove the claimed work: labels the
 # claimant writes, absence assertions, secrets carriers, hash
 # pins (hex gibberish), and declared-identity fields.
@@ -7441,13 +7482,19 @@ def claim_term_coverage(claim, checks=None):
 
     Returns None when the claim text carries fewer than four
     salient terms (too generic to judge), else {terms, covered,
-    uncovered, ratio} with display terms in claim order.
-    Deterministic, static: reads the claim only."""
+    uncovered, ratio} with display terms in claim order. The
+    term lists carry only display-safe terms (see
+    _display_safe_term_canons: path/secret components of the
+    claim text are judged but never named); ratio is over all
+    salient terms. Deterministic, static: reads the claim
+    only."""
     if isinstance(claim, dict):
-        task_text = f"{claim.get('task', '')} {claim.get('claim', '')}"
+        claim_texts = [f"{claim.get('task', '')}",
+                       f"{claim.get('claim', '')}"]
     else:
-        task_text = (f"{getattr(claim, 'task', '')} "
-                     f"{getattr(claim, 'claim', '')}")
+        claim_texts = [f"{getattr(claim, 'task', '')}",
+                       f"{getattr(claim, 'claim', '')}"]
+    task_text = " ".join(claim_texts)
     salient = _salient_claim_terms(task_text)
     if len(salient) < 4:
         return None
@@ -7714,14 +7761,17 @@ def claim_term_coverage(claim, checks=None):
                 scan_command(check.get("command", ""))
             continue
         walk(check, top=True)
-    terms = [display for display, _canon in salient]
+    safe = _display_safe_term_canons(claim_texts)
+    terms = [display for display, canon in salient
+             if canon in safe]
     covered_terms = [display for display, canon in salient
-                     if canon in covered]
+                     if canon in covered and canon in safe]
     uncovered = [display for display, canon in salient
-                 if canon not in covered]
+                 if canon not in covered and canon in safe]
     return {"terms": terms, "covered": covered_terms,
             "uncovered": uncovered,
-            "ratio": len(covered_terms) / len(terms)}
+            "ratio": sum(1 for _display, canon in salient
+                         if canon in covered) / len(salient)}
 
 
 def _claim_coverage_gap(claim, checks=None):
@@ -8256,12 +8306,18 @@ def proof_strength(claim) -> dict:
     # Near-zero coverage of the salient task/claim terms caps
     # at moderate; the PASS stands, labelled. See
     # claim_term_coverage for what counts as covering.
-    coverage_gap = _claim_coverage_gap(
-        {"task": task_text, "claim": ""}, checks)
+    # Pass the claim itself, not the joined task_text: display
+    # safety redacts task/claim as separate fields (see
+    # _display_safe_term_canons), and the joined string would
+    # invent label/value pairs across the seam.
+    coverage_gap = _claim_coverage_gap(claim, checks)
     if coverage_gap is not None:
         shown_terms = ", ".join(coverage_gap["uncovered"][:6])
+        # Every uncovered term may be display-unsafe (a path in
+        # the task); then name none rather than "terms ()".
+        named = f" ({shown_terms})" if shown_terms else ""
         advice = ("checks do not mention the claimed work's key "
-                  f"terms ({shown_terms}): assert on the claimed "
+                  f"terms{named}: assert on the claimed "
                   "work itself (a check naming its artifact, "
                   "output, or behaviour), or narrow task/claim "
                   "to what is actually checked; check names, "

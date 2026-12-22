@@ -1909,11 +1909,14 @@ def lint_claim(claim, strength=None) -> list:
     # rewrite; names/absence needles/echo do not count.
     coverage_gap = _claim_coverage_gap(claim, checks)
     if coverage_gap is not None:
+        # Every uncovered term may be display-unsafe (a path in
+        # the task); then name none rather than "terms ()".
+        shown_terms = ", ".join(coverage_gap["uncovered"][:6])
+        named = f" ({shown_terms})" if shown_terms else ""
         _warn(warnings, "warn", "claim",
               "checks do not mention the claimed work's key "
-              "terms ("
-              + ", ".join(coverage_gap["uncovered"][:6])
-              + "): proof strength cannot exceed 74 (moderate) "
+              f"terms{named}: proof strength cannot exceed 74 "
+              "(moderate) "
               "however strong the checks are, because they "
               "could pass with the claimed work missing. Add a "
               "check asserting on the claimed artifact, output, "
