@@ -25195,9 +25195,24 @@ class _TarStreamGuard:
         if self._expect_pax:
             self._expect_pax = False
             self._judge_pax_block(data)
-        elif len(data) == 512 and data[156:157] in b"xgX" \
+        elif len(data) == 512 and data[156:157] in b"xgXKL" \
                 and _tar_header_block(data):
-            self._expect_pax = True
+            # Judge the declared auxiliary size from the header
+            # block itself, not only the read size above: tarfile
+            # in Python 3.13+ reads pax/longname payloads in
+            # bounded chunks (_safe_read) and joins them in
+            # memory, so no single read exceeds the cap and a
+            # 10MB pax header passed. The bomb is the declared
+            # size however it is read.
+            declared = _tar_header_size(data)
+            if declared is not None \
+                    and declared > 4 * 1024 * 1024:
+                raise OSError(
+                    f"tar auxiliary header of {declared} "
+                    f"byte(s) is too large to verify "
+                    f"(pax/longname header bomb)")
+            if data[156:157] in b"xgX":
+                self._expect_pax = True
         if data:
             self._cache.append((start, data))
             self._cache_bytes += len(data)
@@ -25484,6 +25499,23 @@ def _zip_eocd_in_tail(tail: bytes, start: int = 0) -> bool:
             return True
         at = tail.rfind(b"PK\x05\x06", start, at)
     return False
+
+
+def _tar_header_size(block: bytes):
+    """Declared member size from a 512-byte tar header block, or
+    None when the field does not parse (tarfile rejects those
+    itself). Octal, or base-256 when the high bit is set."""
+    field = block[124:136]
+    if field[0] & 0x80:
+        return int.from_bytes(
+            bytes([field[0] & 0x7F]) + field[1:], "big")
+    digits = field.split(b"\0")[0].strip()
+    if not digits:
+        return 0
+    try:
+        return int(digits, 8)
+    except ValueError:
+        return None
 
 
 def _tar_header_block(block: bytes) -> bool:

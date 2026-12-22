@@ -56,7 +56,7 @@ def _by_type(claim, ctype):
 def _assert_all_pass(claim, directory):
     results = _run(claim, directory)
     assert all(r.passed for r in results), \
-        [(r.check.get("type"), r.failures) for r in results]
+        [(r.type, r.failures) for r in results]
 
 
 def _recount_result(claim, directory):

@@ -51,6 +51,11 @@ _AUTH_RE = re.compile(
     r"([A-Za-z0-9._~+/=-]{8,})")
 _BEARER_RE = re.compile(
     r"\bBearer\s+([A-Za-z0-9._~+/=-]{16,})")
+# Bare scheme word + value ("Basic <v>", "Token <v>"), for
+# scrubbing prose out of the backstop text below.
+_SCHEME_RE = re.compile(
+    r"(?i)\b(basic|token|apikey|api-key)(\s+)"
+    r"([A-Za-z0-9._~+/=-]{4,})")
 _DSN_RE = re.compile(
     r"\b[a-z][a-z0-9+.-]*://([^\s/:@\"']+):([^\s/@\"']+)@"
     r"([^\s/:@\"']+)")
@@ -457,6 +462,34 @@ def scan_text(text: str, source: str) -> list:
         lambda m: m.group(0) if _plausible_secret(
             m.group(1), "token") else scrub_value(m, 1),
         backstop)
+    # Scheme word + prose ("basic YYYYMMDD", "basic
+    # times/offsets", "basic authentication", "token
+    # authentication"): masking over-masks any word after a
+    # scheme name, but a FAIL needs a plausible credential,
+    # as with Bearer above. A Basic value is base64, so a
+    # value carrying . _ ~ - or a lowercase word/word path
+    # is prose, not a Basic credential; a plausible base64
+    # or digit-bearing Token value stays and fails.
+    def scheme_prose(match):
+        scheme, value = match.group(1).lower(), match.group(3)
+        # A short token-like fragment with a continuation is
+        # a split credential ("Basic dXNl cjp wYXNz"), not
+        # prose: leave it for the folded backstop scan.
+        if len(value) < 8 and (
+                any(ch.isdigit() for ch in value)
+                or (any(ch.isupper() for ch in value)
+                    and any(ch.islower() for ch in value))) \
+                and re.match(r"\s+\S", match.string[match.end():]):
+            return match.group(0)
+        if scheme == "basic" and (
+                any(ch in value for ch in "._~-")
+                or re.fullmatch(r"[a-z]+(?:/[a-z]+)+", value)):
+            return match.group(1) + match.group(2) + "x"
+        if _plausible_secret(value, "token"):
+            return match.group(0)
+        return match.group(1) + match.group(2) + "x"
+
+    backstop = _SCHEME_RE.sub(scheme_prose, backstop)
     # Angle/template/ellipsis placeholders ("Bearer <your-token>",
     # "${API_KEY}", "api_key=...", "token $GITHUB_TOKEN") name a
     # slot, not a credential.

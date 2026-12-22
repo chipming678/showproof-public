@@ -475,8 +475,15 @@ def fix(analysis: Analysis, output: str, opts: FixOptions | None = None,
                 cmd += [f"-map_metadata:s:a:{track}",
                         f"0:s:{a_indices[track]}"]
             if track < len(titles) and titles[track]:
+                # title= alone is dropped by older ffmpeg's mp4
+                # muxer (8.0 on CI: neither title nor name came
+                # back); handler_name= writes the hdlr track name
+                # every version keeps, title= covers newer ffmpeg
+                # (probed back as "name") and other containers.
                 cmd += [f"-metadata:s:a:{track}",
-                        f"title={titles[track]}"]
+                        f"title={titles[track]}",
+                        f"-metadata:s:a:{track}",
+                        f"handler_name={titles[track]}"]
         for label in audio_labels:
             cmd += ["-map", label]
         if audio_labels:

@@ -131,6 +131,10 @@ def test_fix_retimes_chapters_and_keeps_track_metadata(tmp_path):
          "-map_metadata", "2", "-map_chapters", "2",
          "-metadata:s:a:0", "language=spa",
          "-metadata:s:a:0", "title=Spanish",
+         # Older ffmpeg's mp4 muxer drops the stream title at
+         # creation, so the track name must also be planted in
+         # the hdlr box or there is nothing to preserve on CI.
+         "-metadata:s:a:0", "handler_name=Spanish",
          "-c:v:0", "libx264", "-preset", "ultrafast", "-crf", "28",
          "-pix_fmt", "yuv420p", "-c:v:1", "mjpeg",
          "-disposition:v:1", "attached_pic", "-c:a", "aac",
@@ -156,10 +160,13 @@ def test_fix_retimes_chapters_and_keeps_track_metadata(tmp_path):
     audio = [s for s in fixed["streams"]
              if s["codec_type"] == "audio"][0]
     assert audio["tags"].get("language") == "spa", audio
-    # ffprobe spells the mp4 track title "name" (newer) or
-    # "title" (older); either is the kept metadata.
+    # ffprobe spells the mp4 track title "name" (newer ffmpeg),
+    # "title" (other containers), or only handler_name (older
+    # ffmpeg drops the title tag, keeping the hdlr track name);
+    # any is the kept metadata.
     assert (audio["tags"].get("name")
-            or audio["tags"].get("title")) == "Spanish", audio
+            or audio["tags"].get("title")
+            or audio["tags"].get("handler_name")) == "Spanish", audio
     assert fixed["format"]["tags"].get("title") == "My Title"
     assert _sha(tmp_path / "v.mp4") == before
 

@@ -924,8 +924,18 @@ def _probe_uncached(path: str, audio_stream: int | None = None) -> MediaInfo:
             except (TypeError, ValueError):
                 info.audio_sample_rates.append(0)
             tags = stream.get("tags") or {}
+            # Older ffmpeg's mp4 muxer drops a stream title
+            # outright; the track name then lives only in the
+            # hdlr box, probed as handler_name (CI ffmpeg 8.0:
+            # title=Spanish vanished, handler_name survived).
+            # The muxer's defaults are not a track name.
+            handler = str(tags.get("handler_name") or "")
+            if handler in ("SoundHandler", "VideoHandler",
+                           "SubtitleHandler"):
+                handler = ""
             info.audio_titles.append(
-                str(tags.get("title") or tags.get("name") or ""))
+                str(tags.get("title") or tags.get("name")
+                    or handler or ""))
             # Codec/channels/span describe the judged stream
             # (explicit audio_stream, else disposition-default),
             # not the first one.

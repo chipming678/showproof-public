@@ -427,15 +427,18 @@ def test_all_workflow_action_manifest_yaml_parses_and_shell_ok(
                 ".github/workflows/release.yml"):
         parsed[rel] = yaml.safe_load(_read(rel))
         assert parsed[rel], rel
-    # Every run: block is syntactically valid bash (the action's
-    # steps all declare shell: bash; workflow steps here are
-    # POSIX one-liners/heredocs even where the runner default
-    # differs).
+    # Every run: block is syntactically valid in its declared
+    # shell (the action's steps all declare shell: bash; workflow
+    # steps without one are POSIX one-liners/heredocs even where
+    # the runner default differs; the sharded test step declares
+    # shell: python, so its block is Python, not bash -- feeding
+    # it to bash -n failed CI on a valid workflow).
     def walk(node):
         if isinstance(node, dict):
-            for key, value in node.items():
-                if key == "run" and isinstance(value, str):
-                    yield value
+            run = node.get("run")
+            if isinstance(run, str):
+                yield node.get("shell"), run
+            for value in node.values():
                 yield from walk(value)
         elif isinstance(node, list):
             for item in node:
@@ -443,7 +446,16 @@ def test_all_workflow_action_manifest_yaml_parses_and_shell_ok(
 
     runs = [run for doc in parsed.values() for run in walk(doc)]
     assert len(runs) > 20
-    for i, run in enumerate(runs):
+    for i, (shell, run) in enumerate(runs):
+        if shell == "python":
+            # GitHub expressions are substituted before the shell
+            # runs; stand a plain name in for any so the syntax
+            # check judges the Python, not the templating.
+            source = re.sub(r"\$\{\{.*?\}\}", "__gha_expr__",
+                            run, flags=re.S)
+            compile(source, f"run-{i}.py", "exec")
+            continue
+        assert shell in (None, "bash", "sh"), shell
         script = tmp_path / f"run-{i}.sh"
         script.write_text(run, encoding="utf-8")
         proc = subprocess.run(["/bin/bash", "-n", str(script)],

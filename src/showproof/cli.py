@@ -4622,6 +4622,18 @@ def main(argv=None) -> int:
         except (OSError, AttributeError):
             pass
         return 2
+    if (sys.argv[1:] if argv is None else argv)[0] == "--":
+        # A leading `--` before the subcommand is a usage error,
+        # not a flag terminator (there are no top-level positionals
+        # for it to protect). argparse <=3.12 rejected it as an
+        # invalid command; 3.13+ silently strips it and dispatches
+        # the subcommand, so `showproof -- check claim.json` ran
+        # the check. Reject it ourselves on every version; `--`
+        # after the subcommand still ends flags there.
+        parser.error(
+            "a command is required before -- (-- only ends flags "
+            "after the subcommand, e.g. showproof check -- "
+            "claim.json)")
 
     def silence(stream) -> None:
         # Point a broken stream at devnull so interpreter shutdown

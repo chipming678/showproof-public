@@ -172,6 +172,14 @@ HONEST = [
     "labels such as client_secret=… / api_key=… are masked",
     "scrubs secrets (Bearer/Basic/Token/ApiKey tokens)",
     "token $GITHUB_TOKEN is read from the environment",
+    # Scheme word + prose is not a credential (the scaffold
+    # recount script's canon comments tripped this in CI
+    # round 2: "basic YYYYMMDD" / "basic times/offsets").
+    "basic YYYYMMDD, week dates",
+    "basic times/offsets, any fractional digits",
+    "basic authentication is enabled",
+    "token authentication",
+    "the basic configuration file",
 ]
 
 FAKE_SECRETS = [
@@ -187,6 +195,9 @@ FAKE_SECRETS = [
     f"https://api.example.com/x?api_key={FAKE_KEY}",
     f"the api key is {FAKE_KEY}",
     f"api_key\n{FAKE_KEY}",
+    "Basic dXNlcjpwYXNzd29yZA==",
+    "Basic dXNl cjp wYXNz",
+    "Token abcdef123456",
 ]
 
 PII = [

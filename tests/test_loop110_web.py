@@ -396,9 +396,15 @@ def test_tls_local_ca_and_wrong_host(base, tmp_path, monkeypatch):
     def run(*args):
         subprocess.run(["openssl", *args], check=True,
                        capture_output=True, cwd=tmp_path)
+    # Explicit CA extensions: Python 3.13's default context enables
+    # strict X.509 verification, which rejects a CA cert without a
+    # keyUsage extension ("CA cert does not include key usage
+    # extension"); don't rely on the local openssl config defaults.
     run("req", "-x509", "-newkey", "rsa:2048", "-keyout", "ca.key",
         "-out", "ca.crt", "-days", "1", "-nodes", "-subj",
-        "/CN=Test CA")
+        "/CN=Test CA",
+        "-addext", "basicConstraints=critical,CA:true",
+        "-addext", "keyUsage=critical,keyCertSign,cRLSign")
     run("req", "-newkey", "rsa:2048", "-keyout", "srv.key",
         "-out", "srv.csr", "-nodes", "-subj", "/CN=localhost")
     (tmp_path / "ext.cnf").write_text(

@@ -272,6 +272,30 @@ def test_truncated_image_fails_even_not_blank_false(tmp_path, ext, codec):
             is False
 
 
+def test_truncated_jpeg_fails_even_when_decoder_conceals(
+        tmp_path, monkeypatch):
+    # CI's ffmpeg decoded the 30%-truncated JPEG above, exited 0
+    # and logged nothing recognisable, so check_image passed it;
+    # the local build logs "overread" and the same test passed.
+    # Simulate the concealing decoder so the structure verdict
+    # (no EOI) is what fails it, on every ffmpeg build.
+    full = _lavfi_image(tmp_path / "full.jpg")
+    data = open(full, "rb").read()
+    path = tmp_path / "trunc-30pct.jpg"
+    path.write_bytes(data[:len(data) * 3 // 10])
+    metrics = {"luma_mean": 200.0, "luma_min": 0, "luma_max": 255,
+               "range": 255, "saturation_mean": 0.0, "stdev": 50.0,
+               "channel_range": 255, "content_fraction": 0.5}
+    monkeypatch.setattr(visual, "image_metrics", lambda p: {
+        "ok": True, "width": 200, "height": 200, "codec": "mjpeg",
+        "format": "jpeg", "orientation": 1, "animated": False,
+        "frames_sampled": 1, "metrics": metrics})
+    ev = visual.check_image(str(path), allow_blank=True)
+    assert ev["ok"] is False
+    assert ev["decodable"] is False
+    assert "EOI" in ev["error"]
+
+
 def test_zero_dimensions_fail(tmp_path):
     def chunk(tag, payload):
         return (struct.pack(">I", len(payload)) + tag + payload

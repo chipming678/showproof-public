@@ -4690,6 +4690,22 @@ def image_stats(path):
         ev["error_kind"] = decoded.get("error_kind")
         ev["blank"] = True
         return ev
+    # A decoder verdict is build-dependent: CI's ffmpeg decoded a
+    # 30%-truncated JPEG, exited 0 and logged nothing the decode
+    # gate recognises, so check_image(allow_blank=True) passed it
+    # while _check_image failed it on structure. Judge the same
+    # container structure here (missing EOI/trailer/IEND, scan
+    # ending before its MCU count, ...) so the verdict does not
+    # depend on which ffmpeg happens to be installed.
+    fmt = decoded.get("format")
+    structure = image_structure_error(
+        path, fmt if fmt in ("png", "webp", "jpeg", "gif") else None)
+    if structure:
+        ev["decodable"] = False
+        ev["error"] = structure
+        ev["error_kind"] = "corrupt"
+        ev["blank"] = True
+        return ev
     metrics = decoded["metrics"]
     ev.update(
         luma_mean=metrics["luma_mean"],
