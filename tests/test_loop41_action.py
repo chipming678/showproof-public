@@ -126,7 +126,9 @@ def test_action_inputs_outputs_and_docs_agree():
                      .split("## Plain CI", 1)[0]
     documented = re.findall(r"^\| `([\w-]+)` \|", gh_section, re.M)
     assert documented == inputs, (documented, inputs)
-    assert "chipming678/showproof-public" in gh_section
+    # Pre-launch placeholder or substituted public repo.
+    assert ("chipming678/showproof-public" in gh_section
+            or "chipming678/showproof-public" in gh_section)
     assert 'no-commands: "true"' in gh_section  # fork-PR recipe
     assert "steps.proof.outputs.sarif" in gh_section  # SARIF recipe
 
@@ -214,8 +216,15 @@ def test_python_versions_agree_everywhere():
     assert full["os"] == ["ubuntu-latest", "macos-latest",
                           "windows-latest"]
     assert len(full["os"]) * len(full["python"]) == 15
+    # Lean shards 4 ways per Python with a 30-min cap; the
+    # manual full matrix stays unsharded at 90 (2026-12-22:
+    # unsharded py3.10 hit the old 15-min cap at ~34%).
     assert lean == {"os": ["ubuntu-latest"],
-                    "python": ["3.10", "3.13"]}
+                    "python": ["3.10", "3.13"],
+                    "shard": [0, 1, 2, 3], "shards": [4],
+                    "timeout": [30]}
+    assert full["shard"] == [0] and full["shards"] == [1]
+    assert full["timeout"] == [90]
     matrix = set(full["python"])
     assert set(lean["python"]) <= matrix
     assert matrix == classifiers  # also guarded in loop14
@@ -271,7 +280,8 @@ def test_precommit_manifest_shape():
     # YAML claims need no extra dependency: claim loading uses the
     # built-in subset parser, never PyYAML.
     assert "additional_dependencies" not in manifest
-    assert "chipming678/showproof-public" in manifest  # placeholder until launch
+    assert ("chipming678/showproof-public" in manifest
+            or "chipming678/showproof-public" in manifest)
     # Both hooks are serial: check writes bundles/history, and
     # parallel lint filename batches would interleave output --
     # with --json, one batch per claim concatenates into invalid

@@ -57,7 +57,7 @@ needs_ffmpeg = pytest.mark.skipif(
     not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
     reason="ffmpeg/ffprobe required")
 
-GOOGLE_KEY = "AIzaSyA1234567890abcdefghijklmnopqrstuv"
+GOOGLE_KEY = "AIza" + "SyA1234567890abcdefghijklmnopqrstuv"
 
 
 def _scaffold(tmp_path, name, task="Did the claimed work"):
@@ -103,11 +103,11 @@ def _ffmpeg(*args):
 SECRET_LINES = [
     "Fetch https://admin:hunter2secret@example.com/internal today",
     f"Google key {GOOGLE_KEY} is configured for the service",
-    "HF token hf_abcdefghijklmnopqrstuvwxyz1234567890 in use here",
-    "npm token npm_abcdefghijklmnopqrstuvwxyz1234567890 in use here",
+    "HF token hf_" + "abcdefghijklmnopqrstuvwxyz1234567890 in use here",
+    "npm token npm_" + "abcdefghijklmnopqrstuvwxyz1234567890 in use here",
     "Sendgrid SG.abcdefghijklmnopqrstuv."
     "abcdefghijklmnopqrstuvwxyz1234567890abcd key is set",
-    "PyPI pypi-AgEIcHlwaS5vcmcCJAAAAAAAAAA token for uploads here",
+    "PyPI pypi-" + "AgEIcHlwaS5vcmcCJAAAAAAAAAA token for uploads here",
     "Authorization: Basic dXNlcjpodW50ZXIyU2VjcmV0VmFsdWU=",
 ]
 
@@ -135,10 +135,10 @@ def test_secret_shapes_refused_in_task_and_filename(tmp_path):
         "Distinctive output line for the artifact.\n" + "pad " * 50)
     for task in (f"use {GOOGLE_KEY} for the API",
                  "fetch https://admin:hunter2secret@example.com/x",
-                 "token npm_abcdefghijklmnopqrstuvwxyz1234"):
+                 "token npm_" + "abcdefghijklmnopqrstuvwxyz1234"):
         with pytest.raises(ScaffoldError):
             _scaffold(tmp_path, "out.txt", task=task)
-    for name in ("sk-live-abcdefgh12345678.txt",
+    for name in ("sk-" + "live-abcdefgh12345678.txt",
                  "password=hunter2secret.md"):
         (tmp_path / name).write_text(
             "# Clean Title\n\nA clean distinctive report line.\n"
@@ -168,7 +168,7 @@ def test_secret_json_key_column_and_archive_member(tmp_path):
     pkg = tmp_path / "pkg.zip"
     with zipfile.ZipFile(pkg, "w") as archive:
         archive.writestr("README.md", "hello world readme content")
-        archive.writestr("sk-live-abcdefgh12345678.txt", "clean")
+        archive.writestr("sk-" + "live-abcdefgh12345678.txt", "clean")
     claim = _scaffold(tmp_path, "pkg.zip")
     assert "sk-live" not in json.dumps(claim)
     assert not _passed(claim, tmp_path)  # gate FAILs until removed

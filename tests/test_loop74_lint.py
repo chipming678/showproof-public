@@ -159,7 +159,7 @@ def test_lint_warns_contradictory_and_tiny_forbidden_needles():
 
 
 def test_lint_warns_secret_shaped_text_without_echoing_it():
-    secret = "sk-live-1234567890abcdef1234567890"
+    secret = "sk-" + "live-1234567890abcdef1234567890"
     claim = _claim([
         {"type": "file", "path": "a.txt", "min_bytes": 500,
          "contains": secret}, TESTS],

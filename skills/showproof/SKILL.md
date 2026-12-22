@@ -173,7 +173,7 @@ image landing.png (blank). Not done. Evidence: evidence/index.html
   relay, don't silence by rerunning/widening.
 - Large self-proof, low RAM: sharded/resume sequential, staging
   first; never shrink/fake receipt; stale = non-claim.
-- SFX: tied to the event, silence allowed (`recipes/video.md`).
+- SFX restraint: tied to the event, silence allowed (`recipes/video.md`).
 
 ## When NOT to auto-fix
 

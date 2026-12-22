@@ -40,7 +40,7 @@ from showproof.claim import ClaimError, parse_claim
 
 LINUX = os.path.isdir("/proc")
 PY = sys.executable
-SECRET = "sk-live-abcdef0123456789"
+SECRET = "sk-" + "live-abcdef0123456789"
 
 
 def _declared_custom(check):

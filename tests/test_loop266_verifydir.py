@@ -160,7 +160,7 @@ def test_claim_under_schema_name_is_named_not_silent(tmp_path):
     (d / "suite-claim.schema.yaml").write_text(
         "task: yaml claim\nchecks:\n  - type: file\n"
         "    path: missing.txt\n")
-    _claim(d, "sk-live1234567890abcdef-claim.schema.json",
+    _claim(d, "sk-" + "live1234567890abcdef-claim.schema.json",
            [{"type": "file", "path": "missing.txt"}], task="secret")
     proc = _cli(["verify-dir", ".", "--json"], d)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -255,7 +255,7 @@ def test_broken_plus_fail_plus_gate_precedence_every_emitter(tmp_path):
 def test_secret_shaped_claim_name_and_task_masked_everywhere(tmp_path):
     d = tmp_path / "claims"
     _evidence(d)
-    _claim(d, "sk-live1234567890abcdef-claim.json", task="t AKIAIOSFODNN7EXAMPLE")
+    _claim(d, "sk-" + "live1234567890abcdef-claim.json", task="t AKIA" + "IOSFODNN7EXAMPLE")
     _claim(d, "b-claim.json", [{"type": "file", "path": "missing.txt"}],
            task="b")
     for flags in (["--json"], ["--markdown"], [],

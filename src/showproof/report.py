@@ -104,13 +104,13 @@ _BIDI_RE = re.compile(
 # so a task/detail carrying one forged a heading or table row
 # inside the job summary (loop247).
 _MD_CONTROL_RE = re.compile(
-    "[\x00-\x1f\x7f-\x9f\ud800-\udfff\u2028\u2029]")
+    "[\x00-\x1f\x7f-\x9f\\ud800-\\udfff\u2028\u2029]")
 # Characters a bundle destination name cannot carry: controls,
 # DEL/C1, Windows-illegal punctuation, bidi format controls,
 # lone surrogates (an invalid-UTF-8 evidence name crashed the
 # length cap's UTF-8 encode), and the line/paragraph separators.
 _DEST_UNSAFE_RE = re.compile(
-    "[\x00-\x1f\x7f-\x9f<>:\"/\\\\|?*\ud800-\udfff\u2028\u2029"
+    "[\x00-\x1f\x7f-\x9f<>:\"/\\\\|?*\\ud800-\\udfff\u2028\u2029"
     "\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e"
     "\u2060\u2066-\u206f\ufeff\ufff9-\ufffb"
     "\U000e0001\U000e0020-\U000e007f]")
@@ -282,7 +282,11 @@ def _url_path(rel: str) -> str:
                     for seg in rel.replace(os.sep, "/").split("/"))
 
 
-_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+# Raw/escaped spelling on purpose: the pattern text itself must
+# stay UTF-8-encodable (a literal surrogate in the pattern
+# crashed pytest collection on py3.13); re parses the \u
+# escapes to the same U+D800-U+DFFF range.
+_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 
 
 def _strip_surrogates(text: str) -> str:
@@ -1444,7 +1448,7 @@ def _write_text_no_follow(path: str, text: str) -> None:
     A pre-existing non-regular file (FIFO, device) is refused:
     open("w") on a FIFO blocks forever, which in CI is a hung job
     instead of an exit-2 tool error. Lone surrogates (a JSON
-    "\ud800" in the task) are written backslash-escaped, like the
+    "\\ud800" in the task) are written backslash-escaped, like the
     terminal, instead of crashing the write with UnicodeEncodeError
     after the checks already ran.
 
@@ -4093,7 +4097,7 @@ border:1px solid CanvasText}} .card{{border-left-width:6px}}}}
 
 
 _XML_UNSAFE_RE = re.compile(
-    "[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff"
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\\ud800-\\udfff\ufffe\uffff"
     "\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e"
     "\u2060\u2066-\u206f\ufeff\ufff9-\ufffb\u2028\u2029"
     "\U000e0001\U000e0020-\U000e007f]")
@@ -4362,7 +4366,7 @@ def _sarif_rule(rule_id: str, name: str | None = None) -> dict:
 # markdown _MD_CONTROL_RE, terminal log_safe); SARIF was the
 # odd one out (loop247).
 _SARIF_CONTROL_RE = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff\u2028\u2029]")
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\\ud800-\\udfff\u2028\u2029]")
 
 
 def _sarif_text(text: str) -> str:

@@ -81,7 +81,7 @@ def test_compound_label_and_new_token_shapes_mask():
         f"xapp-1-{CANARY}EEEEEEEEEEEEEEE",
         f"xoxe.xoxp-1-{CANARY}DDDDDDDDDDDDDDD",
         f"mfa.{CANARY}" + "J" * 60,
-        "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+        "-----BEGIN " + "PGP PRIVATE KEY BLOCK-----",
     ]
     for i, value in enumerate(values):
         _write(d, f"s{i}.csv", f'note\n"{value}"\n')

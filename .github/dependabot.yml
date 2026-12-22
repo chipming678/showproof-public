@@ -1,5 +1,5 @@
 # Keep the tag-pinned actions current: showproof's workflows and
-# composite action name release tags (actions/checkout@v4 and
+# composite action name release tags (actions/checkout@v7 and
 # friends), and a stale tag is how a fixed action vulnerability
 # stays in the release path. Weekly, one grouped PR, so the
 # bump is a reviewed diff instead of a surprise. (SHA pinning

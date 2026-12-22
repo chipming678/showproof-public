@@ -352,8 +352,15 @@ def test_ci_python_matrix_matches_requires_python():
     assert full["os"] == ["ubuntu-latest", "macos-latest",
                           "windows-latest"]
     assert len(full["os"]) * len(full["python"]) == 15
+    # Lean shards 4 ways per Python with a 30-min cap; the
+    # manual full matrix stays unsharded at 90 (2026-12-22:
+    # unsharded py3.10 hit the old 15-min cap at ~34%).
     assert lean == {"os": ["ubuntu-latest"],
-                    "python": ["3.10", "3.13"]}
+                    "python": ["3.10", "3.13"],
+                    "shard": [0, 1, 2, 3], "shards": [4],
+                    "timeout": [30]}
+    assert full["shard"] == [0] and full["shards"] == [1]
+    assert full["timeout"] == [90]
     assert set(lean["python"]) <= set(full["python"])
 
 

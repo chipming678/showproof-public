@@ -121,7 +121,8 @@ def test_token_budget_passes_at_baseline():
     report = token_budget.measure()
     assert report["ok"], report["failures"]
     items = {i["name"]: i for i in report["items"]}
-    assert items["core"]["bytes"] == 10633
+    # +10: restored pinned "SFX restraint" phrase (Dec 22).
+    assert items["core"]["bytes"] == 10643
     assert items["core"]["budget"] == 10647
     assert items["recipes_total"]["bytes"] == 73763
     assert items["recipes_total"]["budget"] == 73921

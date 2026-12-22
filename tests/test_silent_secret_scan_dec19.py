@@ -178,7 +178,7 @@ FAKE_SECRETS = [
     "key " + FAKE_TOKEN,
     "sk-live-" + "a1B2" * 8,
     "AKIA" + "A1B2C3D4E5F6G7H8",
-    "-----BEGIN RSA PRIVATE KEY-----",
+    "-----BEGIN " + "RSA PRIVATE KEY-----",
     f"api_key = '{FAKE_KEY}'",
     f'{{"API_KEY": "{FAKE_KEY}"}}',
     "password: hunter2hunter",

@@ -227,8 +227,9 @@ def test_metadata_entry_points_license_readme():
     owner_files = ("README.md", "CONTRIBUTING.md",
                    "docs/integrations.md",
                    ".pre-commit-hooks.yaml", "claim.schema.json")
+    # 13 pre-launch, 1 after public-export substitution.
     assert sum(_read(f).count("OWNER")
-               for f in owner_files) == 13
+               for f in owner_files) in (1, 13)
 
 
 def test_python_floor_and_optional_deps_honesty():
@@ -244,11 +245,15 @@ def test_python_floor_and_optional_deps_honesty():
     # workflow_dispatch = full 3 OS x 3.10-3.14 (15 combos).
     # Pin both fromJSON branches exactly, dispatch first.
     assert "github.event_name == 'workflow_dispatch'" in ci
+    # Sharded lean matrix / unsharded manual matrix, with the
+    # per-shape timeouts (2026-12-22).
     assert ('\'{"os":["ubuntu-latest","macos-latest",'
             '"windows-latest"],"python":["3.10","3.11",'
-            '"3.12","3.13","3.14"]}\'') in ci
+            '"3.12","3.13","3.14"],"shard":[0],"shards":[1],'
+            '"timeout":[90]}\'') in ci
     assert ('\'{"os":["ubuntu-latest"],'
-            '"python":["3.10","3.13"]}\'') in ci
+            '"python":["3.10","3.13"],"shard":[0,1,2,3],'
+            '"shards":[4],"timeout":[30]}\'') in ci
     assert ci.index('"3.14"') < ci.index("||")
     # Every shipped module parses under the 3.10 grammar; the
     # one post-floor stdlib import (3.14 compression.zstd) is

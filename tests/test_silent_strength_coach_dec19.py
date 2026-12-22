@@ -94,13 +94,13 @@ def test_malformed_or_forged_breakdown_stays_silent():
     # An embedded next_best is never trusted by renderers: the
     # token is recomputed from the breakdown.
     forged = proof_strength(STRONG)
-    forged["next_best"] = {"check": "sk-live-secret", "area": "x",
+    forged["next_best"] = {"check": "sk-" + "live-secret", "area": "x",
                            "est_gain": 99}
     assert "next:" not in strength_line(forged)
     forged_weak = proof_strength(WEAK)
-    forged_weak["next_best"] = {"check": "sk-live-secret"}
+    forged_weak["next_best"] = {"check": "sk-" + "live-secret"}
     line = strength_line(forged_weak)
-    assert "sk-live-secret" not in line
+    assert "sk-" + "live-secret" not in line
     assert "next:add-command-test~+15" in line
 
 

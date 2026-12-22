@@ -245,7 +245,10 @@ def test_owner_placeholders_and_links():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    assert count == 13  # launch-day substitution is the owner's
+    # 13 pre-launch placeholders; the public export substitutes
+    # the real owner/repo, leaving only the CONTRIBUTING prose
+    # mention (1). Either state is exact, nothing between.
+    assert count in (1, 13), count
 
     def slug(head):
         head = re.sub(r"[^\w\- ]", "", head.strip().lower())

@@ -156,7 +156,10 @@ def test_fix_retimes_chapters_and_keeps_track_metadata(tmp_path):
     audio = [s for s in fixed["streams"]
              if s["codec_type"] == "audio"][0]
     assert audio["tags"].get("language") == "spa", audio
-    assert audio["tags"].get("name") == "Spanish", audio
+    # ffprobe spells the mp4 track title "name" (newer) or
+    # "title" (older); either is the kept metadata.
+    assert (audio["tags"].get("name")
+            or audio["tags"].get("title")) == "Spanish", audio
     assert fixed["format"]["tags"].get("title") == "My Title"
     assert _sha(tmp_path / "v.mp4") == before
 

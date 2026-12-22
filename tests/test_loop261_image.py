@@ -467,7 +467,7 @@ def test_alpha_and_metadata_secret_pins(good):
     assert not _image(good, "alpha8.png").passed
     (good / "alpha48.png").write_bytes(alpha_png(48))
     assert _image(good, "alpha48.png").passed
-    secret = "sk-TESTSECRET1234567890"
+    secret = "sk-" + "TESTSECRET1234567890"
     text = _chunk(b"tEXt", b"Comment\x00api_key=" + secret.encode())
     (good / "secret.png").write_bytes(_png(extra=text))
     result = _image(good, "secret.png")

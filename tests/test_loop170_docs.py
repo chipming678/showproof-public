@@ -181,7 +181,10 @@ def test_owner_placeholders_and_version():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     count = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                 for r in shipped)
-    assert count == 13  # launch-day substitution is the owner's
+    # 13 pre-launch placeholders; the public export substitutes
+    # the real owner/repo, leaving only the CONTRIBUTING prose
+    # mention (1). Either state is exact, nothing between.
+    assert count in (1, 13), count
     assert 'version = "0.3.0"' in _read("pyproject.toml")
     unreleased = _read("CHANGELOG.md").split("## [0.3.0]")[0]
     # The one intentional future mention: the v0.4.0 release-notes

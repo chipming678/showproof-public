@@ -163,7 +163,10 @@ def test_owner_count_and_anchors():
     lines = sum(1 for r in shipped
                 for line in _read(r).splitlines()
                 if re.search(r"\bOWNER\b", line))
-    assert (occurrences, lines, len(shipped)) == (16, 14, 5)
+    # Pre-launch 13 on 12 lines (README already substituted);
+    # public export leaves 1 prose mention on 1 line.
+    assert (occurrences, lines, len(shipped)) in \
+        ((13, 12, 5), (1, 1, 5))
     for rel in ("examples/demo/fake.claim.json",
                 "examples/demo/real.claim.json"):
         assert proof_strength(load_claim(

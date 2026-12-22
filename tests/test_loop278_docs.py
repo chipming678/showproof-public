@@ -188,7 +188,8 @@ def test_anchors_examples_demo_owner_self_proof():
                ".pre-commit-hooks.yaml", "claim.schema.json"]
     occurrences = sum(len(re.findall(r"\bOWNER\b", _read(r)))
                       for r in shipped)
-    assert occurrences == 13
+    # 13 pre-launch, 1 after public-export substitution.
+    assert occurrences in (1, 13)
     # research/ is pruned from the sdist; pin only in a checkout.
     if os.path.exists(os.path.join(
             ROOT, "research/launch-checklist.md")):

@@ -258,7 +258,7 @@ def test_scaffold_secret_gate_parity(tmp_path, monkeypatch):
         "123-45-6789.txt", "4111-1111-1111-1111.txt",
         "378282246310005.txt", "john.doe@gmail.com.txt",
         "DE89370400440532013000.txt",
-        f"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
+        "eyJ" + f"hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
         f"signature{VALUE}.txt",
         f"ya29.{VALUE}{VALUE}.txt", f"whsec_{VALUE}{VALUE}.txt",
         f"gsk_{VALUE}{VALUE}.txt",

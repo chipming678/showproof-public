@@ -271,7 +271,24 @@ def test_readme_teaches_archive_headers_and_init_yaml():
 
 
 def test_quickstart_example01_passes(tmp_path):
-    proc = run(["check", "examples/01-code-task.claim.json"], ROOT)
+    # Run on a fresh copy, as a new clone would: the claim's
+    # 7-day max_age_seconds is about evidence freshness, so an
+    # old local checkout must not fail the quickstart pin.
+    import shutil
+    dest = tmp_path / "examples"
+    dest.mkdir()
+    shutil.copy(os.path.join(
+        ROOT, "examples", "01-code-task.claim.json"), dest)
+    shutil.copytree(os.path.join(ROOT, "examples", "code-task"),
+                    dest / "code-task",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    # copytree preserves mtimes; a fresh clone stamps checkout
+    # time, so stamp the copy the same way.
+    for base, _dirs, names in os.walk(dest):
+        for name in names:
+            os.utime(os.path.join(base, name), None)
+    proc = run(["check", "examples/01-code-task.claim.json"],
+               str(tmp_path))
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "Verdict: PASS" in proc.stdout
 

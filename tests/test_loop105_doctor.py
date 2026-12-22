@@ -266,14 +266,25 @@ def test_one_crashing_tool_strict_fails_plain_passes(tmp_path):
 
 @posix_only
 def test_chromium_override_empty_and_whitespace_ignored(tmp_path):
-    for value in ("", "   "):
-        proc = _cli_doctor(
-            tmp_path, {"SHOWPROOF_CHROMIUM": value}, "--json")
+    # An empty/whitespace override is ignored: the chromium row
+    # is exactly what an unset override reports. (Not "missing":
+    # a machine with Chrome at a common install path -- CI
+    # runners included -- legitimately finds it via discovery
+    # even with PATH/HOME pinned to an empty tmp dir.)
+    def chromium_row(env_extra):
+        proc = _cli_doctor(tmp_path, env_extra, "--json")
         data = json.loads(proc.stdout)
-        chromium = [t for t in data["tools"]
-                    if t["name"] == "chromium"][0]
-        assert chromium["ok"] is False
-        assert chromium["detail"].startswith("missing")
+        return [t for t in data["tools"]
+                if t["name"] == "chromium"][0]
+    unset = chromium_row({})
+    for value in ("", "   "):
+        row = chromium_row({"SHOWPROOF_CHROMIUM": value})
+        # Discovery result identical; only the detail/hint may
+        # additionally note the unusable override.
+        assert (row["ok"], row.get("path")) == \
+            (unset["ok"], unset.get("path")), row
+        if not row["ok"]:
+            assert row["detail"].startswith("missing"), row
 
 
 # ------------------------------------------------------ PATH pinning

@@ -94,7 +94,7 @@ def test_new_behaviour_named_where_users_look():
                   "edit list", "32kHz", "malformed response header",
                   "altChunk", "ToUnicode", "credential-named",
                   "`.png`-named", "inside the `--bundle`",
-                  "put reports beside the bundle"):
+                  "Put reports beside the bundle"):
         assert token in readme, f"README missing {token}"
     claim_format = _read("docs/claim-format.md")
     for token in ("`PWD`/`OLDPWD` are not credentials",

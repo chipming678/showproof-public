@@ -55,7 +55,7 @@ _ANY_CLAIM = object()  # read_history(claim=...) sentinel: no filtering
 _BIDI_CONTROLS = frozenset(
     "\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
     "\u2066\u2067\u2068\u2069\ufeff\u2028\u2029")
-_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 # Bounded wait for the append lock (see _acquire_append_lock).
 _HISTORY_LOCK_TIMEOUT_SECONDS = 5.0
 

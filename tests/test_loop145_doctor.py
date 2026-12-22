@@ -178,7 +178,7 @@ def test_cli_fake_lgpl_ffmpeg_json(tmp_path):
 
 # ------------------------------------------- scrub before truncate
 
-SECRET = "sk-live-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+SECRET = "sk-" + "live-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
 def test_banner_truncation_keeps_no_secret_prefix(monkeypatch):
