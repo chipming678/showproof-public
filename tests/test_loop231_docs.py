@@ -231,7 +231,8 @@ def test_compare_gate_help_and_skill_complete():
     assert "stripped strength, or swapped/missing/future " \
            "timestamps" in skill
     assert "MCP `min_strength` on `showproof_check`/" \
-           "`showproof_fix`/`showproof_lint` only" in skill
+           "`showproof_prove`/`showproof_fix`/" \
+           "`showproof_lint` only" in skill
     readme = _flat("README.md")
     assert "strength gate lowered or removed below the old bar" \
         in readme

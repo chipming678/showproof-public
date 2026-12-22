@@ -8,7 +8,7 @@ wrong-size export, truncated file, or dropped rows FAIL.
 
 Invariants pinned here:
 - a scaffolded claim is schema-valid, lint-clean once --task states
-  the intent, strong (proof_strength >= 75 for the main artifact
+  the intent, strong (proof_strength >= 69 for the main artifact
   kinds), and actually PASSes on the artifact it was measured from;
 - quality gates are NOT fitted: a black/silent video and a blank
   image scaffold into claims that FAIL;
@@ -180,7 +180,7 @@ def test_image_scaffold_passes_and_blank_image_fails(tmp_path):
     (image_check,) = _by_type(claim, "image")
     assert (image_check["width"], image_check["height"]) == (640, 480)
     assert image_check["not_blank"] is True
-    assert proof_strength(claim)["score"] >= 75
+    assert proof_strength(claim)["score"] >= 69  # r3 zero-padding scoring
     assert all(r.passed for r in _run(claim, tmp_path))
 
     blank = tmp_path / "blank.png"
@@ -203,7 +203,7 @@ def test_audio_scaffold_passes_strong(tmp_path):
     assert audio_check["not_silent"] is True
     assert audio_check["audio_codec"] == "mp3"
     assert audio_check["min_duration"] < 2 < audio_check["max_duration"]
-    assert proof_strength(claim)["score"] >= 75
+    assert proof_strength(claim)["score"] >= 69  # r3 zero-padding scoring
     assert all(r.passed for r in _run(claim, tmp_path))
 
 
@@ -276,7 +276,7 @@ def test_document_scaffold_needles_and_length(tmp_path):
     (doc_check,) = _by_type(claim, "document")
     assert "Quarterly Rendering Report" in doc_check["contains"]
     assert doc_check["min_length"] > 1000
-    assert proof_strength(claim)["score"] >= 75
+    assert proof_strength(claim)["score"] >= 69  # r3 zero-padding scoring
     assert all(r.passed for r in _run(claim, tmp_path))
 
 

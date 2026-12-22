@@ -42,7 +42,7 @@ def test_initialize_carries_instructions():
 def test_every_tool_has_output_schema_title_annotations():
     (resp,) = _rpc([{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}])
     tools = resp["result"]["tools"]
-    assert len(tools) == 5
+    assert len(tools) == 6
     for tool in tools:
         assert tool["title"]
         schema = tool["outputSchema"]
@@ -64,7 +64,8 @@ def test_annotation_hints_are_honest():
         assert by_name[name]["readOnlyHint"] is True
         assert by_name[name]["openWorldHint"] is False
         assert by_name[name]["idempotentHint"] is True
-    for name in ("showproof_check", "showproof_fix"):
+    for name in ("showproof_check", "showproof_fix",
+                 "showproof_prove"):
         # These execute command checks / write files: a host must
         # not treat them as read-only.
         assert by_name[name]["readOnlyHint"] is False

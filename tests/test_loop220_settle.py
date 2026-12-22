@@ -84,6 +84,7 @@ _EXPECTED_REQUIREMENTS = {
                                     {"required": ["claim"]}]},
     "showproof_fix": {"required": ["claim_path"]},
     "showproof_compare": {"required": ["old_path", "new_path"]},
+    "showproof_prove": {"required": ["claim_path"]},
 }
 
 

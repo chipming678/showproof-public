@@ -394,7 +394,7 @@ def test_step_fail_and_custom_report_paths():
         d, CLAIM=claim, BUNDLE_DIR=os.path.join(d, "b"),
         SARIF=sarif, JUNIT=junit)
     assert out == {"verdict": "FAIL", "exit-code": "1",
-                   "strength": "9"}, out
+                   "strength": "8"}, out
     assert os.path.isfile(sarif) and os.path.isfile(junit)
     results = json.load(open(sarif))["runs"][0]["results"]
     assert results and results[0]["level"] == "error"
@@ -425,7 +425,7 @@ def test_step_no_commands_blocks_and_bad_value_is_exit2():
             d, CLAIM=claim, BUNDLE_DIR=os.path.join(d, "b-" + value),
             NO_COMMANDS=value)
         assert out == {"verdict": "FAIL", "exit-code": "1",
-                       "strength": "15"}, (value, out)
+                       "strength": "14"}, (value, out)
     # A typo must not silently mean "commands allowed".
     _, out, summary = _run_step(
         d, CLAIM=claim, BUNDLE_DIR=os.path.join(d, "b-yes"),
@@ -442,7 +442,7 @@ def test_step_no_commands_blocks_and_bad_value_is_exit2():
                           NO_COMMANDS="true", JOBS="2")
     # claims-dir judges in full at the default gate 80.
     assert out == {"verdict": "FAIL", "exit-code": "1",
-                   "strength": "15", "strength-gate": "FAIL"}, out
+                   "strength": "14", "strength-gate": "FAIL"}, out
 
 
 def test_step_dash_prefixed_claim_and_bundle_paths():

@@ -111,7 +111,8 @@ def _run_verify(directory, shim_body=None, **env):
         PYTHONPATH=os.path.join(ROOT, "src"),
         GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
         CLAIM="claim.json", CLAIMS_DIR="", BUNDLE_DIR="b",
-        MAX_AGE="", MIN_STRENGTH="", NO_COMMANDS="", JOBS="",
+        MAX_AGE="", MIN_STRENGTH="", PROVE="false", LIGHT="false",
+        NO_COMMANDS="", JOBS="",
         SARIF="", JUNIT="", UPLOAD_BUNDLE="true",
         ARTIFACT_NAME="showproof-evidence")
     full_env.update(env)

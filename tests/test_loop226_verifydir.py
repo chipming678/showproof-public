@@ -370,7 +370,12 @@ def test_aggregate_weakest_per_claim_scores(tmp_path):
     _evidence(d)
     _claim(d, "a-claim.json", checks=[
         {"type": "file", "path": "ev.txt"}])
-    _claim(d, "b-claim.json")
+    _claim(d, "b-claim.json", checks=CONTENT + [
+        {"type": "command", "name": "recount",
+         "command": [sys.executable, "-c",
+                     "print(open('ev.txt').read().strip())"],
+         "stdout_contains": "hello world real output"}],
+        max_age_seconds=3600)
     proc = _cli(["verify-dir", str(d), "--json"], tmp_path)
     assert proc.returncode == 0, proc.stderr
     agg = json.loads(proc.stdout)
@@ -467,7 +472,7 @@ def test_watch_min_strength_flip_and_history_on_change_only(tmp_path):
         proc = subprocess.Popen(
             [sys.executable, "-m", "showproof", "watch",
              str(claim_path), "--interval", "0.05",
-             "--min-strength", "20",
+             "--min-strength", "15",
              "--history-file", str(hist)],
             stdout=out, stderr=subprocess.STDOUT, cwd=tmp_path,
             env=env)

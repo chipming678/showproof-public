@@ -121,7 +121,7 @@ def test_wholesale_rewrite_that_weakens_is_named(
     assert cli.main(["lint", "claim.json"]) == 1
     out = capsys.readouterr().out
     assert "rewritten wholesale since last lint" in out
-    assert "kept 0/5 checks" in out
+    assert "kept 0/6 checks" in out
     # The note precedes the final next: directive.
     assert out.index("rewritten wholesale") < out.index("\nnext: ")
 

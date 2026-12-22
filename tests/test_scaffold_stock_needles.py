@@ -74,7 +74,7 @@ def _assert_only_under_80_warning(claim_dict, tmp_path):
     assert all("--min-strength 80" in m
                or "do not mention the claimed work" in m
                for m in messages), warnings
-    assert 70 <= proof_strength(claim_dict)["score"] < 80
+    assert 69 <= proof_strength(claim_dict)["score"] < 80
 
 
 def _passed(claim_dict, tmp_path):

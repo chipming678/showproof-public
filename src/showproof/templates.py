@@ -152,11 +152,11 @@ def _readme_numbers_check(files):
 
 _TEMPLATES = {
     "code": {
-        "task": "REPLACE_ME: feature/fix done",
-        "claim": "Code real, tests ran+pass, entry runs",
+        "task": "REPLACE_ME: done",
+        "claim": "Code real, tests+entry pass",
         "max_age_seconds": 3600,
         "checks": [
-            {"type": "file", "name": "impl real, not stub (distinctive line)",
+            {"type": "file", "name": "impl: distinctive signature, not short or generic",
              "path": "REPLACE_ME/src/module.py", "min_bytes": 500,
              "contains": "REPLACE_ME_FUNCTION_OR_CLASS_NAME",
              "not_contains": "TODO"},

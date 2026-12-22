@@ -358,7 +358,8 @@ def test_bundle_receipt_deterministic_apart_from_timestamp(
         "receipt_version", "showproof_version",
         "task", "verdict", "non_claims", "passed", "total",
         "duration_seconds",
-        "claim_hash", "proof_strength", "checks", "environment",
+        "claim_hash", "requirements", "proof_strength",
+        "checks", "environment",
         "evidence_files", "evidence_sha256", "evidence_missing"]
 
 

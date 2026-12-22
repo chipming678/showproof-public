@@ -118,7 +118,7 @@ def test_predicted_sdist_inventory_new_files_no_leaks():
     assert len(files) >= 426, len(files)
     total = sum(os.path.getsize(os.path.join(ROOT, f))
                 for f in files)
-    assert total < 15_000_000, total
+    assert total < 16_000_000, total  # r3 modules+evals
     # New since round 10 ships: conftest, badge feature tests.
     for want in ("tests/conftest.py",
                  "tests/test_loop259_feature.py",

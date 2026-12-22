@@ -253,7 +253,7 @@ def test_advertised_schemas_match_server():
         assert schema["additionalProperties"] is False, tool["name"]
         assert set(schema["properties"]) == \
             mcp._TOOL_ARGS[tool["name"]]
-        if tool["name"] == "showproof_fix":
+        if tool["name"] in ("showproof_fix", "showproof_prove"):
             assert schema["required"] == ["claim_path"]
             assert "anyOf" not in schema
             assert "claim" not in schema["properties"]
@@ -276,7 +276,8 @@ def test_advertised_schemas_match_server():
             assert set(claim_schema["properties"]) == {
                 "task", "claim", "checks", "id", "agent",
                 "$schema", "fixed_from", "include",
-                "max_age_seconds"}
+                "max_age_seconds", "input_lock", "requirements",
+                    "requirement_map"}
     # Every advertised argument is accepted (no unknown-arg error)
     # and every unadvertised one is rejected.
     with pytest.raises(ValueError, match="unknown argument"):

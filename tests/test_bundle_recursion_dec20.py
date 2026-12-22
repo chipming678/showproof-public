@@ -100,7 +100,7 @@ def test_skill_says_pack_release_before_bundle():
     core = open(os.path.join(ROOT, "skills/showproof/SKILL.md")).read()
     doc = open(os.path.join(
         ROOT, "skills/showproof/recipes/document.md")).read()
-    for text in (core, doc):
-        assert "evidence/.git" in text
-    assert "bundle last" in core
+    assert "evidence/.git" in doc
+    assert "bundle last" in doc
+    assert "delete/overwrite the evidence bundle" in core
     assert "evidence-of-evidence" in doc

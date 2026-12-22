@@ -354,7 +354,8 @@ def _hash_locked_file(base_dir: str, rel: str) -> dict:
             f"while being hashed")
     return {"path": rel, "sha256": digest.hexdigest(),
             "bytes": total, "_dev": before.st_dev,
-            "_ino": before.st_ino}
+            "_ino": before.st_ino,
+            "_ctime_ns": before.st_ctime_ns}
 
 
 def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
@@ -409,7 +410,10 @@ def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
         if strict_identity:
             entry["dev"] = entry["_dev"]
             entry["ino"] = entry["_ino"]
-        del entry["_dev"], entry["_ino"]
+            # ctime too: an unlink+recreate can reuse the inode
+            # (CI filesystems do), but never the ctime.
+            entry["ctime_ns"] = entry["_ctime_ns"]
+        del entry["_dev"], entry["_ino"], entry["_ctime_ns"]
         entries.append(entry)
     manifest = {
         "kind": _MANIFEST_KIND,
@@ -594,7 +598,7 @@ def _parse_manifest(payload: bytes) -> dict:
         if not isinstance(entry, dict):
             raise InputLockError("manifest input is not an object")
         extra = set(entry) - {"path", "sha256", "bytes",
-                              "dev", "ino"}
+                              "dev", "ino", "ctime_ns"}
         if extra:
             raise InputLockError(
                 f"manifest input has unknown field(s): "
@@ -624,7 +628,7 @@ def _parse_manifest(payload: bytes) -> dict:
             raise InputLockError(
                 f"manifest input {entry['path']!r} bytes must "
                 f"be a non-negative integer")
-        for field_name in ("dev", "ino"):
+        for field_name in ("dev", "ino", "ctime_ns"):
             if field_name in entry and (
                     isinstance(entry[field_name], bool)
                     or not isinstance(entry[field_name], int)):
@@ -826,9 +830,12 @@ def _verify_inputs(base_dir, manifest, claim_lock, checks,
                 f"are read-only -- restore the original or "
                 f"re-lock before redoing the work")
         elif manifest.get("strict_identity") \
-                and ("dev" in entry or "ino" in entry) \
-                and (current["_dev"], current["_ino"]) != (
-                    entry.get("dev"), entry.get("ino")):
+                and ("dev" in entry or "ino" in entry
+                     or "ctime_ns" in entry) \
+                and (current["_dev"], current["_ino"],
+                     current["_ctime_ns"]) != (
+                    entry.get("dev"), entry.get("ino"),
+                    entry.get("ctime_ns")):
             record["status"] = "replaced"
             failures.append(
                 f"locked input {rel} was replaced (same bytes, "

@@ -121,7 +121,14 @@ def test_every_template_untouched_lint_is_placeholders_only():
                                           source=name))
         others = [w for w in warnings
                   if "REPLACE_ME placeholder" not in w["message"]
-                  and "proof strength" not in w["message"]]
+                  and "proof strength" not in w["message"]
+                  # R3 slots: inline requirements cap 89 and the
+                  # OPT-IN check is deliberately unmapped; both
+                  # warnings are honest template guidance.
+                  and "requirements are declared in the claim itself"
+                  not in w["message"]
+                  and "not mapped to any requirement"
+                  not in w["message"]]
         assert others == [], (name, others)
 
 

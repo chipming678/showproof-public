@@ -114,7 +114,7 @@ def test_predicted_sdist_inventory_and_no_leaks():
     assert len(files) >= 395, len(files)
     total = sum(os.path.getsize(os.path.join(ROOT, f))
                 for f in files)
-    assert total < 15_000_000, total
+    assert total < 16_000_000, total  # r3 modules+evals
     # Every test module and doc on disk ships (no silent loss).
     for name in os.listdir(os.path.join(ROOT, "tests")):
         if name.endswith(".py"):
@@ -277,7 +277,8 @@ def test_metadata_truth_and_stdlib_only():
                         # Optional real install, vendored
                         # fallback; never a declared dep.
                         assert os.path.basename(rel) in (
-                            "checks.py", "fix.py"), rel
+                            "checks.py", "fix.py",
+                            "checks_video.py"), rel
                     else:
                         assert top in stdlib or \
                             top == "showproof", (rel, mod)

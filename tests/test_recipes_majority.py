@@ -44,11 +44,15 @@ def test_recipe_skeletons_are_loadable_claims(tmp_path):
 
 
 def test_skill_summarises_recipes_leanly():
-    assert "## Majority recipes" in SKILL
+    # R3 plain skill: Step 5 routes to one recipe, Step 6 names
+    # the majority shapes; docs/recipes.md is the long form.
+    assert "## Step 5. Read one recipe" in CORE
+    assert "Majority shapes:" in CORE
     assert "docs/recipes.md" in SKILL
-    for word in ("Code bugfix/feature", "Document/report",
-                 "Research/citations", "Everyday file/automation"):
-        assert word in SKILL
+    for word in ("code `file`+test+entry",
+                 "document sections+numbers",
+                 "research +`url`"):
+        assert word in CORE
 
 
 def test_suggest_research_files_pick_document(tmp_path):
@@ -163,9 +167,11 @@ def test_skill_core_is_slim_and_routes_to_recipes():
     assert len(CORE.encode()) <= 9000
     for name in ("code", "document", "visual", "video",
                  "checks", "workflow", "commands"):
-        assert f"recipes/{name}.md" in CORE
+        # Core routes compactly: `recipes/`: code `code.md`, ...
+        assert f"{name}.md`" in CORE
         assert (SKILL_DIR / "recipes" / f"{name}.md").is_file()
     for phrase in ("Never claim a task is done",
                    "delivery wording comes only after",
-                   "strengthen once", "Which recipe to read"):
+                   "Exactly one task recipe",
+                   "## Step 5. Read one recipe"):
         assert phrase in CORE, phrase

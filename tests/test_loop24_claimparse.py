@@ -495,7 +495,8 @@ def test_schema_has_no_drift_from_parser():
     assert schema["additionalProperties"] is False
     assert set(schema["properties"]) == {
         "$schema", "task", "claim", "id", "agent", "include",
-        "max_age_seconds", "fixed_from", "checks"}
+        "max_age_seconds", "fixed_from", "checks",
+            "input_lock", "requirements", "requirement_map"}
     # Top-level null means "omitted" in the engine; the schema
     # must say so instead of flagging honest claims.
     for field in ("$schema", "task", "claim", "id", "agent",

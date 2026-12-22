@@ -71,6 +71,8 @@ import stat as statmod
 import subprocess
 import time
 
+from .toolpath import safe_env, safe_which
+
 LIGHT_MIN_STRENGTH = 50
 # Regression case + at least two extra/property cases.
 LIGHT_MIN_TESTS_PASSED = 3
@@ -203,10 +205,19 @@ def light_shape_error(checks, label="--light"):
 def _git(cwd, *argv):
     """git stdout bytes, or None on any failure. Read-only verbs
     only (rev-parse/show/status/diff); never writes the repo."""
+    git = safe_which("git")
+    if not git:
+        return None
+    env = safe_env({k: v for k, v in os.environ.items()
+                    if not k.startswith("GIT_")})
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_PAGER"] = "cat"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_GRAFT_FILE"] = os.devnull
     try:
         proc = subprocess.run(
-            ["git", "-C", cwd, *argv], capture_output=True,
-            timeout=30)
+            [git, "-C", cwd, *argv], capture_output=True,
+            timeout=30, env=env)
     except (OSError, subprocess.SubprocessError):
         return None
     return proc.stdout if proc.returncode == 0 else None

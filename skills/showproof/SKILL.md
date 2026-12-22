@@ -18,7 +18,7 @@ description: Proof-of-done. Before claiming done: claim, check PASS, receipt. Tr
 ## Step 0. One invocation, sticky
 - Bare `showproof` = placeholder: one exact form (`.venv/bin/showproof`, Windows `.venv\Scripts\showproof.exe`, `PYTHONPATH=... python3 -m showproof`), for EVERY command; never mix.
 - Form not given? Never bare; probe FIRST: POSIX `python3 --version`, Windows `python --version`, then `py -3 --version` (`python3` often a Store stub). Winner (3.10+) = sticky Python, ALL commands incl. claim `command` checks and template lines; Never mix `python`/`python3`/`py`: `<sticky-python> -m showproof`. Not-found (exit 127; Win 9009) never excuses no-receipt delivery: retry verbatim.
-- No CLI? Skill installs nothing: install BEFORE any claim (`recipes/workflow.md`; wheel `pip install --no-index --force-reinstall <exact-wheel-filename>`, no glob). No wheel/repo = stop; never licences hand-written fallback. Runner `<sticky-python> -m pytest --version`, else stdlib `unittest`.
+- No CLI? Skill installs nothing: install BEFORE claim (`recipes/workflow.md`; wheel `<sticky-python> -m pip install --no-index --force-reinstall <wheel>`, no glob). No wheel/repo = stop; never licences hand-written fallback. Runner `<sticky-python> -m pytest --version`, else stdlib `unittest`.
 
 ## Step 1. Set the workdir — inspect + Lock the inputs first
 - `mkdir -p <workdir> && cd <workdir>` (PowerShell `New-Item -ItemType Directory -Force <workdir>; cd <workdir>`).

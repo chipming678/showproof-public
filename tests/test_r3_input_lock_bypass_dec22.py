@@ -409,7 +409,7 @@ def test_hash_symlink_component_swap_during_read_fails(project):
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"),
-                    reason="no FIFO support")
+                    reason="os.mkfifo unavailable on this platform")
 def test_manifest_fifo_fails_without_blocking(project):
     proj, outside = project
     fifo = outside / "lock.json"

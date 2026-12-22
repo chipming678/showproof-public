@@ -101,7 +101,7 @@ def _run_verify(directory, **env):
         PATH=shim + os.pathsep + "/usr/bin" + os.pathsep + "/bin",
         PYTHONPATH=os.path.join(ROOT, "src"),
         GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=summary,
-        CLAIM="", CLAIMS_DIR="", BUNDLE_DIR="", MAX_AGE="",
+        CLAIM="", CLAIMS_DIR="", BUNDLE_DIR="", MAX_AGE="", MIN_STRENGTH="", PROVE="false", LIGHT="false",
         NO_COMMANDS="", JOBS="", SARIF="", JUNIT="",
         # Mirror the action defaults.
         UPLOAD_BUNDLE="true", ARTIFACT_NAME="showproof-evidence")

@@ -128,7 +128,7 @@ def _run_verify(directory, **env):
         PYTHONPATH=os.path.join(ROOT, "src"),
         RUNNER_OS="Linux",
         CLAIM="claim.json", CLAIMS_DIR="", BUNDLE_DIR="b",
-        MAX_AGE="", MIN_STRENGTH="", NO_COMMANDS="", JOBS="",
+        MAX_AGE="", MIN_STRENGTH="", PROVE="false", LIGHT="false", NO_COMMANDS="", JOBS="",
         SARIF="", JUNIT="", UPLOAD_BUNDLE="true",
         ARTIFACT_NAME="showproof-evidence",
         **{var: str(path) for var, path in files.items()})
@@ -309,9 +309,10 @@ def test_action_hostile_task_cannot_forge_outputs(tmp_path):
         json.dumps({"task": "t", "checks": PASS_CHECKS}),
         encoding="utf-8")
     _proc, outputs, files = _run_verify(
-        tmp_path, CLAIMS_DIR="claims")
+        tmp_path, CLAIMS_DIR="claims", MIN_STRENGTH="0")
     assert outputs == {"verdict": "PASS", "exit-code": "0",
-                       "strength": outputs["strength"]}
+                       "strength": outputs["strength"],
+                       "strength-gate": "PASS"}
     summary = files["GITHUB_STEP_SUMMARY"].read_text(
         encoding="utf-8")
     assert "\u2028" not in summary

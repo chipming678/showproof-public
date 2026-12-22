@@ -271,7 +271,8 @@ def test_schema_top_level_fields_match_runtime():
     assert schema.get("additionalProperties") is False
     assert set(schema["properties"]) == {
         "$schema", "task", "claim", "id", "agent", "include",
-        "max_age_seconds", "fixed_from", "checks"}
+        "max_age_seconds", "fixed_from", "checks",
+            "input_lock", "requirements", "requirement_map"}
     # fixed_from is written by `showproof fix`; runtime accepts it.
     parse_claim({"task": "t", "fixed_from": "claim.json", "checks": [
         {"type": "file", "path": "a.txt"}]})
@@ -1298,7 +1299,8 @@ def _run_action_step(directory, **env):
         PATH=shim + os.pathsep + os.environ["PATH"],
         PYTHONPATH=os.path.join(ROOT, "src"),
         GITHUB_OUTPUT=output, GITHUB_STEP_SUMMARY=summary,
-        CLAIM="", CLAIMS_DIR="", BUNDLE_DIR="", MAX_AGE="")
+        CLAIM="", CLAIMS_DIR="", BUNDLE_DIR="", MAX_AGE="",
+        MIN_STRENGTH="", PROVE="false", LIGHT="false")
     full_env.update(env)
     proc = subprocess.run(["bash", "-c", _action_verify_script()],
                           env=full_env, cwd=directory,

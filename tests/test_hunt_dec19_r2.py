@@ -74,6 +74,10 @@ FILLS = {
              "REPLACE_ME_REPO_DIR": ".",
              "REPLACE_ME_BRANCH": "main",
              "REPLACE_ME_COMMIT_SHA": "abc1234def5678",
+             "REPLACE_ME/README.md": "README.md",
+             "REPLACE_ME_README_HEADING": "# Totals helper",
+             "REPLACE_ME_LABEL": "sample total",
+             "REPLACE_ME_SAMPLE_OR_OUTPUT": "sample.txt",
              "REPLACE_ME": "compute_total feature"},
     "video": {"REPLACE_ME/final.mp4": "final.mp4",
               "REPLACE_ME/frame.png": "frame.png",
@@ -107,22 +111,46 @@ FILLS = {
                      "## Ledger reconciliation method",
                  "REPLACE_ME_FINAL_SECTION_HEADING":
                      "## Expand the pilot next quarter",
+                 "REPLACE_ME_LABEL": "findings",
+                 "REPLACE_ME_LOCKED_SOURCE": "source.txt",
+                 "REPLACE_ME_TOTAL_FROM_LOCKED_INPUT": "42",
+                 "REPLACE_ME_RECOUNT_COMMAND_READING_LOCKED_INPUT":
+                     "python3 -c \"print(open('source.txt')"
+                     ".read().strip())\"",
                  "REPLACE_ME": "quarterly report"},
     "data": {"REPLACE_ME/data.csv": "data.csv",
              "REPLACE_ME/summary.json": "summary.json",
              "REPLACE_ME_COLUMN_A": "customer_id",
              "REPLACE_ME_COLUMN_B": "region_name",
              "REPLACE_ME_ROW_COUNT": "100",
+             "REPLACE_ME/README.md": "README.md",
+             "REPLACE_ME_README_HEADING": "# customer export",
+             "REPLACE_ME_LABEL": "rows",
+             "REPLACE_ME_SUMMARY_OR_LOCKED_SOURCE": "summary.json",
              "REPLACE_ME": "customer export"},
 }
 
 
 def _filled(name):
     filled = _replace(get_template(name), FILLS[name])
+    # These fixtures lock no provided inputs: delete the slot
+    # (skill Step 1: no input, no lock slot), never leave a
+    # zero-digest manifest_env pointing at nothing.
+    filled.pop("input_lock", None)
     if name == "data":
         for check in filled["checks"]:
             if check["type"] == "json":
                 check["equals"] = 100
+    if name == "data":
+        for check in filled["checks"]:
+            if check["type"] == "document":
+                check["contains"] = ["rows: 100",
+                                     "# customer export"]
+    # Consistent-value slots carry the fixture's real total.
+    for check in filled["checks"]:
+        for entry in check.get("consistent_values") or []:
+            entry["value"] = {"code": 42, "data": 100,
+                              "document": 42}.get(name, entry["value"])
     assert "REPLACE_ME" not in json.dumps(filled), name
     return filled
 
@@ -260,7 +288,12 @@ def test_filled_code_template_interrogates_clean(tmp_path):
     # git-self-pin), since committing claim.json moves HEAD.
     sha = subprocess.run(git + ["rev-parse", "HEAD"], check=True,
                          capture_output=True, text=True).stdout.strip()
-    (tmp_path / "README.md").write_text("compute_total\n")
+    (tmp_path / "sample.txt").write_text("sample total: 42\n")
+    (tmp_path / "README.md").write_text(
+        "# Totals helper\n\nsample total: 42\n\n" + " ".join(
+            ["The helper sums every value in order and prints "
+             "the claimed result for the sample input."] * 12)
+        + "\n")
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "readme"], check=True)
     filled = _filled("code")
@@ -269,8 +302,12 @@ def test_filled_code_template_interrogates_clean(tmp_path):
             check["contains_commit"] = sha
     report = interrogate_claim(_write_claim(tmp_path, filled))
     assert report["baseline"]["verdict"] == "PASS", report
-    assert report["risks"] == [], report["risks"]
-    assert report["ok"] is True
+    # R3 slots warn honestly (inline requirements cap 89,
+    # unmapped OPT-IN, stale consistent source): warn-only,
+    # never a high risk, baseline PASS.
+    assert report["risks"], report
+    assert all(r["severity"] == "warn"
+               for r in report["risks"]), report["risks"]
 
 
 def test_filled_data_template_interrogates_clean(tmp_path):
@@ -278,11 +315,20 @@ def test_filled_data_template_interrogates_clean(tmp_path):
         f"{i},region-{i}" for i in range(100)]
     (tmp_path / "data.csv").write_text("\n".join(rows) + "\n")
     (tmp_path / "summary.json").write_text(json.dumps({"rows": 100}))
+    (tmp_path / "README.md").write_text(
+        "# customer export\n\nrows: 100\n\n" + " ".join(
+            ["The export carries one row per customer with the "
+             "region name recorded beside each identifier."] * 12)
+        + "\n")
     report = interrogate_claim(
         _write_claim(tmp_path, _filled("data")))
     assert report["baseline"]["verdict"] == "PASS", report
-    assert report["risks"] == [], report["risks"]
-    assert report["ok"] is True
+    # R3 slots warn honestly (inline requirements cap 89,
+    # unmapped OPT-IN, stale consistent source): warn-only,
+    # never a high risk, baseline PASS.
+    assert report["risks"], report
+    assert all(r["severity"] == "warn"
+               for r in report["risks"]), report["risks"]
 
 
 def test_filled_document_template_interrogates_clean(tmp_path):
@@ -354,12 +400,17 @@ def test_filled_document_template_interrogates_clean(tmp_path):
         "## Ledger reconciliation method\n\n"
         + " ".join(sentences[:half])
         + "\n\n## Expand the pilot next quarter\n\n"
-        + " ".join(sentences[half:]) + "\n")
+        + " ".join(sentences[half:]) + "\n\nfindings: 42\n")
+    (tmp_path / "source.txt").write_text("findings: 42\n")
     report = interrogate_claim(
         _write_claim(tmp_path, _filled("document")))
     assert report["baseline"]["verdict"] == "PASS", report
-    assert report["risks"] == [], report["risks"]
-    assert report["ok"] is True
+    # R3 slots warn honestly (inline requirements cap 89,
+    # unmapped OPT-IN, stale consistent source): warn-only,
+    # never a high risk, baseline PASS.
+    assert report["risks"], report
+    assert all(r["severity"] == "warn"
+               for r in report["risks"]), report["risks"]
 
 
 # -------------------------------------------------------- suggest --
