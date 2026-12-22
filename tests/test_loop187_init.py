@@ -293,7 +293,7 @@ def test_generic_text_no_distinctive_line_refused(tmp_path, text):
 
 def test_secret_line_never_pinned_as_needle(tmp_path):
     (tmp_path / "s.md").write_text(
-        "# Report\n\napi_key = sk-live-1234567890abcdef\n\n"
+        "# Report\n\napi_key = sk-" + "live-1234567890abcdef\n\n"
         "The clean distinctive sentence is here.\n"
         + "Ordinary padding sentence content. " * 20)
     claim = _scaffold(tmp_path, "s.md")

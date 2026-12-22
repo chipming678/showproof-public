@@ -14828,6 +14828,20 @@ class _BrowserCookiePolicy(http.cookiejar.DefaultCookiePolicy):
     in every browser. A Domain naming the request host or a
     parent of it returns; anything else keeps stdlib's rules."""
 
+    def set_ok_domain(self, cookie, request):
+        # The set side of the same rule: on Python 3.10 stdlib
+        # rejects Domain=.localhost (and Domain=localhost) from
+        # localhost outright, so the cookie never reaches the
+        # jar; 3.12 accepts it. A Domain naming the exact request
+        # host is what browsers accept, on every version.
+        if cookie.domain_specified:
+            domain = (cookie.domain or "").strip(".").lower()
+            host = (urllib.parse.urlparse(
+                request.full_url).hostname or "").lower()
+            if domain and domain == host:
+                return True
+        return super().set_ok_domain(cookie, request)
+
     def return_ok_domain(self, cookie, request):
         if cookie.domain_specified:
             domain = (cookie.domain or "").lstrip(".").lower()
@@ -15231,7 +15245,7 @@ def _decode_with_charset(data: bytes, charset) -> str:
         text = data.decode(codec, errors="surrogateescape")
         text = re.sub(r"[\udc81-\udcfe]\udc80", "\ufffd", text)
         text = text.replace(
-            "\udc80", "€" if codec == "gbk" else "\u0080")
+            chr(0xDC80), "€" if codec == "gbk" else "\u0080")
         return re.sub(r"[\udc80-\udcff]", "\ufffd", text)
     try:
         return data.decode(codec, errors="replace")
@@ -16773,8 +16787,36 @@ def _check_url(check, base_dir, bundle_dir,
 # ---------------------------------------------------------------- json ---
 
 _MISSING = object()
-_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 _SURROGATE_ESCAPE_RE = re.compile(r"\\u[dD][89a-fA-F]")
+
+
+_DEEP_LOADS_LOCK = threading.Lock()
+
+
+def _loads_deep(text: str, **kwargs):
+    """json.loads for legitimately deep documents.
+
+    On Python 3.10 the C scanner spends the Python recursion
+    limit per nesting level, so a 2000-deep JSON array (legal,
+    a few KB) died with RecursionError; 3.12 parses it under a
+    separate C limit. Raise the limit just for this parse,
+    sized by an upper bound on nesting (every bracket char,
+    strings included) and capped, then restore it: past the
+    cap the RecursionError still propagates as invalid."""
+    estimate = text.count("[") + text.count("{")
+    limit = sys.getrecursionlimit()
+    wanted = min(estimate + 1000, 9000)
+    if wanted <= limit:
+        return json.loads(text, **kwargs)
+    # The limit is process-global: serialize raised parses so a
+    # concurrent restore cannot drop it mid-parse.
+    with _DEEP_LOADS_LOCK:
+        sys.setrecursionlimit(wanted)
+        try:
+            return json.loads(text, **kwargs)
+        finally:
+            sys.setrecursionlimit(limit)
 
 
 def _loads_strict(text: str):
@@ -16836,10 +16878,10 @@ def _loads_strict(text: str):
     # decode time (_read_text). A leading \ufeff in already-decoded
     # text is a SECOND BOM / stray content, and stripping it (the
     # old lstrip ate any number) accepted invalid JSON.
-    data = json.loads(text,
-                      object_pairs_hook=no_duplicates,
-                      parse_float=finite_float,
-                      parse_constant=no_constant)
+    data = _loads_deep(text,
+                       object_pairs_hook=no_duplicates,
+                       parse_float=finite_float,
+                       parse_constant=no_constant)
     # Lone-surrogate scan, only when the raw text could contain
     # one (a \uD800-\uDFFF escape or a literal surrogate char):
     # the common case pays two C-speed regex searches, not a walk
@@ -22949,8 +22991,47 @@ def _value_matches_type(value, typename: str, fmt: str) -> bool:
         raw = value.strip()
         if len(raw) > 128 or not raw.isascii():
             return False
+        # Python 3.11 widened fromisoformat (basic YYYYMMDD, week
+        # dates, hour-only/basic offsets, any fractional digits);
+        # the 3.10 floor rejects those spellings, so the same cell
+        # proved a date column on 3.12 and failed it on 3.10.
+        # Normalize the 3.11+ spellings to the extended form every
+        # supported Python parses; invalid values still fail below.
+        norm = raw
+        week = re.match(r"^(\d{4})-W(\d{2})(?:-(\d))?(?=$|[Tt ])",
+                        norm)
+        if week:
+            try:
+                norm = datetime.date.fromisocalendar(
+                    int(week.group(1)), int(week.group(2)),
+                    int(week.group(3) or 1)).isoformat() \
+                    + norm[week.end():]
+            except ValueError:
+                return False
+        basic = re.match(r"^(\d{4})(\d{2})(\d{2})(?=$|[Tt ])",
+                         norm)
+        if basic:
+            norm = (f"{basic.group(1)}-{basic.group(2)}-"
+                    f"{basic.group(3)}" + norm[basic.end():])
+        # Basic time HHMM[SS] after the separator.
+        norm = re.sub(r"([Tt ])(\d{2})(\d{2})(\d{2})?"
+                      r"(?=$|[.,]|[+-]|[Zz])",
+                      lambda m: (f"{m.group(1)}{m.group(2)}:"
+                                 f"{m.group(3)}"
+                                 + (f":{m.group(4)}"
+                                    if m.group(4) else "")),
+                      norm, count=1)
+        # Fractional seconds: 3.10 wants exactly 3 or 6 digits.
+        norm = re.sub(r"[.,](\d+)",
+                      lambda m: "." + (m.group(1) + "000000")[:6],
+                      norm, count=1)
+        # Hour-only / basic offsets: +05 and +0500 -> +05:00.
+        # Datetimes only: a bare date ends in -DD, not an offset.
+        if re.search(r"[Tt ]\d", norm):
+            norm = re.sub(r"([+-]\d{2})$", r"\1:00", norm)
+            norm = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", norm)
         try:
-            datetime.date.fromisoformat(raw)
+            datetime.date.fromisoformat(norm)
             return True
         except ValueError:
             pass
@@ -22971,7 +23052,8 @@ def _value_matches_type(value, typename: str, fmt: str) -> bool:
             return False
         try:
             datetime.datetime.fromisoformat(
-                raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw)
+                norm[:-1] + "+00:00"
+                if norm.endswith(("Z", "z")) else norm)
             return True
         except ValueError:
             return False
@@ -24111,7 +24193,7 @@ def _archive_member_name(raw: str):
 # the zero-width spellings this set started with -- the archive
 # set had drifted to a subset of the search set.
 _ARCHIVE_BAD_NAME_RE = re.compile(
-    "[\x00-\x1f\x7f-\x9f\ud800-\udfff\u2800]|"
+    "[\x00-\x1f\x7f-\x9f\\ud800-\\udfff\u2800]|"
     + _INVISIBLE_RE.pattern)
 # A segment ending in a dot or any unicode space is a disguised
 # spelling (".env\u00a0" reads as ".env" in a listing and slips

@@ -116,7 +116,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: chipming678/showproof-public@v0.3.0
         with:
           claim: claim.json
@@ -310,7 +310,7 @@ truncation keeps the verdict and the strength-gate line first:
 a gate FAIL with every check passing always states its reason.
 
 Pin the actions you use. The recipes here name release tags
-(`actions/checkout@v4`, `chipming678/showproof-public@v0.3.0`) for readability;
+(`actions/checkout@v7`, `chipming678/showproof-public@v0.3.0`) for readability;
 a tag can be moved by its owner, so for a supply-chain-sensitive
 workflow pin every `uses:` to a full commit SHA instead (that
 choice, and keeping the pins updated, is yours — showproof's own
@@ -350,7 +350,7 @@ empty-results PASS upload clears old alerts):
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: chipming678/showproof-public@v0.3.0
         id: proof
         with:

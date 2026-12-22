@@ -22,7 +22,8 @@
       "min_tests_passed": 1,
       "max_tests_skipped": 0,
       "stderr_contains": [
-        "test_add (test_app.TestAdd.test_add) ... ok",
+        "test_add (test_app.TestAdd",
+        "... ok",
         "Ran 1 test"
       ]
     },

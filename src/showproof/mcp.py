@@ -468,7 +468,7 @@ _TOOL_ARGS = {tool["name"]: set(tool["inputSchema"]["properties"])
 _METHODS = ("initialize", "ping", "tools/list", "tools/call")
 
 
-_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
 
 
 def _echo(value, limit: int = 80) -> str:
@@ -2599,6 +2599,28 @@ def _short_repr(value, limit: int = 200, _depth: int = 0) -> str:
     return repr(value)[:limit]
 
 
+def _loads_deep(text: str, **kwargs):
+    """json.loads for legitimately deep documents/frames.
+
+    On Python 3.10 the C scanner spends the Python recursion
+    limit per nesting level, so a 2000-deep JSON array or a
+    5000-deep _meta (legal JSON, a few KB) died with
+    RecursionError; 3.12 parses both under a separate C limit.
+    Raise the limit just for this parse, sized by an upper
+    bound on nesting (every bracket char, strings included)
+    and capped, then restore it."""
+    estimate = text.count("[") + text.count("{")
+    limit = sys.getrecursionlimit()
+    wanted = min(estimate + 1000, 9000)
+    if wanted <= limit:
+        return json.loads(text, **kwargs)
+    sys.setrecursionlimit(wanted)
+    try:
+        return json.loads(text, **kwargs)
+    finally:
+        sys.setrecursionlimit(limit)
+
+
 def _check_json(c: dict) -> tuple[bool, str]:
     if not isinstance(c.get("path"), str) or not c["path"]:
         return False, "inline 'data' is not evidence; use 'path' (string)"
@@ -2650,7 +2672,7 @@ def _check_json(c: dict) -> tuple[bool, str]:
         def no_constant(name):
             raise ValueError(f"{name} is not valid JSON")
 
-        data = json.loads(
+        data = _loads_deep(
             text, object_pairs_hook=no_duplicates,
             parse_float=finite_float,
             parse_constant=no_constant)
@@ -2659,12 +2681,12 @@ def _check_json(c: dict) -> tuple[bool, str]:
         # consumers disagree on the value, so it proves
         # nothing. A valid pair parses to one astral codepoint.
         if re.search(r"\\u[dD][89a-fA-F]", text) \
-                or re.search("[\ud800-\udfff]", text):
+                or re.search(r"[\ud800-\udfff]", text):
             stack = [data]
             while stack:
                 item = stack.pop()
                 if isinstance(item, str):
-                    if re.search("[\ud800-\udfff]", item):
+                    if re.search(r"[\ud800-\udfff]", item):
                         raise ValueError(
                             "lone surrogate in JSON string; "
                             "not valid Unicode text")
@@ -3322,7 +3344,7 @@ def _load_claim(args: dict) -> dict:
         raise ValueError("claim_path must be a string path")
     if not path:
         raise ValueError("pass claim_path or an inline claim object")
-    if "\x00" in path or re.search("[\ud800-\udfff]", path):
+    if "\x00" in path or re.search(r"[\ud800-\udfff]", path):
         raise ValueError(
             f"{_echo(repr(path))}: claim path contains a NUL "
             f"byte or lone surrogate; not a usable file name")
@@ -3414,12 +3436,12 @@ def _load_claim(args: dict) -> dict:
         # to one astral codepoint and passes; a lone one is not
         # Unicode text and crashed frame encoding downstream.
         if re.search(r"\\u[dD][89a-fA-F]", raw_text) \
-                or re.search("[\ud800-\udfff]", raw_text):
+                or re.search(r"[\ud800-\udfff]", raw_text):
             stack = [data]
             while stack:
                 value = stack.pop()
                 if isinstance(value, str):
-                    if re.search("[\ud800-\udfff]", value):
+                    if re.search(r"[\ud800-\udfff]", value):
                         raise _StrictJSON(
                             "lone surrogate in claim JSON "
                             "string; not valid Unicode text")
@@ -4498,9 +4520,9 @@ def _parse_message(line: str):
     def no_constant(name):
         raise ValueError(f"invalid JSON constant {name}")
 
-    return json.loads(line, object_pairs_hook=no_dupes,
-                      parse_float=_strict_float,
-                      parse_constant=no_constant)
+    return _loads_deep(line, object_pairs_hook=no_dupes,
+                       parse_float=_strict_float,
+                       parse_constant=no_constant)
 
 
 def _valid_id(msg_id) -> bool:

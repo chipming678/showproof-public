@@ -186,7 +186,7 @@ runs:
   using: composite
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -471,6 +471,18 @@ runs:
             echo "::error::showproof could not snapshot the runner output/environment files before verification; refusing to run a claim whose outputs could be forged"
             exit 1
           fi
+          # Hold a read fd on each existing runner file until the
+          # restore check: rm+recreate during verification then
+          # cannot reuse the snapshot inode (ext4 recycles it
+          # immediately), which made a replaced file look like
+          # the original. Read-only, so inheriting the fd gives
+          # the claim nothing it does not already have via env.
+          # Fixed fds: {fd} allocation needs bash 4.1+, macOS
+          # runners still ship bash 3.2.
+          if [ -n "${GITHUB_OUTPUT:-}" ] && [ -f "$GITHUB_OUTPUT" ] && [ ! -L "$GITHUB_OUTPUT" ]; then exec 6<"$GITHUB_OUTPUT" || true; fi
+          if [ -n "${GITHUB_ENV:-}" ] && [ -f "$GITHUB_ENV" ] && [ ! -L "$GITHUB_ENV" ]; then exec 7<"$GITHUB_ENV" || true; fi
+          if [ -n "${GITHUB_PATH:-}" ] && [ -f "$GITHUB_PATH" ] && [ ! -L "$GITHUB_PATH" ]; then exec 8<"$GITHUB_PATH" || true; fi
+          if [ -n "${GITHUB_STATE:-}" ] && [ -f "$GITHUB_STATE" ] && [ ! -L "$GITHUB_STATE" ]; then exec 9<"$GITHUB_STATE" || true; fi
         fi
         if [ -n "$CLAIMS_DIR" ]; then
           showproof verify-dir "${args[@]}" -- "$CLAIMS_DIR"

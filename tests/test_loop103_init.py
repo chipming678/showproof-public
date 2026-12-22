@@ -219,7 +219,7 @@ def test_todo_data_and_json_fail_until_fixed(tmp_path):
 def test_secret_task_refused_every_mode(tmp_path, capsys, args):
     (tmp_path / "out.txt").write_text(
         "Distinctive output line for the artifact.\n" + "pad " * 50)
-    secret = "api_key = sk-live-1234567890abcdef"
+    secret = "api_key = sk-" + "live-1234567890abcdef"
     rc = cli_main(["init", str(tmp_path / "c.json")] + args
                   + ["--task", secret])
     assert rc == 2

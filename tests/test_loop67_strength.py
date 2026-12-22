@@ -329,10 +329,15 @@ def test_honest_anchors_unchanged():
     demo = proof_strength(load_claim(
         os.path.join(ROOT, "examples", "demo", "real.claim.json")))
     assert demo["score"] == 98, demo
-    junk = proof_strength(load_claim(os.path.join(
+    # examples/junks is a local-only fixture (git-ignored, absent
+    # from the public export): pin its score where it exists,
+    # never fail a clean checkout for lacking it.
+    junk_path = os.path.join(
         ROOT, "examples", "junks", "junk-01-bouncing-ball",
-        "claim.json")))
-    assert junk["score"] == 100, junk
+        "claim.json")
+    if os.path.exists(junk_path):
+        junk = proof_strength(load_claim(junk_path))
+        assert junk["score"] == 100, junk
     # Code floor 89 -> 91: loop-103 added changed_files_max: 0
     # to the code template's git check (exact anchors pinned in
     # test_loop93_lint/test_loop103_init); raising the floor so a

@@ -29,10 +29,14 @@ def test_lean_ci_applied():
     assert '"macos-latest","windows-latest"' in ci
     # Superseded runs cancel on any ref, not just PRs.
     assert "cancel-in-progress: true" in ci
-    # Every job capped at 15 minutes (test/smoke/action/package).
-    assert ci.count("timeout-minutes: 15") == 4
-    assert "timeout-minutes: 20" not in ci
-    assert "timeout-minutes: 30" not in ci
+    # smoke/action/package capped at 15 minutes. The test job's
+    # cap comes from the matrix (2026-12-22: unsharded py3.10
+    # hit 15 min at ~34% of the suite, ~44 min total): lean
+    # 1/4-suite shards get 30, unsharded manual jobs get 90.
+    assert ci.count("timeout-minutes: 15") == 3
+    assert "timeout-minutes: ${{ matrix.timeout }}" in ci
+    assert '"shard":[0,1,2,3],"shards":[4],"timeout":[30]' in ci
+    assert '"shard":[0],"shards":[1],"timeout":[90]' in ci
     # smoke/action/package are manual-dispatch only.
     assert ci.count(
         "if: github.event_name == 'workflow_dispatch'") == 3

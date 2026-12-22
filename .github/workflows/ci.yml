@@ -1,13 +1,27 @@
 # Lean CI (applied 2026-12-21; formerly scripts/lean-ci.patch):
-# push to main / pull_request = 2 Ubuntu jobs (Python 3.10 floor
-# + 3.13) only. Manual workflow_dispatch = full 3 OS x 5 Python
-# matrix plus the smoke/action/package jobs. Private-repo billed
-# minutes (Linux 1x, Windows 2x, macOS 10x, each job rounded up
-# to a whole minute): a lean push costs 2 x T, where T is one
-# test job's billed minutes (~10 if T=5; hard cap 30 at the
-# 15-minute timeout). The old every-push shape cost 65 x T plus
-# 3 Ubuntu jobs (~334 if T=5). On a public repo standard runners
-# are free either way; lean is then just faster signal.
+# push to main / pull_request = Ubuntu only, Python 3.10 floor
+# + 3.13, each split into 4 parallel test shards (8 jobs).
+# Manual workflow_dispatch = full 3 OS x 5 Python matrix,
+# unsharded, plus the smoke/action/package jobs.
+#
+# Why shards (2026-12-22): the suite outgrew the old 15-minute
+# cap -- the public py3.10 job timed out at ~34% of the suite,
+# putting one unsharded job at ~44 minutes. A lean shard runs
+# ~1/4 of the suite plus setup (~11-13 min expected), so its
+# 30-minute timeout is ~2.5x headroom, not a target. Manual
+# jobs stay unsharded (sharding them would multiply the macOS
+# 10x / Windows 2x setup cost) and get 90 minutes: ~44 min of
+# suite on Ubuntu, more on macOS/Windows with brew/choco
+# ffmpeg installs. On a public repo standard runners are free
+# either way; sharding there is just faster signal.
+#
+# Private-repo billed minutes (Linux 1x, Windows 2x, macOS 10x,
+# each job rounded up to a whole minute): a lean push costs
+# 8 x S, where S is one shard job's billed minutes -- roughly
+# the old 2 unsharded jobs' total plus 6 extra setups (the
+# price of ~4x faster wall-clock), hard cap 240 if every shard
+# hangs to its 30-minute timeout. The timeout only caps a
+# hang; a passing run bills actual runtime either way.
 name: CI
 
 on:
@@ -29,21 +43,25 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    name: test (${{ matrix.os }}, py${{ matrix.python }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Per-shape cap from the matrix: 30 min for a lean 1/4-suite
+    # shard, 90 for an unsharded manual full-suite job (see the
+    # header for the observed ~44-min unsharded runtime).
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       # Lean on push/PR: Ubuntu x the oldest + a current Python
-      # (3.10 floor, 3.13). Manual workflow_dispatch runs the
-      # full 3 OS x 5 Python matrix. The macOS/Windows ffmpeg
-      # steps below only fire in that manual full run.
-      matrix: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '{"os":["ubuntu-latest","macos-latest","windows-latest"],"python":["3.10","3.11","3.12","3.13","3.14"]}' || '{"os":["ubuntu-latest"],"python":["3.10","3.13"]}') }}
+      # (3.10 floor, 3.13) x 4 test shards. Manual
+      # workflow_dispatch runs the full 3 OS x 5 Python matrix
+      # unsharded (shards=1). The macOS/Windows ffmpeg steps
+      # below only fire in that manual full run.
+      matrix: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '{"os":["ubuntu-latest","macos-latest","windows-latest"],"python":["3.10","3.11","3.12","3.13","3.14"],"shard":[0],"shards":[1],"timeout":[90]}' || '{"os":["ubuntu-latest"],"python":["3.10","3.13"],"shard":[0,1,2,3],"shards":[4],"timeout":[30]}') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -61,8 +79,32 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[yaml]" pytest
-      - name: Unit tests
-        run: python -m pytest tests/ -q
+      - name: Unit tests (shard ${{ matrix.shard }} of ${{ matrix.shards }})
+        shell: python
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: |
+          # Same deterministic partition as
+          # scripts/run_tests_sharded.py: sorted
+          # tests/test_*.py, 1-based index i goes to shard
+          # i % SHARDS, so every test file lands in exactly
+          # one shard (conftest.py is the only other file in
+          # tests/ and pytest loads it for every shard).
+          # Lean push/PR: 4 shards per Python in parallel.
+          # Manual full matrix: SHARDS=1, the whole suite.
+          import os, subprocess, sys
+          from pathlib import Path
+          shard = int(os.environ["SHARD"])
+          shards = int(os.environ["SHARDS"])
+          files = sorted(str(p) for p in
+                         Path("tests").glob("test_*.py"))
+          mine = [f for i, f in enumerate(files, 1)
+                  if i % shards == shard]
+          print(f"shard {shard}/{shards}: {len(mine)} of "
+                f"{len(files)} test files", flush=True)
+          raise SystemExit(subprocess.call(
+              [sys.executable, "-m", "pytest", *mine, "-q"]))
       - name: CLI smoke
         run: |
           showproof --help
@@ -75,10 +117,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -184,7 +226,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build a passing and a failing claim
@@ -406,10 +448,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip

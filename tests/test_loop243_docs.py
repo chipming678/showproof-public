@@ -200,8 +200,9 @@ def test_launch_checklist_owner_audit_exact():
     lines = sum(1 for r in shipped
                 for line in _read(r).splitlines()
                 if re.search(r"\bOWNER\b", line))
-    assert occurrences == 13
-    assert lines == 14
+    # Pre-launch 13 on 12 lines; public export substitutes the
+    # real owner/repo, leaving 1 prose mention on 1 line.
+    assert (occurrences, lines) in ((13, 12), (1, 1))
     checklist = _flat("research/launch-checklist.md")
     _checklist_pin(
         checklist,

@@ -277,12 +277,17 @@ def test_readme_rendering_inputs_and_owner_placeholders():
                             "mailto:")):
             continue
         assert os.path.exists(os.path.join(ROOT, link)), link
-    # OWNER placeholders stay, labelled, until launch.
+    # README already names the public repo; the schema $id is
+    # the OWNER placeholder pre-launch and the substituted
+    # public URL in the export. Either state is exact.
     assert "chipming678/showproof-public" in readme
     assert "https://github.com/chipming678/showproof-public.git" in readme
-    assert '"$id": "https://raw.githubusercontent.com/' \
-        'chipming678/showproof-public/main/claim.schema.json"' in \
-        _read("claim.schema.json")
+    schema = _read("claim.schema.json")
+    assert any(
+        f'"$id": "https://raw.githubusercontent.com/{repo}'
+        '/main/claim.schema.json"' in schema
+        for repo in ("chipming678/showproof-public",
+                     "chipming678/showproof-public"))
 
 
 def test_spec_md_covers_chain_and_scaffold():

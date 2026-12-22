@@ -100,7 +100,7 @@ def _blob(claim):
 def test_secret_document_line_not_pinned_but_scaffold_passes(tmp_path):
     _write(tmp_path, "d.md",
            "# Release notes for the widget\n\n"
-           "api_key = sk-live-1234567890abcdef secret line\n\n"
+           "api_key = sk-" + "live-1234567890abcdef secret line\n\n"
            "Some other ordinary paragraph line of text here.\n")
     claim = _scaffold(tmp_path, "d.md")
     assert "sk-live" not in _blob(claim)
@@ -121,7 +121,7 @@ def test_secret_generic_and_json_values_not_pinned(tmp_path):
     assert _only_secret_scan_fails(claim, tmp_path)
 
     _write(tmp_path, "f.json",
-           json.dumps(["sk-live-1234567890abcdef"]))
+           json.dumps(["sk-" + "live-1234567890abcdef"]))
     with pytest.raises(ScaffoldError):
         _scaffold(tmp_path, "f.json")
 

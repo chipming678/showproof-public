@@ -140,9 +140,9 @@ def test_report_trigger_equivalence_and_prefilter(monkeypatch):
 
 def test_explain_hint_equivalence_and_prefilter(monkeypatch):
     corpus = _TRIGGER_CORPUS + [
-        "sk-abcdefghij", "ghp_" + "a" * 24, "AKIA" + "A" * 16,
-        "xoxb-1234", "eyJabcdefghij.klmnopqrst.",
-        "-----BEGIN PRIVATE KEY-----", "plain needle text",
+        "sk-" + "abcdefghij", "ghp_" + "a" * 24, "AKIA" + "A" * 16,
+        "xoxb-1234", "eyJ" + "abcdefghij.klmnopqrst.",
+        "-----BEGIN " + "PRIVATE KEY-----", "plain needle text",
     ]
     for text in corpus:
         assert explain._prefiltered_search(

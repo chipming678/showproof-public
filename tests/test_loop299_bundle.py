@@ -561,17 +561,27 @@ def test_anchors():
     demo = proof_strength(load_claim(os.path.join(
         ROOT, "examples", "demo", "real.claim.json")))
     assert demo["score"] == 98, demo
-    junk01 = proof_strength(load_claim(os.path.join(
+    # examples/junks is a local-only fixture (git-ignored, absent
+    # from the public export): pin its score where it exists,
+    # never fail a clean checkout for lacking it.
+    junk01_path = os.path.join(
         ROOT, "examples", "junks", "junk-01-bouncing-ball",
-        "claim.json")))
-    assert junk01["score"] == 100, junk01
+        "claim.json")
+    if os.path.exists(junk01_path):
+        junk01 = proof_strength(load_claim(junk01_path))
+        assert junk01["score"] == 100, junk01
     # junk-30's 94 is the videofix sfx score (loop217/257 pin
     # it), not proof strength, which is 100; no video code
     # changed in this round.
-    junk30 = proof_strength(load_claim(os.path.join(
+    # examples/junks is a local-only fixture (git-ignored, absent
+    # from the public export): pin its score where it exists,
+    # never fail a clean checkout for lacking it.
+    junk30_path = os.path.join(
         ROOT, "examples", "junks", "junk-30-one-tailor",
-        "claim.json")))
-    assert junk30["score"] == 100, junk30
+        "claim.json")
+    if os.path.exists(junk30_path):
+        junk30 = proof_strength(load_claim(junk30_path))
+        assert junk30["score"] == 100, junk30
     exact = {"code": 91, "video": 100, "web": 98, "api": 91,
              "document": 80, "data": 87}
     for name in TEMPLATE_NAMES:

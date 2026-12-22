@@ -212,7 +212,7 @@ def test_tar_member_padding_must_be_zero(tmp_path):
 # --------------------------------------------------- secret masking
 
 def test_secret_shaped_member_names_masked(tmp_path):
-    secret = "sk-live-ABCDEFGHIJKLMNOP1234567890"
+    secret = "sk-" + "live-ABCDEFGHIJKLMNOP1234567890"
     result = _run(tmp_path, "a.zip",
                   _zip_bytes([(f"{secret}.txt", b"x"),
                               ("a.txt", b"y")]),

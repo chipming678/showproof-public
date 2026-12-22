@@ -467,7 +467,7 @@ def test_permissions_and_cache_least_privilege():
     assert "cache:" not in release
     # The composite action sets up Python without a pip cache:
     # a poisoned cache entry must not feed the engine install.
-    setup = action.split("actions/setup-python@v5", 1)[1]
+    setup = action.split("actions/setup-python@v7", 1)[1]
     assert "cache:" not in setup.split("- name:", 1)[0]
     dependabot = _read(".github/dependabot.yml")
     assert "package-ecosystem: github-actions" in dependabot
@@ -510,10 +510,15 @@ def test_honest_anchors_exact():
     demo = proof_strength(load_claim(os.path.join(
         ROOT, "examples", "demo", "real.claim.json")))
     assert demo["score"] == 98, demo
-    junk = proof_strength(load_claim(os.path.join(
+    # examples/junks is a local-only fixture (git-ignored, absent
+    # from the public export): pin its score where it exists,
+    # never fail a clean checkout for lacking it.
+    junk_path = os.path.join(
         ROOT, "examples", "junks", "junk-01-bouncing-ball",
-        "claim.json")))
-    assert junk["score"] == 100, junk
+        "claim.json")
+    if os.path.exists(junk_path):
+        junk = proof_strength(load_claim(junk_path))
+        assert junk["score"] == 100, junk
     exact = {"code": 91, "video": 100, "web": 98, "api": 91,
              "document": 80, "data": 87}
     for name in TEMPLATE_NAMES:

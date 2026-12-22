@@ -249,8 +249,9 @@ def test_anchors_owner_and_self_proof_stale_note():
     shipped = ["README.md", "CONTRIBUTING.md",
                "docs/integrations.md", ".pre-commit-hooks.yaml",
                "claim.schema.json"]
+    # 13 pre-launch, 1 after public-export substitution.
     assert sum(len(re.findall(r"\bOWNER\b", _read(r)))
-               for r in shipped) == 13
+               for r in shipped) in (1, 13)
     # Stale note accurate; bundle deliberately not regenerated.
     receipt = json.loads(_read("examples/self-proof/receipt.json"))
     assert receipt["proof_strength"]["score"] == 90

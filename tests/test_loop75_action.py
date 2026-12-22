@@ -320,8 +320,9 @@ def test_docs_recipes_gate_on_nonzero_and_guard_sarif():
     assert "`url` checks still fetch" in gh
     assert "matrix leg" in gh
     assert "defaults.run.working-directory" in gh
-    # OWNER stays a placeholder until launch.
-    assert "chipming678/showproof-public" in gh
+    # OWNER placeholder pre-launch, public repo in the export.
+    assert ("chipming678/showproof-public" in gh
+            or "chipming678/showproof-public" in gh)
 
 
 if __name__ == "__main__":

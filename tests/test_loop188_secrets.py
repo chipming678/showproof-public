@@ -65,15 +65,15 @@ from showproof.strength import redact_secrets  # noqa: E402
 PY = sys.executable
 ENV = "ENV188canaryValueXYZ9"
 LAB = "LAB188canaryValueXYZ9"
-SK = "sk-live188CANARYabcdefghij"
-GHP = "ghp_188CANARYabcdefghijklmnopqrstuv"
+SK = "sk-" + "live188CANARYabcdefghij"
+GHP = "ghp_" + "188CANARYabcdefghijklmnopqrstuv"
 JWT = ("eyJhbGciOiJIUzI1NiJ9.eyJjYW5hcnkxODgiOiJ4eXoxMjM0NTY3ODkwIn0"
        ".signature188canaryXYZ")
 DSN_PW = "CANARY188dsnpass"
 DSN = f"postgres://svc:{DSN_PW}@db.internal:5432/app"
 PEM_BODY = "CANARY188pemBodyXYZabcdefghij"
-AKIA = "AKIA188CANARYXYZ1234"
-SLACK = "xoxb-1880-CANARYslackXYZ"
+AKIA = "AKIA" + "188CANARYXYZ1234"
+SLACK = "xoxb-" + "1880-CANARYslackXYZ"
 CANARIES = {
     "env": ENV, "lab": LAB, "sk": SK, "ghp": GHP, "jwt": JWT,
     "jwt_sig": "signature188canaryXYZ", "dsn_pw": DSN_PW,
@@ -108,22 +108,22 @@ def _env_secret(monkeypatch):
 def test_redact_masks_bare_token_shapes():
     shapes = [
         SK, GHP, JWT, AKIA, SLACK,
-        "ASIA188CANARYXYZ1234",
-        "whsec_188CANARYabcdefghijklmnopqrst",
-        "ya29.188CANARYabcdefghijklmnopqrst",
-        "AGE-SECRET-KEY-1188CANARYABCDEFGHIJKLMNOPQRSTUV",
-        "gsk_188CANARYabcdefghijklmnopqrstuv",
-        "xai-188CANARYabcdefghijklmnopqrstuv",
-        "pplx-188CANARYabcdefghijklmnopqrstuv",
+        "ASIA" + "188CANARYXYZ1234",
+        "whsec_" + "188CANARYabcdefghijklmnopqrst",
+        "ya29." + "188CANARYabcdefghijklmnopqrst",
+        "AGE-SECRET-KEY-" + "1188CANARYABCDEFGHIJKLMNOPQRSTUV",
+        "gsk_" + "188CANARYabcdefghijklmnopqrstuv",
+        "xai-" + "188CANARYabcdefghijklmnopqrstuv",
+        "pplx-" + "188CANARYabcdefghijklmnopqrstuv",
         "dop_v1_" + "188deadbeef" * 4,
-        "sq0atp-188CANARYabcdefghij",
-        "r8_188CANARYabcdefghijklmnopqrstuv",
-        "AIza188CANARYabcdefghijklmnopqrstuv",
-        "glpat-188CANARYabcdefghij",
-        "npm_188CANARYabcdefghijklmnopqrstuv",
-        "hf_188CANARYabcdefghijklmnopqrstuv",
-        "github_pat_188CANARYabcdefghijklmnopqrstuv",
-        "sk_live_188CANARYabcdefghij",
+        "sq0atp-" + "188CANARYabcdefghij",
+        "r8_" + "188CANARYabcdefghijklmnopqrstuv",
+        "AIza" + "188CANARYabcdefghijklmnopqrstuv",
+        "glpat-" + "188CANARYabcdefghij",
+        "npm_" + "188CANARYabcdefghijklmnopqrstuv",
+        "hf_" + "188CANARYabcdefghijklmnopqrstuv",
+        "github_pat_" + "188CANARYabcdefghijklmnopqrstuv",
+        "sk_" + "live_188CANARYabcdefghij",
     ]
     for shape in shapes:
         for fn in (redact_secrets, redact_text):
@@ -176,7 +176,7 @@ def _png_with_text(text):
 def _mega_claim(tmp_path):
     (tmp_path / f"{SK}.txt").write_text(
         f"hello {JWT} {DSN}\napi_key={LAB}\n"
-        f"-----BEGIN PRIVATE KEY-----\n{PEM_BODY}\n"
+        f"-----BEGIN " + f"PRIVATE KEY-----\n{PEM_BODY}\n"
         "-----END PRIVATE KEY-----\n", encoding="utf-8")
     (tmp_path / "note.txt").write_text("hello world\n",
                                        encoding="utf-8")

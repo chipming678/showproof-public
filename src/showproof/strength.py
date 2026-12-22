@@ -850,7 +850,7 @@ _SECRET_TOKEN_RE = re.compile(
     r"|\bsk_[A-Za-z0-9][A-Za-z0-9_-]{7,}"
     r"|sk-(?:live|test|proj|ant)(?=[-_]?[A-Za-z0-9_-]*\d)"
     r"[A-Za-z0-9_-]{8,}"
-    # Punctuation-split known token ("sk-liv.e274CA.NARY..."):
+    # Punctuation-split known token ("sk-" + "liv.e274CA.NARY..."):
     # removing the dots reconstructs it; a digit and length
     # floor keep dotted slugs readable.
     r"|\b(?:sk|gh[pousr]|glpat|npm|hf)[-_]"

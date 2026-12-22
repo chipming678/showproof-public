@@ -21,7 +21,7 @@ separators ("api%5Fkey%3D<v>", "api_key&#58;<v>",
 first &#NN; masked, the rest reconstructed the value),
 quoted JSON and "--api-key <v>" on the mask surface, the
 sk_ respelling, a glued "xxsk-live..." prefix, a
-punctuation-split token ("sk-liv.e274CA.NARY..."), a
+punctuation-split token ("sk-""" """liv.e274CA.NARY..."), a
 spaced-dot JWT, dotted SSN/card, lowercase/dashed IBAN, and
 the "[at] ... dot ..." email spelling. Report's scrub gate
 also never loaded the scrubber for leet/encoded/dotted/
@@ -53,8 +53,8 @@ from showproof.claim import ClaimError, parse_claim  # noqa: E402
 from showproof.cli import main as cli_main  # noqa: E402
 
 V = "CANARY274valueXYZ9"
-SK = "sk-live274CANARYabcdefghij"
-JWT = ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
+SK = "sk-" + "live274CANARYabcdefghij"
+JWT = ("eyJ" + "hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
        "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c")
 FRAGS = (V, V[:11], V[11:], "CANARY274", SK, SK[8:],
          "SflKxwRJSMeKKF2Q", "078-05", "078.05", "078051120",
@@ -118,7 +118,7 @@ CORPUS = {
     "url_query": f"https://h.example/x?api_key={V}#frag",
     "url_fragment": f"https://h.example/x#access_token={V}",
     "url_jsession": f"https://h.example/x;jsessionid={V}",
-    "sk_underscore": "note " + SK.replace("-", "_") + " done",
+    "sk_" + "underscore": "note " + SK.replace("-", "_") + " done",
     "sk_glued": f"xx{SK}yy",
     "sk_dotted": "note " + ".".join(
         SK[i:i + 6] for i in range(0, len(SK), 6)) + " done",

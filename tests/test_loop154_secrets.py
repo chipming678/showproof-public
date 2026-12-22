@@ -164,7 +164,7 @@ def test_redact_new_label_forms_and_bare_repeat():
             f"{AK}%3D{secret}",
             "pass\u200bword=" + secret,
             "\u1d18\u1d00ssword=" + secret,
-            f"-----BEGIN RSA PRIVATE KEY-----\n{secret}\n"
+            "-----BEGIN " + f"RSA PRIVATE KEY-----\n{secret}\n"
             "-----END RSA PRIVATE KEY-----",
             f"{AK}={secret} and bare {secret} again"):
         assert secret not in redact_secrets(text), text

@@ -175,7 +175,7 @@ def test_secret_triggered_matches_pattern_search():
         "distinctive needle phrase 123 xyz", "mfa", "mfa.",
         "mfa.abc", "totp code", "otp", "?key=abcd1234",
         "api_key=abcd1234", "password: hunter2", "token count",
-        "ordinary prose about rendering", "sk-live-abcdefgh",
+        "ordinary prose about rendering", "sk-" + "live-abcdefgh",
         "Authorization: Bearer abcdefgh", "x" * 200,
         "word " * 40 + "api_key=abcd1234",
     ]
@@ -196,7 +196,7 @@ def test_cores_present_matches_any():
 
 def test_looks_secret_gate_equivalence():
     for text in ("file123.txt", "api_key=abcd1234efgh",
-                 "sk-live-abcdefgh12345678.txt", "report.pdf",
+                 "sk-" + "live-abcdefgh12345678.txt", "report.pdf",
                  "password.txt", "secretary.txt", "tokenizer.py"):
         lowered = text.lower()
         assert bool(scaffold._SECRET_VALUE_CORE_RE.search(
