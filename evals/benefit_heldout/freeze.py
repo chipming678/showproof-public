@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 3,
+    "version": 4,
     "version_note": "v2 (2026-12-23, before any model call): "
         "refreeze after the harness/skill merge landed, as the "
         "v1 launch gate required. The harness/campaign/aggregate "
@@ -52,7 +52,12 @@ PROTOCOL = {
         "still fails the entry check. Tasks, seeds, scorers, "
         "models, caps, endpoints and the decision rule are "
         "unchanged; v2 pilot runs are discarded, not pooled, "
-        "and the pilot restarts in a fresh root.",
+        "and the pilot restarts in a fresh root. "
+        "v4 (2026-12-23, before any primary run): synced "
+        "campaign/aggregate copies gain the API-error attempt "
+        "budget (8, does not exhaust a slot) and per-run "
+        "failed check ID publishing; tasks, seeds, scorers, "
+        "models, caps and decision rule unchanged.",
     "frozen_on": "2026-12-23",
     "held_out_rationale": "The 2026-12-22 campaign tasks "
         "(messy-reconcile, backup, code-fix, document in "
@@ -139,6 +144,7 @@ PROTOCOL = {
         "max_total_tokens_per_run": 750000,
         "max_wall_seconds_per_run": 1800,
         "max_attempts_per_slot": 3,
+        "max_api_error_attempts_per_slot": 8,
         "api_retry": "transient HTTP 429/500/502/503/504, "
                      "timeouts and empty/abnormal replies "
                      "retry in-call across credentials with "

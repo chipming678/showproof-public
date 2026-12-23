@@ -64,6 +64,7 @@ freeze = _load("benefit_freeze_campaign", "freeze.py")
 aggregate = _load("benefit_aggregate_campaign", "aggregate.py")
 
 STOP_REASONS = ("scorer_error_stop_campaign",)
+MAX_API_ERROR_ATTEMPTS = 8
 
 # Slot-level backoff between attempts (seconds, indexed by the
 # attempt about to start minus 2). In-call retry in harness.py
@@ -168,7 +169,11 @@ def slot_status(root, slot, max_attempts, pilot=False):
                     "reason": None, "attempts": len(attempts),
                     "next_attempt": None,
                     "run_json": str(attempt / "run.json")}
-    if len(attempts) >= max_attempts:
+    api_errors = sum(
+        1 for _, r in runs
+        if r and r.get("excluded_reason") == "api_error")
+    if api_errors >= MAX_API_ERROR_ATTEMPTS or (
+            len(attempts) - api_errors >= max_attempts):
         return {"slot": slot["slot"], "status": "exhausted",
                 "reason": "all attempts excluded or incomplete",
                 "attempts": len(attempts), "next_attempt": None}

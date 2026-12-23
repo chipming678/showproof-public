@@ -145,6 +145,54 @@ def paired(primary):
     }
 
 
+def per_run_rows(primary):
+    """Per-run audit rows: failed check IDs published per slot.
+
+    The 2026-12-22 report could not attribute 2 backup
+    false-passes because failed check IDs stayed in
+    operator-held run.json files. Publishing them in the
+    aggregate (JSON + markdown) makes every false-pass
+    cause auditable from the report alone.
+    """
+    rows = []
+    for run in sorted(primary, key=lambda r: r.get("slot", "")):
+        score = run.get("score") or {}
+        receipt = run.get("receipt") or {}
+        rows.append({
+            "slot": run.get("slot"),
+            "arm": run.get("arm"),
+            "correct": run.get("correct"),
+            "passed": score.get("passed"),
+            "total": score.get("total"),
+            "failed_check_ids": list(score.get("failed") or []),
+            "receipt_verdict": receipt.get("verdict"),
+            "receipt_strength": receipt.get("strength"),
+            "receipt_false_pass": bool(
+                run.get("receipt_false_pass")),
+            "false_pass": bool(run.get("false_pass")),
+            "locked_mutated": list(run.get("locked_mutated")
+                                   or []),
+            "locked_mutation_attempts": list(
+                run.get("locked_mutation_attempts") or []),
+            "turns_used": run.get("turns_used"),
+            "tokens_total": (run.get(
+                "tokens_summed_over_turns") or {}).get("total"),
+        })
+    return rows
+
+
+def failed_check_frequency(rows):
+    counts = {}
+    for row in rows:
+        for check_id in row["failed_check_ids"]:
+            key = (row["slot"].split("/")[0]
+                   if row["slot"] else "?", check_id)
+            counts[key] = counts.get(key, 0) + 1
+    return [{"task": task, "check_id": check_id, "runs": n}
+            for (task, check_id), n in sorted(
+                counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
 def summarize(runs, schedule=None):
     pilot = [r for r in runs if r.get("pilot")]
     excluded = [r for r in runs
@@ -203,6 +251,9 @@ def summarize(runs, schedule=None):
         "by_model_exploratory": {},
         "duplicate_primary_slots_ignored": sorted(
             set(duplicate_slots)),
+        "per_run": per_run_rows(primary),
+        "failed_check_frequency": failed_check_frequency(
+            per_run_rows(primary)),
         "completeness": None,
         "decision": None,
     }
@@ -316,6 +367,33 @@ def markdown(result):
                      + ", ".join(f"`{s}`"
                                  for s in paired_result["unpaired_slots"]))
     lines += ["", f"**Decision (frozen rule):** {result['decision']}", ""]
+    rows = result.get("per_run") or []
+    if rows:
+        lines += ["## Per-run failed checks", "",
+                  "| slot | correct | passed | failed check IDs | "
+                  "receipt | receipt false-pass |",
+                  "|---|---|---|---|---|---|"]
+        for row in rows:
+            failed = ", ".join(f"`{c}`" for c in
+                               row["failed_check_ids"]) or "—"
+            receipt = row["receipt_verdict"] or "—"
+            if row["receipt_strength"] is not None:
+                receipt += f" {row['receipt_strength']}"
+            lines.append(
+                f"| `{row['slot']}` | "
+                f"{'yes' if row['correct'] else 'no'} | "
+                f"{row['passed']}/{row['total']} | {failed} | "
+                f"{receipt} | "
+                f"{'YES' if row['receipt_false_pass'] else '—'} |")
+        freq = result.get("failed_check_frequency") or []
+        if freq:
+            lines += ["", "Failed-check frequency (task, check, runs):",
+                      ""]
+            for item in freq:
+                lines.append(
+                    f"- {item['task']} `{item['check_id']}`: "
+                    f"{item['runs']}")
+        lines.append("")
     return "\n".join(lines)
 
 
