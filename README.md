@@ -8,7 +8,8 @@ prove it.
 The simple idea: the agent writes a claim — what it says it did, plus
 machine-checkable checks. showproof verifies every check against real
 evidence (files, tests, numbers, screenshots, video) and returns a
-PASS/FAIL receipt. FAIL exits 1, so nobody can claim done on a lie;
+PASS/FAIL receipt. FAIL exits 1, so a done claim without
+passing evidence is caught, not trusted;
 the agent fixes its work and rechecks. No PASS receipt, not done.
 
 showproof is a checker/referee, not a maker. For video it also
@@ -39,8 +40,11 @@ Docs: [Install guide](docs/install.md) · [Recipes](docs/recipes.md) ·
 [Benefit results template](docs/benefit-results-template.md) ·
 [Contributing](CONTRIBUTING.md)
 
-Does it actually help? Our own A/B runs tied on product quality and
-differed on proof — read the honest version, losses included, in
+Does it actually help? Not proven yet. Earlier A/B runs tied on
+product quality; the larger benefit-frozen campaign (2026-12-22)
+found the skill arm behind on correctness and cost, with
+measurement artifacts since fixed but not yet rerun. Read the
+honest version, losses included, in
 [docs/ab-results.md](docs/ab-results.md).
 
 ## Quickstart (60 seconds)
@@ -122,6 +126,9 @@ run both ways to produce the receipts below:
   "task": "Build the landing page",
   "claim": "Page exists with hero and CTA, tests pass, screenshot is not blank",
   "max_age_seconds": 3600,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "inputs": ["tests/test_page.py"]},
   "checks": [
     {"type": "file", "path": "index.html", "min_bytes": 2000,
      "contains": ["Get started with your free trial",
@@ -654,9 +661,12 @@ command checks and screenshot url capture blocked and failing, and
 - It proves the artifact matched the claim at check time. It does
   not judge taste, correctness beyond your checks, or whether the
   agent wrote the checks honestly. Read the claim.
-- Our own A/B runs tied on product quality with and without
-  showproof; what changed was proof and test coverage, and the
-  showproof side was often slower. See
+- Benefit is not demonstrated. Earlier A/B runs tied on product
+  quality; the benefit-frozen campaign found the skill arm behind
+  (correct 2/37 vs 10/37, median tokens 38,806 vs 7,054) with
+  harness artifacts that have since been fixed in code but not
+  rerun. Until a frozen rerun, treat showproof as a receipt
+  mechanism, not a proven quality or cost improvement. See
   [docs/ab-results.md](docs/ab-results.md).
 - `fix` only touches measurable video problems: silence, loudness,
   caption placement, framing, and score checks. SFX choice and

@@ -2577,6 +2577,37 @@ versions follow [Semantic Versioning](https://semver.org/).
   evidence pruned).
 
 ### Fixed
+- False-pass holes (Dec 23): a test-presenting command whose
+  test files are not pinned now caps strength at 79 beside any
+  anchor, not only alone — including no-count runners, wrappers
+  whose contents run tests (script/make/just/task/tox/nox/npm,
+  inspected by content inside the claim tree, never by name;
+  lint/typecheck/build wrappers do not cap),
+  `mvn package`/`verify`/`install`/`deploy` and
+  `gradle build`/`check` (test phase by lifecycle), unpinned
+  conftest/helper/fixture/factory support (by name or import),
+  root conftest, and collection-steering config
+  (`addopts --ignore`/`--deselect`/`-k`, `collect_ignore`).
+  Locking the files in input_lock before the work (a bare
+  sha256 pin is stability, not provenance), or a clean git
+  check pinned to a commit, clears the cap. Code proved only by source-text assertions
+  (file-contains/grep) with no behaviour check caps at 79;
+  version/licence/generated-marker needles and docs/config
+  checks are exempt. Light mode refuses constant-return fixes
+  (constant folding: `5 + 0*a`, same-value lookup, helpers,
+  defaults — an untouched default parameter escalates to the
+  full route, indistinguishable from the evasion), dirty
+  tracked test support, and tests asserting on the changed
+  file's source text without importing it; honest new fixtures
+  still pass. Code/API templates gain the pinned test-file
+  slot their names promised. Filled code/API template anchors
+  now cap at 79 until their test files are locked in
+  input_lock (was 89/93 beside another anchor).
+  Limits: raw-dict claims cannot enumerate disk
+  support/wrappers; dynamic imports, indirect reads, per-case
+  lookup tables and eval/globals are documented misses.
+  Nothing campaign-measured; benefit rerun still unproven.
+  Docs: reference/claim-format/faq cap lists, light-mode.md.
 - Campaign false-passes: a sha256 pin of your own output is not
   provenance, a self-made sample bundle does not anchor a claim,
   and light mode rejects hardcoded answers that only restate the

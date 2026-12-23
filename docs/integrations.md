@@ -405,6 +405,9 @@ build FAILs instead of passing as this run's:
   "task": "Release the package",
   "claim": "Release package built with claimed members and endpoint live with shipped version header",
   "max_age_seconds": 86400,
+  "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "inputs": ["tests/test_release.py"]},
   "checks": [
     {"type": "archive", "path": "dist/release.zip", "format": "zip",
      "contains": ["app/main.py", "app/VERSION", "README.md"],

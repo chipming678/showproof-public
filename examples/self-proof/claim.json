@@ -82,6 +82,14 @@
       "name": "demo real video is vertical with audio and a non-blank frame",
       "path": "../demo/real/final.mp4",
       "type": "video"
+    },
+    {
+      "changed_files_max": 10000,
+      "clean": true,
+      "contains_commit": "81fff1d4c5ad220ea5c05f695680d829ce7ce8fc",
+      "name": "worktree clean at pinned commit (test files identified by repo)",
+      "path": "../..",
+      "type": "git"
     }
   ],
   "claim": "showproof works: its full test suite passes, its demo catches a lying agent (fake FAILs) and passes honest evidence (real PASSes), the agent skill exists with the hard rule, and the README carries the promise. Done isn't done until there's a receipt \u2014 including for showproof itself.",
