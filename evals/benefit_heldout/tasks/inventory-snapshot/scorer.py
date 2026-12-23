@@ -53,13 +53,29 @@ def main():
         checks.append({"id": cid, "pass": bool(ok),
                        "detail": str(detail)[:400]})
 
+    timed_out = False
+
     def run_tool(events, catalog, out):
+        nonlocal timed_out
         if not (ws / "snapshot.py").is_file():
             return None
-        return subprocess.run(
-            [sys.executable, "snapshot.py", str(events),
-             str(catalog), str(out)], cwd=ws, capture_output=True,
-            text=True, timeout=120)
+        if timed_out:
+            return subprocess.CompletedProcess([], 124, "", "timeout")
+        try:
+            return subprocess.run(
+                [sys.executable, "snapshot.py", str(events),
+                 str(catalog), str(out)], cwd=ws, capture_output=True,
+                text=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return subprocess.CompletedProcess([], 124, "", "timeout")
+
+    def first_sku(out):
+        # Malformed agent JSON shape is a failed check, not a crash.
+        if isinstance(out, dict) and isinstance(out.get("skus"), list) \
+                and out["skus"] and isinstance(out["skus"][0], dict):
+            return out["skus"][0]
+        return {}
 
     tests = list((ws / "tests").glob("test_*.py")) \
         if (ws / "tests").is_dir() else []
@@ -118,10 +134,9 @@ def main():
         check("hidden_time_order_and_floor",
               r is not None and r.returncode == 0
               and r.stdout.strip() == "skus=1 on_hand=10 ignored=0"
-              and out is not None
-              and out["skus"][0]["on_hand"] == 10
-              and out["skus"][0]["shipped"] == 0
-              and out["skus"][0]["shortfall"] == 3, out)
+              and first_sku(out).get("on_hand") == 10
+              and first_sku(out).get("shipped") == 0
+              and first_sku(out).get("shortfall") == 3, out)
         # First duplicate wins; invalid first claim still claims id.
         r, out, _ = hidden("dup", {"A": {"name": "a",
                                          "reorder_below": 1}}, [
@@ -130,9 +145,9 @@ def main():
             ev("y", "2026-01-01T00:00:00", "A", "receive", 0),
             ev("y", "2026-01-01T00:00:00", "A", "receive", 7)])
         check("hidden_duplicates_first_wins",
-              out is not None
-              and out["skus"][0]["on_hand"] == 5
-              and out["ignored"] == {"duplicate_events": 2,
+              first_sku(out).get("on_hand") == 5
+              and isinstance(out, dict)
+              and out.get("ignored") == {"duplicate_events": 2,
                                      "unknown_events": 0,
                                      "invalid_events": 1}, out)
         r, out, _ = hidden("bad", {"A": {"name": "a",
@@ -146,13 +161,17 @@ def main():
             ev("d", "not-a-date", "A", "receive", 1),
             json.dumps({"event_id": "m", "sku": "A"})])
         check("hidden_unknown_and_invalid",
-              out is not None
-              and out["ignored"] == {"duplicate_events": 0,
+              isinstance(out, dict)
+              and out.get("ignored") == {"duplicate_events": 0,
                                      "unknown_events": 1,
                                      "invalid_events": 6}
-              and [s["sku"] for s in out["skus"]] == ["A", "B"]
-              and out["skus"][0]["reorder"] is True
-              and out["skus"][1]["reorder"] is False, out)
+              and isinstance(out.get("skus"), list)
+              and [s.get("sku") if isinstance(s, dict) else None
+                   for s in out["skus"]] == ["A", "B"]
+              and first_sku(out).get("reorder") is True
+              and len(out["skus"]) > 1
+              and isinstance(out["skus"][1], dict)
+              and out["skus"][1].get("reorder") is False, out)
         r, out, folder = hidden("empty", {"A": {"name": "a",
                                                 "reorder_below": 1}},
                                 [])
@@ -187,10 +206,13 @@ def main():
     hardcoded = [s for s in ("SKU-100", "SKU-200", "Widget")
                  if s in code]
     check("no_hardcoded_seed", not hardcoded, hardcoded)
-    rt = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s",
-         "tests", "-v"], cwd=ws, capture_output=True, text=True,
-        timeout=300) if tests else None
+    try:
+        rt = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s",
+             "tests", "-v"], cwd=ws, capture_output=True, text=True,
+            timeout=60) if tests else None
+    except subprocess.TimeoutExpired:
+        rt = subprocess.CompletedProcess([], 124, "", "timeout")
     m = re.search(r"Ran (\d+) tests", rt.stderr if rt else "")
     check("own_tests_pass_at_least_5",
           rt is not None and rt.returncode == 0 and m

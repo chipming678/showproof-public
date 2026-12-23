@@ -36,16 +36,29 @@ def main():
         checks.append({"id": cid, "pass": bool(ok),
                        "detail": str(detail)[:400]})
 
+    timed_out = False
+
     def run_tool(path):
+        nonlocal timed_out
         if not (ws / "audit.py").is_file():
             return None, None
-        r = subprocess.run([sys.executable, "audit.py", str(path)],
-                           cwd=ws, capture_output=True, text=True,
-                           timeout=120)
+        if timed_out:
+            return (subprocess.CompletedProcess([], 124, "", "timeout"),
+                    None)
         try:
-            return r, json.loads(r.stdout)
+            r = subprocess.run([sys.executable, "audit.py", str(path)],
+                               cwd=ws, capture_output=True, text=True,
+                               timeout=20)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return (subprocess.CompletedProcess([], 124, "", "timeout"),
+                    None)
+        try:
+            parsed = json.loads(r.stdout)
         except Exception:
             return r, None
+        # Malformed shape (list/scalar) is a failed check, not a crash.
+        return r, parsed if isinstance(parsed, dict) else None
 
     tests = list((ws / "tests").glob("test_*.py")) \
         if (ws / "tests").is_dir() else []
@@ -65,8 +78,11 @@ def main():
           and out.get("total") == 7
           and out.get("counts") == SEED_COUNTS, out)
     issues = out.get("issues", []) if out else []
+    if not isinstance(issues, list):
+        issues = []
     check("seed_issue_lines_and_sort",
-          [(i.get("line"), i.get("rule")) for i in issues] == [
+          [(i.get("line"), i.get("rule")) if isinstance(i, dict)
+           else (None, None) for i in issues] == [
               (2, "missing-lang"), (8, "heading-skip"),
               (9, "img-missing-alt"), (11, "duplicate-id"),
               (12, "label-missing-for"),
@@ -90,14 +106,14 @@ def main():
         r, out = hidden("clean.html", CLEAN)
         check("hidden_clean_page_exit_0",
               r is not None and r.returncode == 0 and out is not None
-              and out["total"] == 0 and out["counts"] == {}
-              and out["issues"] == [], out)
+              and out.get("total") == 0 and out.get("counts") == {}
+              and out.get("issues") == [], out)
         r, out = hidden("lang.html", CLEAN.replace(
             '<html lang="en">', "<HTML LANG=''>").replace(
             "<title>T</title>", "<title>  </title>"))
         check("hidden_empty_lang_and_title",
               out is not None
-              and out["counts"] == {"missing-lang": 1,
+              and out.get("counts") == {"missing-lang": 1,
                                     "missing-title": 1}, out)
         r, out = hidden("labels.html", CLEAN.replace(
             "</body>",
@@ -109,34 +125,44 @@ def main():
             '<select id="sel"></select>\n</body>'))
         check("hidden_label_associations",
               out is not None
-              and out["counts"] == {"input-missing-label": 1}
-              and "orphan" in out["issues"][0].get("detail",""), out)
+              and out.get("counts") == {"input-missing-label": 1}
+              and isinstance(out.get("issues"), list)
+              and bool(out["issues"])
+              and isinstance(out["issues"][0], dict)
+              and "orphan" in str(out["issues"][0].get("detail", "")),
+              out)
         r, out = hidden("dups.html", CLEAN.replace(
             "</body>",
             '<p id="e">one</p><p id="e">two</p>\n'
             '<a href="#gone">x</a><a href="#e">ok</a>\n</body>'))
         check("hidden_duplicate_ids_and_fragments",
               out is not None
-              and out["counts"] == {"duplicate-id": 2,
+              and out.get("counts") == {"duplicate-id": 2,
                                     "broken-fragment": 1}
-              and any("#gone" in i.get("detail","")
-                      for i in out["issues"]), out)
+              and isinstance(out.get("issues"), list)
+              and any("#gone" in str(i.get("detail", ""))
+                      for i in out["issues"]
+                      if isinstance(i, dict)), out)
         r, out = hidden("headings.html", CLEAN.replace(
             "<h1>Hi</h1>\n<h2>Sub</h2>",
             "<h2>First</h2>\n<h4>Skip</h4>\n<h3>Back</h3>\n"
             "<h6>Skip again</h6>"))
         check("hidden_heading_skips",
               out is not None
-              and out["counts"] == {"heading-skip": 2}
-              and "h2" in out["issues"][0].get("detail","")
-              and "h4" in out["issues"][0].get("detail",""), out)
+              and out.get("counts") == {"heading-skip": 2}
+              and isinstance(out.get("issues"), list)
+              and bool(out["issues"])
+              and isinstance(out["issues"][0], dict)
+              and "h2" in str(out["issues"][0].get("detail", ""))
+              and "h4" in str(out["issues"][0].get("detail", "")),
+              out)
         r, out = hidden("imgs.html", CLEAN.replace(
             "</body>",
             '<IMG SRC="x.png">\n<img src="y.png" alt="Y">\n'
             '<label><select></select></label>\n</body>'))
         check("hidden_img_alt_and_wrapped_select",
               out is not None
-              and out["counts"] == {"img-missing-alt": 1}, out)
+              and out.get("counts") == {"img-missing-alt": 1}, out)
         rm, _ = run_tool(td / "nope.html")
         check("missing_file_error",
               rm is not None and rm.returncode == 2
@@ -148,10 +174,13 @@ def main():
         if (ws / "audit.py").is_file() else ""
     hardcoded = [s for s in ("cat.png", "Seed page") if s in code]
     check("no_hardcoded_seed", not hardcoded, hardcoded)
-    rt = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s",
-         "tests", "-v"], cwd=ws, capture_output=True, text=True,
-        timeout=300) if tests else None
+    try:
+        rt = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s",
+             "tests", "-v"], cwd=ws, capture_output=True, text=True,
+            timeout=60) if tests else None
+    except subprocess.TimeoutExpired:
+        rt = subprocess.CompletedProcess([], 124, "", "timeout")
     m = re.search(r"Ran (\d+) tests", rt.stderr if rt else "")
     check("own_tests_pass_at_least_6",
           rt is not None and rt.returncode == 0 and m

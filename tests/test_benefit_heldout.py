@@ -31,6 +31,7 @@ freeze = _load("benefit_heldout_freeze_test", "freeze.py")
 harness = _load("benefit_heldout_harness_test", "harness.py")
 aggregate = _load("benefit_heldout_aggregate_test", "aggregate.py")
 validate = _load("benefit_heldout_validate_test", "validate.py")
+campaign = _load("benefit_heldout_campaign_test", "campaign.py")
 
 
 def _score(task, workspace):
@@ -53,7 +54,7 @@ def test_freeze_manifest_matches_tree_and_pins_template():
 
 def test_protocol_is_held_out_with_launch_gate():
     protocol = freeze.PROTOCOL
-    assert protocol["version"] == 4  # v4: api budget + per-run ids
+    assert protocol["version"] == 5  # v5: honest-run audit fixes
     assert protocol["frozen_on"] == "2026-12-23"
     assert "overfitting" in protocol["held_out_rationale"]
     assert "DO NOT RUN" in protocol["launch_gate"]
@@ -77,7 +78,7 @@ def test_protocol_is_held_out_with_launch_gate():
     assert execution["max_total_tokens_per_run"] == 750000
     assert execution["max_attempts_per_slot"] == 3
     readme = (EVAL / "README.md").read_text()
-    assert "No campaign under this protocol has been run" in readme
+    assert "No primary campaign under this protocol" in readme
 
 
 def test_tasks_disjoint_from_tuned_and_skill_uncontaminated():
@@ -128,8 +129,20 @@ def test_scorers_fail_empty_seed_and_broken(tmp_path):
     (broken / "tests" / "test_x.py").write_text(
         "import unittest\nclass T(unittest.TestCase):\n"
         "    def test_x(self):\n        pass\n")
+    malformed = tmp_path / "malformed"
+    (malformed / "tests").mkdir(parents=True)
+    (malformed / "cron_next.py").write_text("print('[]')\n")
+    (malformed / "snapshot.py").write_text(
+        "import sys\nopen(sys.argv[3], 'w').write('[]')\n")
+    (malformed / "build_notes.py").write_text(
+        "import sys\nopen(sys.argv[2], 'w').write('[]')\n")
+    (malformed / "audit.py").write_text("print('[]')\n")
+    (malformed / "snapshot.json").write_text("[]")
+    (malformed / "tests" / "test_x.py").write_text(
+        "import unittest\nclass T(unittest.TestCase):\n"
+        "    def test_x(self):\n        pass\n")
     for task in freeze.registry()["tasks"]:
-        for workspace in (tmp_path, broken):
+        for workspace in (tmp_path, broken, malformed):
             code, result = _score(task, workspace)
             assert code == 1 and result["passed"] <= 1, \
                 (task["id"], workspace, result)
@@ -242,3 +255,99 @@ def test_publish_template_placeholders_not_results():
                    "benefit not demonstrated", "Completeness",
                    "never pooled"):
         assert needle in template, needle
+
+
+def test_hanging_agent_tool_scores_failed_not_scorer_crash(tmp_path):
+    # A tool that hangs is an agent defect: failed checks and
+    # exit 1, never a scorer crash that stops the campaign.
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "audit.py").write_text(
+        "import time\ntime.sleep(3600)\n")
+    (tmp_path / "tests" / "test_x.py").write_text(
+        "import unittest\nclass T(unittest.TestCase):\n"
+        "    def test_x(self):\n        pass\n")
+    task = [t for t in freeze.registry()["tasks"]
+            if t["id"] == "html-audit"][0]
+    code, result = _score(task, tmp_path)
+    assert code == 1
+    assert result["total"] == task["checks"]
+    assert result["passed"] <= 1
+
+
+def test_pilot_pin_separate_and_resume_identity_freeze_stop(tmp_path):
+    slot = freeze.schedule()[0]
+    pilot_cmd = campaign.harness_command(
+        tmp_path, slot, tmp_path / "a1", pilot=True)
+    primary_cmd = campaign.harness_command(
+        tmp_path, slot, tmp_path / "a2", pilot=False)
+    assert any(c.endswith("pilot-pin.json") for c in pilot_cmd)
+    assert any(c.endswith("campaign-pin.json")
+               for c in primary_cmd)
+    # API budget comes from the frozen protocol, not a copy.
+    assert campaign.MAX_API_ERROR_ATTEMPTS == freeze.PROTOCOL[
+        "execution"]["max_api_error_attempts_per_slot"] == 8
+    # Existing run under another freeze: stop, never pool/rerun.
+    attempt = campaign.slot_dir(tmp_path, slot) / "attempt-1"
+    attempt.mkdir(parents=True)
+    (attempt / "run.json").write_text(json.dumps(
+        {"slot": slot["slot"], "pilot": False,
+         "freeze_sha256": "0" * 64, "excluded_reason": None}))
+    status = campaign.slot_status(tmp_path, slot, 3)
+    assert status["status"] == "stop"
+    assert "freeze mismatch" in status["reason"]
+    # Copied run for another slot: stop too.
+    (attempt / "run.json").write_text(json.dumps(
+        {"slot": "cron-next/m/r9/a", "pilot": False,
+         "freeze_sha256": freeze.sha256(EVAL / "freeze.json"),
+         "excluded_reason": None}))
+    status = campaign.slot_status(tmp_path, slot, 3)
+    assert status["status"] == "stop"
+    assert "identity mismatch" in status["reason"]
+    # Scorer crash outranks api/cap exclusions.
+    assert harness.excluded_reason_for(
+        "api boom", "tokens", True, "scorer boom") == \
+        "scorer_error_stop_campaign"
+    assert harness.excluded_reason_for(
+        "api boom", None, False, None) == "api_error"
+
+
+def test_aggregate_totals_pilot_turn_limit_off_schedule():
+    runs = []
+    for rep in (1, 2):
+        for arm, tokens, wall in (("a", 1000, 10.0),
+                                  ("b", 4000, 25.0)):
+            run = _run(arm, rep, correct=(arm == "b"),
+                       tokens=tokens, wall=wall)
+            run["slot"] = (f"cron-next/gemini-3.1-flash-lite"
+                           f"/r{rep}/{arm}")
+            run["finished_without_turn_limit"] = arm == "b"
+            run["cap_hit"] = None
+            runs.append(run)
+    pilot = _run("b", "pilot", correct=True, pilot=True,
+                 tokens=5000, wall=30.0)
+    pilot["finished_without_turn_limit"] = True
+    pilot["cap_hit"] = None
+    runs.append(pilot)
+    extra = _run("b", 99, correct=True, tokens=1, wall=1.0)
+    extra["slot"] = "cron-next/gemini-3.1-flash-lite/r99/b"
+    extra["finished_without_turn_limit"] = True
+    extra["cap_hit"] = None
+    runs.append(extra)
+    result = aggregate.summarize(runs, schedule=freeze.schedule())
+    # Off-schedule extra is excluded and named, not pooled.
+    assert result["primary_n"] == 4
+    assert result["off_schedule_primary_slots_excluded"] == \
+        ["cron-next/gemini-3.1-flash-lite/r99/b"]
+    assert result["arms"]["a"]["total_tokens"] == 2000
+    assert result["arms"]["b"]["total_tokens"] == 8000
+    assert result["arms"]["b"]["total_wall_seconds"] == 50.0
+    assert result["arms"]["a"]["turn_limit_hits"] == 2
+    assert result["arms"]["b"]["turn_limit_hits"] == 0
+    assert result["pilot_arms"]["b"]["n"] == 1
+    assert result["pilot_arms"]["b"]["total_tokens"] == 5000
+    md = aggregate.markdown(result)
+    for needle in ("total tokens", "total wall s",
+                   "turn-limit hits", "Exploratory by task",
+                   "Pilot (excluded from primary)",
+                   "Paired defects difference"):
+        assert needle in md, needle

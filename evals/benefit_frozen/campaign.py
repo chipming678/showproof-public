@@ -8,7 +8,8 @@ aggregate. Default action is plan (no model calls); --run is the
 only action that calls a model, via harness.py per slot.
 
 Layout under --root CAMPAIGN_DIR:
-  campaign-pin.json                 treatment pin (first B run)
+  campaign-pin.json                 treatment pin (first primary B)
+  pilot-pin.json                    pilot-only pin (never primary)
   runs/<task>/<model>/r<rep>-<arm>/attempt-<n>/   primary attempts
   pilot/<task>/<model>/r<label>-<arm>/attempt-<n>/ pilot attempts
   aggregate.md / aggregate.json     written by --aggregate
@@ -41,6 +42,7 @@ scored, never rerun for cost.
 
 import argparse
 import importlib.util
+import os
 import json
 import statistics
 import subprocess
@@ -64,7 +66,9 @@ freeze = _load("benefit_freeze_campaign", "freeze.py")
 aggregate = _load("benefit_aggregate_campaign", "aggregate.py")
 
 STOP_REASONS = ("scorer_error_stop_campaign",)
-MAX_API_ERROR_ATTEMPTS = 8
+# Single source: the frozen protocol constant, not a copy here.
+MAX_API_ERROR_ATTEMPTS = freeze.PROTOCOL["execution"][
+    "max_api_error_attempts_per_slot"]
 
 # Slot-level backoff between attempts (seconds, indexed by the
 # attempt about to start minus 2). In-call retry in harness.py
@@ -152,10 +156,65 @@ def read_run(attempt):
         return None
 
 
+def atomic_write_text(path, text):
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def current_freeze_sha256():
+    return freeze.sha256(HERE / "freeze.json")
+
+
+def run_mismatch(slot, run, pilot=False):
+    """Why an on-disk run must not count for this slot, or None.
+
+    Resume must never pool a run from another slot, another
+    freeze version, or a copied/misplaced run.json: that stops
+    the campaign (fresh root), it is not silently skipped or
+    rerun over. A non-excluded run must carry the current
+    freeze hash; excluded attempts from an older freeze also
+    stop, so their budget cannot carry into a new protocol.
+    """
+    if not run:
+        return None
+    if run.get("slot") != slot["slot"]:
+        return (f"run identity mismatch: {run.get('slot')!r} "
+                f"is not slot {slot['slot']!r}; use a fresh root")
+    for key in ("task", "arm", "model"):
+        if key in run and run[key] != slot[key]:
+            return (f"run identity mismatch on {key}: "
+                    f"{run[key]!r} != {slot[key]!r}; fresh root")
+    if "replicate" in run and str(run["replicate"]) != str(
+            slot["replicate"]):
+        return ("run identity mismatch on replicate: "
+                f"{run['replicate']!r} != {slot['replicate']!r}")
+    if bool(run.get("pilot")) != pilot:
+        return "run identity mismatch on pilot flag; fresh root"
+    recorded = run.get("freeze_sha256")
+    if recorded is not None and recorded != current_freeze_sha256():
+        return ("freeze mismatch: existing run was recorded "
+                "under a different freeze manifest; runs are "
+                "not resumable or poolable across freezes, "
+                "use a fresh root")
+    if not run.get("excluded_reason") and recorded is None:
+        return ("run identity mismatch: non-excluded run has "
+                "no freeze_sha256; use a fresh root")
+    return None
+
+
 def slot_status(root, slot, max_attempts, pilot=False):
     """done / rerun / exhausted / stop, from attempt dirs on disk."""
     attempts = attempt_dirs(root, slot, pilot)
     runs = [(a, read_run(a)) for a in attempts]
+    for attempt, run in runs:
+        mismatch = run_mismatch(slot, run, pilot)
+        if mismatch:
+            return {"slot": slot["slot"], "status": "stop",
+                    "reason": mismatch,
+                    "attempts": len(attempts),
+                    "next_attempt": None}
     for attempt, run in runs:
         if run and run.get("excluded_reason") in STOP_REASONS:
             return {"slot": slot["slot"], "status": "stop",
@@ -283,11 +342,16 @@ def estimate(pilot_runs, slots, workers=1):
 def harness_command(root, slot, attempt, pilot=False,
                     max_total_tokens=None, max_wall_seconds=None,
                     credential_helper=None, credentials=None):
+    # Pilot pins separately: a pilot B run must not create the
+    # primary treatment pin, or any skill edit between pilot
+    # and primary would poison the campaign root (and a fresh
+    # root would need a new pilot, which would pin again).
+    pin_name = "pilot-pin.json" if pilot else "campaign-pin.json"
     cmd = [sys.executable, str(HERE / "harness.py"),
            "--task", slot["task"], "--arm", slot["arm"],
            "--model", slot["model"],
            "--replicate", str(slot["replicate"]),
-           "--campaign-pin", str(Path(root) / "campaign-pin.json"),
+           "--campaign-pin", str(Path(root) / pin_name),
            "--out", str(attempt)]
     if pilot:
         cmd.append("--pilot")
@@ -318,6 +382,14 @@ def run_slot(root, slot, max_attempts, pilot=False, stop=None,
         if status["attempts"] and retry_delays:
             delay = retry_delays[min(status["attempts"] - 1,
                                      len(retry_delays) - 1)]
+            # Resume after a long pause (quota reset, next day)
+            # has already waited: do not sleep again.
+            existing = attempt_dirs(root, slot, pilot)
+            if existing:
+                age = time.time() - max(
+                    a.stat().st_mtime for a in existing)
+                if age >= delay:
+                    delay = 0
             if delay:
                 print(f"{slot['slot']}: backing off {delay:g}s "
                       f"before attempt-{status['next_attempt']}",
@@ -352,15 +424,16 @@ def run_slot(root, slot, max_attempts, pilot=False, stop=None,
             # Leave a marker so resume counts this attempt and the
             # aggregator records the exclusion.
             attempt.mkdir(parents=True, exist_ok=True)
-            (attempt / "run.json").write_text(json.dumps({
+            atomic_write_text(attempt / "run.json", json.dumps({
                 "task": slot["task"], "arm": slot["arm"],
                 "model": slot["model"],
                 "replicate": str(slot["replicate"]),
                 "pilot": pilot, "slot": slot["slot"],
+                "freeze_sha256": current_freeze_sha256(),
                 "excluded_reason": "harness_crash",
                 "harness_returncode": returncode,
                 "error": output.strip()[-2000:],
-            }, indent=2) + "\n", encoding="utf-8")
+            }, indent=2) + "\n")
         print(f"{slot['slot']} attempt-{status['next_attempt']}: "
               f"rc={returncode}", flush=True)
 
@@ -382,6 +455,8 @@ def missing_pilot_models(root, slots):
             run = read_run(path.parent)
             if (run and run.get("pilot")
                     and not run.get("excluded_reason")
+                    and run.get("freeze_sha256")
+                    == current_freeze_sha256()
                     and run.get("turns_used", 0) >= 1):
                 done.add(run.get("model"))
     return [m for m in wanted if m not in done]
@@ -416,10 +491,10 @@ def aggregate_campaign(root):
                                 str(Path(root) / "pilot")])
     result = aggregate.summarize(runs, schedule=freeze.schedule())
     Path(root).mkdir(parents=True, exist_ok=True)
-    (Path(root) / "aggregate.md").write_text(
-        aggregate.markdown(result), encoding="utf-8")
-    (Path(root) / "aggregate.json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    atomic_write_text(Path(root) / "aggregate.md",
+                      aggregate.markdown(result))
+    atomic_write_text(Path(root) / "aggregate.json",
+                      json.dumps(result, indent=2) + "\n")
     return result
 
 
@@ -465,8 +540,15 @@ def main():
             and not args.pilot:
         raise SystemExit("cap overrides are pilot-only; primary "
                          "caps are frozen (see freeze.py)")
-    max_attempts = args.max_attempts or freeze.PROTOCOL[
-        "execution"]["max_attempts_per_slot"]
+    frozen_attempts = freeze.PROTOCOL["execution"][
+        "max_attempts_per_slot"]
+    if args.max_attempts is not None and (
+            args.max_attempts < frozen_attempts):
+        raise SystemExit(
+            f"--max-attempts must be >= the frozen "
+            f"{frozen_attempts} (it may only be raised to resume "
+            "exhausted slots, never lowered to truncate a slot)")
+    max_attempts = args.max_attempts or frozen_attempts
     slots = filter_slots(freeze.schedule(), args.task, args.model,
                          args.arm)
     if args.pilot:

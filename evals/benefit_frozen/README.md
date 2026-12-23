@@ -81,7 +81,16 @@ campaign starts in a fresh root. Freeze version 4
 shell commands writing `__pycache__` into the locked tree
 (`PYTHONDONTWRITEBYTECODE=1`), a false tamper report the
 held-out pilot caught on a root runner; protocol constants
-unchanged.
+unchanged. Freeze version 5 added the API-error attempt
+budget (8, separate from the 3 non-API attempts) and per-run
+failed check IDs in the aggregate. Freeze version 6 syncs
+the shared harness/campaign/aggregate with the held-out
+honest-run audit: pilot pin separate from the primary pin,
+resume stops on slot-identity/freeze mismatch in existing
+runs, atomic `run.json`, aggregate totals/pilot/exploratory
+sections and off-schedule exclusion. Tasks, models, caps,
+endpoints, and the decision rule are unchanged through v6;
+no v3-v5 primary campaign has been run.
 
 ## Design
 
@@ -122,8 +131,9 @@ unchanged.
   are exploratory and cannot rescue a failed primary.
 - **Exclusions:** API error, all-credentials 429, or harness crash
   before a final answer excludes the attempt; it is recorded and
-  the slot reruns fresh into a new attempt dir, up to 3 attempts
-  per slot. An empty/abnormal reply (no candidate, prompt block,
+  the slot reruns fresh into a new attempt dir, up to 3 non-API
+  attempts per slot (API-error attempts have their own budget
+  of 8 and do not exhaust the slot). An empty/abnormal reply (no candidate, prompt block,
   non-STOP finish such as MAX_TOKENS/SAFETY, or empty text) is an
   API error, never a delivered final answer — in the v2 campaign
   exactly that misclassification scored 31 empty
@@ -229,15 +239,20 @@ worker. `--task`/`--model`/`--arm` (repeatable) carve out whole
 cells instead or as well, e.g. one worker per task.
 
 **Resume/exclusions.** Re-running `--run` resumes: a slot with a
-non-excluded primary `run.json` is done and skipped; excluded or
+non-excluded primary `run.json` whose slot identity and freeze
+hash match this freeze is done and skipped; excluded or
 incomplete attempts stay on disk and the slot reruns fresh into
 the next `attempt-<n>` dir (never overwriting an attempt), up to
-3 attempts, then the slot is reported exhausted and shows as
-missing in the aggregate completeness line. A scorer error,
-freeze mismatch, or pin mismatch stops the campaign before new
-model calls. The aggregator counts one primary run per slot
-(duplicates are warned about and ignored), lists excluded
-attempts, and reports schedule completeness (done/96 + missing).
+3 non-API + 8 API-error attempts, then the slot is reported
+exhausted and shows as missing in the aggregate completeness
+line. A scorer error, an identity/freeze mismatch in existing
+runs (fresh root; never pool across freezes), or a pin mismatch
+stops the campaign before new model calls. Pilot B runs pin to
+`pilot-pin.json` only and never create the primary pin. The
+aggregator counts one primary run per slot (duplicates are
+warned about and ignored; off-schedule runs are excluded from
+the analysis and named), lists excluded attempts, and reports
+schedule completeness (done/96 + missing).
 
 **Pilot + estimate.** Pilot runs are plumbing checks (harness,
 guard, scorer, receipt extraction, locked-input hashing) and the

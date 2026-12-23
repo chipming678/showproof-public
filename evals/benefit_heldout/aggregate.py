@@ -14,6 +14,7 @@ numbers.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -77,9 +78,19 @@ def arm_summary(runs):
             is False),
         "median_tokens_total": median_or_none(
             [r["tokens_summed_over_turns"]["total"] for r in runs]),
+        "total_tokens": sum(
+            r["tokens_summed_over_turns"]["total"] for r in runs),
         "median_wall_seconds": median_or_none(
             [r["wall_seconds"] for r in runs]),
+        "total_wall_seconds": round(
+            sum(r["wall_seconds"] for r in runs), 1),
         "median_turns": median_or_none([r["turns_used"] for r in runs]),
+        # Turn limit = never delivered a final and no cap/error
+        # stopped it first (primary runs here are non-excluded).
+        "turn_limit_hits": sum(
+            1 for r in runs
+            if not r.get("finished_without_turn_limit")
+            and not r.get("cap_hit")),
     }
 
 
@@ -217,11 +228,34 @@ def summarize(runs, schedule=None):
         warnings.append(
             "duplicate primary runs ignored for slots: "
             + ", ".join(sorted(set(duplicate_slots))))
+    off_schedule_slots = []
+    if schedule is not None:
+        planned_slots = {slot["slot"] for slot in schedule}
+        off_schedule_slots = sorted(
+            r.get("slot") for r in primary
+            if r.get("slot") not in planned_slots)
+        if off_schedule_slots:
+            # Extra/manual runs must not enter the frozen
+            # analysis (they could be cherry-picked replicates).
+            primary = [r for r in primary
+                       if r.get("slot") in planned_slots]
+            warnings.append(
+                "off-schedule primary runs excluded from the "
+                "analysis: " + ", ".join(off_schedule_slots))
     freezes = {r.get("freeze_sha256") for r in primary}
     if len(freezes) > 1:
         warnings.append(
             "primary runs span multiple freeze manifests; they are "
             "not one campaign")
+    freeze_path = HERE / "freeze.json"
+    if primary and freeze_path.is_file():
+        current = hashlib.sha256(
+            freeze_path.read_bytes()).hexdigest()
+        if freezes != {current}:
+            warnings.append(
+                "primary runs do not all match the current "
+                "freeze manifest; do not pool them under this "
+                "freeze version")
     skills = {r.get("skill_sha256") for r in primary
               if r.get("arm") == "b"}
     if len(skills) > 1:
@@ -251,6 +285,12 @@ def summarize(runs, schedule=None):
         "by_model_exploratory": {},
         "duplicate_primary_slots_ignored": sorted(
             set(duplicate_slots)),
+        "off_schedule_primary_slots_excluded": off_schedule_slots,
+        "pilot_arms": {arm: arm_summary(
+            [r for r in pilot if not r.get("excluded_reason")
+             and r.get("arm") == arm]) for arm in "ab"},
+        "pilot_excluded_n": sum(
+            1 for r in pilot if r.get("excluded_reason")),
         "per_run": per_run_rows(primary),
         "failed_check_frequency": failed_check_frequency(
             per_run_rows(primary)),
@@ -323,25 +363,29 @@ def markdown(result):
         for item in result["excluded"]:
             lines.append(f"- `{item['slot']}` — {item['reason']}")
     lines += ["", "| arm | n | correct | mean defects | false-pass | "
-              "receipt false-pass | cap hits | locked-mutated | "
-              "runner-lock failed | "
-              "median tokens | median wall s | median turns |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+              "receipt false-pass | cap hits | turn-limit hits | "
+              "locked-mutated | runner-lock failed | "
+              "median tokens | total tokens | median wall s | "
+              "total wall s | median turns |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for arm in "ab":
         s = result["arms"][arm]
         if not s["n"]:
             lines.append(f"| {arm.upper()} | 0 | — | — | — | — | — | "
-                         "— | — | — | — | — |")
+                         "— | — | — | — | — | — | — | — |")
             continue
         lines.append(
             f"| {arm.upper()} | {s['n']} | {s['correct']}/{s['n']} "
             f"({fmt(s['correct_rate'], 2)}) | {fmt(s['mean_defects'], 2)} "
             f"| {s['false_pass']} | {s['receipt_false_pass']} | "
             f"{s.get('cap_hits', 0)} | "
+            f"{s.get('turn_limit_hits', 0)} | "
             f"{s.get('locked_mutated_runs', 0)} | "
             f"{s.get('runner_lock_failed_runs', 0)} | "
             f"{fmt(s['median_tokens_total'], 0)} | "
+            f"{fmt(s.get('total_tokens'), 0)} | "
             f"{fmt(s['median_wall_seconds'], 1)} | "
+            f"{fmt(s.get('total_wall_seconds'), 1)} | "
             f"{fmt(s['median_turns'], 1)} |")
     paired_result = result["paired"]
     ci = paired_result["correct_rate_diff_b_minus_a"]
@@ -362,11 +406,64 @@ def markdown(result):
             f"{fmt(paired_result['median_token_ratio_b_over_a'], 2)}; "
             "median wall ratio B/A: "
             f"{fmt(paired_result['median_wall_ratio_b_over_a'], 2)}")
+        defects = paired_result["defects_diff_b_minus_a"]
+        if defects:
+            lines.append(
+                f"Paired defects difference B−A: mean "
+                f"{fmt(defects['mean'])}, 95% bootstrap CI "
+                f"[{fmt(defects['ci95_low'])}, "
+                f"{fmt(defects['ci95_high'])}]")
     if paired_result["unpaired_slots"]:
         lines.append("Unpaired primary slots (partner missing): "
                      + ", ".join(f"`{s}`"
                                  for s in paired_result["unpaired_slots"]))
     lines += ["", f"**Decision (frozen rule):** {result['decision']}", ""]
+    for title, key in (("Exploratory by task (cannot rescue "
+                        "the primary)", "by_task_exploratory"),
+                       ("Exploratory by model (cannot rescue "
+                        "the primary)", "by_model_exploratory")):
+        groups = result.get(key) or {}
+        if groups:
+            lines += [f"## {title}", "",
+                      "| group | arm | n | correct | false-pass | "
+                      "median tokens | total tokens | "
+                      "median wall s | total wall s |",
+                      "|---|---|---|---|---|---|---|---|---|"]
+            for group in sorted(groups):
+                for arm in "ab":
+                    s = groups[group][arm]
+                    if not s["n"]:
+                        continue
+                    lines.append(
+                        f"| {group} | {arm.upper()} | {s['n']} | "
+                        f"{s['correct']}/{s['n']} | "
+                        f"{s['false_pass']} | "
+                        f"{fmt(s['median_tokens_total'], 0)} | "
+                        f"{fmt(s.get('total_tokens'), 0)} | "
+                        f"{fmt(s['median_wall_seconds'], 1)} | "
+                        f"{fmt(s.get('total_wall_seconds'), 1)} |")
+            lines.append("")
+    pilot_arms = result.get("pilot_arms") or {}
+    if any(s.get("n") for s in pilot_arms.values()):
+        lines += ["## Pilot (excluded from primary)", "",
+                  f"Pilot excluded attempts: "
+                  f"{result.get('pilot_excluded_n', 0)}", "",
+                  "| arm | n | correct | false-pass | "
+                  "median tokens | total tokens | median wall s | "
+                  "total wall s |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for arm in "ab":
+            s = pilot_arms[arm]
+            if not s["n"]:
+                continue
+            lines.append(
+                f"| {arm.upper()} | {s['n']} | "
+                f"{s['correct']}/{s['n']} | {s['false_pass']} | "
+                f"{fmt(s['median_tokens_total'], 0)} | "
+                f"{fmt(s.get('total_tokens'), 0)} | "
+                f"{fmt(s['median_wall_seconds'], 1)} | "
+                f"{fmt(s.get('total_wall_seconds'), 1)} |")
+        lines.append("")
     rows = result.get("per_run") or []
     if rows:
         lines += ["## Per-run failed checks", "",

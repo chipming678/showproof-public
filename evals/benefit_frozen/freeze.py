@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 5,
+    "version": 6,
     "version_note": "v3 (2026-12-23, after the v2 campaign) "
                     "combines two fixes frozen together: "
                     "empty/abnormal model replies are API "
@@ -61,7 +61,18 @@ PROTOCOL = {
                     "publishes per-run failed check IDs so "
                     "false-pass causes are auditable from the "
                     "report alone. Tasks, models, caps and "
-                    "decision rule unchanged.",
+                    "decision rule unchanged. "
+                    "v6 (2026-12-23, before any v5 primary run): "
+                    "shared harness/campaign/aggregate synced "
+                    "with the held-out honest-run audit (pilot "
+                    "pin separate from primary pin, resume stops "
+                    "on slot-identity/freeze mismatch, atomic "
+                    "run.json, API-error budget read from this "
+                    "protocol, aggregate totals/pilot/exploratory "
+                    "and off-schedule exclusion, scorer error "
+                    "outranks api exclusion). Tasks, models, "
+                    "caps, endpoints and decision rule unchanged; "
+                    "no v5 primary runs exist to pool.",
     "frozen_on": "2026-12-23",
     "arms": {
         "a": "task only; no showproof mention, no skill text",
@@ -155,10 +166,16 @@ PROTOCOL = {
                     "--task/--model/--arm filters can also carve "
                     "out whole cells for a worker",
         "resume": "campaign.py skips slots with a non-excluded "
-                  "primary run.json, reruns excluded/incomplete "
-                  "slots into a fresh attempt-N dir (never "
-                  "overwrites an attempt), and stops the campaign "
-                  "on a scorer error or freeze/pin mismatch",
+                  "primary run.json whose slot identity and "
+                  "freeze_sha256 match this freeze, reruns "
+                  "excluded/incomplete slots into a fresh "
+                  "attempt-N dir (never overwrites an attempt; "
+                  "run.json is written atomically), and stops "
+                  "the campaign on a scorer error, an identity/"
+                  "freeze mismatch in existing runs (fresh root; "
+                  "never pool across freezes), or a pin mismatch. "
+                  "Pilot runs pin separately (pilot-pin.json) and "
+                  "never create the primary campaign pin",
         "aggregate": "python3 evals/benefit_frozen/campaign.py "
                      "--root CAMPAIGN_DIR --aggregate",
         "estimate": "pilot runs (excluded from primary) feed "

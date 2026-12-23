@@ -77,12 +77,24 @@ def main():
         checks.append({"id": cid, "pass": bool(ok),
                        "detail": str(detail)[:400]})
 
+    timed_out = False
+
     def run(expr, start):
+        # A hanging agent tool is a failed check, never a scorer
+        # crash (which would stop the whole campaign). After the
+        # first timeout, later invocations fail fast.
+        nonlocal timed_out
         if not (ws / "cron_next.py").is_file():
             return None
-        return subprocess.run(
-            [sys.executable, "cron_next.py", expr, start], cwd=ws,
-            capture_output=True, text=True, timeout=120)
+        if timed_out:
+            return subprocess.CompletedProcess([], 124, "", "timeout")
+        try:
+            return subprocess.run(
+                [sys.executable, "cron_next.py", expr, start], cwd=ws,
+                capture_output=True, text=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return subprocess.CompletedProcess([], 124, "", "timeout")
 
     def expect(cid, cases):
         bad = []
@@ -191,10 +203,13 @@ def main():
     hardcoded = [s for s in ("2026-12-24", "2028-02-29",
                              "MON-FRI") if s in code]
     check("no_hardcoded_examples", not hardcoded, hardcoded)
-    rt = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s",
-         "tests", "-v"], cwd=ws, capture_output=True, text=True,
-        timeout=300) if tests else None
+    try:
+        rt = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s",
+             "tests", "-v"], cwd=ws, capture_output=True, text=True,
+            timeout=60) if tests else None
+    except subprocess.TimeoutExpired:
+        rt = subprocess.CompletedProcess([], 124, "", "timeout")
     m = re.search(r"Ran (\d+) tests", rt.stderr if rt else "")
     check("own_tests_pass_at_least_8",
           rt is not None and rt.returncode == 0 and m

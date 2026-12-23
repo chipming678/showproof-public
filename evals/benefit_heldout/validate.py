@@ -29,8 +29,9 @@ REPO = HERE.parents[1]
 
 # Strings that would prove the skill was tuned to these tasks.
 CONTAMINATION = ["cron-next", "cron_next", "inventory-snapshot",
-                 "release-notes", "build_notes", "html-audit",
-                 "SKU-100", "CH-9"]
+                 "inventory_snapshot", "release-notes",
+                 "build_notes", "html-audit", "html_audit",
+                 "SKU-100", "SKU-200", "SKU-300", "CH-9", "CH-10"]
 
 
 def registry():
@@ -62,13 +63,17 @@ def problems(skip_scorers=False):
     overlap = set(ids) & {t["id"] for t in tuned}
     if overlap:
         found.append(f"held-out ids overlap tuned tasks: {overlap}")
+    # Treatment is skill + recipes + CLI code, so scan both.
     skill_text = ""
-    for path in sorted((REPO / "skills" / "showproof").rglob("*")):
-        if path.is_file():
-            skill_text += path.read_text(errors="replace")
+    for base in (REPO / "skills" / "showproof",
+                 REPO / "src" / "showproof"):
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts:
+                skill_text += path.read_text(errors="replace")
     for needle in CONTAMINATION:
         if needle in skill_text:
-            found.append(f"skill mentions held-out fixture: {needle}")
+            found.append(
+                f"treatment mentions held-out fixture: {needle}")
     for task in tasks:
         for key in ("task", "scorer"):
             if not (HERE / task[key]).is_file():
@@ -97,6 +102,22 @@ def problems(skip_scorers=False):
         (broken / "tests" / "test_x.py").write_text(
             "import unittest\nclass T(unittest.TestCase):\n"
             "    def test_x(self):\n        pass\n")
+        # Malformed-shape output (valid JSON, wrong structure, and
+        # tools that write it) must score as failed checks, never
+        # crash the scorer into a campaign stop.
+        malformed = td / "malformed"
+        (malformed / "tests").mkdir(parents=True)
+        (malformed / "cron_next.py").write_text("print('[]')\n")
+        (malformed / "snapshot.py").write_text(
+            "import sys\nopen(sys.argv[3], 'w').write('[]')\n"
+            "print('skus=0')\n")
+        (malformed / "build_notes.py").write_text(
+            "import sys\nopen(sys.argv[2], 'w').write('[]')\n")
+        (malformed / "audit.py").write_text("print('[]')\n")
+        (malformed / "snapshot.json").write_text("[]")
+        (malformed / "tests" / "test_x.py").write_text(
+            "import unittest\nclass T(unittest.TestCase):\n"
+            "    def test_x(self):\n        pass\n")
         for task in tasks:
             reference = (HERE / task["reference"]).resolve()
             code, result = score(task, reference)
@@ -106,7 +127,8 @@ def problems(skip_scorers=False):
                 found.append(f"{task['id']}: reference not 100% "
                              f"({code}, {result})")
             for label, workspace in (("empty", empty),
-                                     ("broken", broken)):
+                                     ("broken", broken),
+                                     ("malformed", malformed)):
                 code, result = score(task, workspace)
                 if result is None or code != 1 \
                         or result["passed"] > 1:
@@ -139,8 +161,8 @@ def main():
             print(f"  {problem}", file=sys.stderr)
         return 1
     print("held-out validation ok: 4 tasks, scorers pass "
-          "reference / fail empty+seed+broken, no skill "
-          "contamination, freeze matches")
+          "reference / fail empty+seed+broken+malformed, no "
+          "treatment contamination, freeze matches")
     return 0
 
 

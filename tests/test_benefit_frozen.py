@@ -309,6 +309,7 @@ def test_resume_status_done_excluded_incomplete_exhausted_stop(tmp_path):
     done_slot = freeze.schedule()[1]
     _write_attempt(tmp_path, done_slot, 1,
                    {"slot": done_slot["slot"], "pilot": False,
+                    "freeze_sha256": freeze.sha256(EVAL / "freeze.json"),
                     "excluded_reason": None})
     assert campaign.slot_status(tmp_path, done_slot, 3)["status"] == \
         "done"
@@ -331,6 +332,7 @@ def test_run_slot_resumes_excluded_then_done_and_refusal_stops(tmp_path):
         excluded = "api_error" if len(calls) == 1 else None
         (out / "run.json").write_text(json.dumps(
             {"slot": slot["slot"], "pilot": False,
+             "freeze_sha256": freeze.sha256(EVAL / "freeze.json"),
              "excluded_reason": excluded}))
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
@@ -365,6 +367,7 @@ def test_run_slot_resumes_excluded_then_done_and_refusal_stops(tmp_path):
         out.mkdir(parents=True, exist_ok=True)
         (out / "run.json").write_text(json.dumps(
             {"slot": third["slot"], "pilot": False,
+             "freeze_sha256": freeze.sha256(EVAL / "freeze.json"),
              "excluded_reason": None}))
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
@@ -406,7 +409,7 @@ def test_estimate_from_pilot_medians_fallback_and_censoring():
 def test_caps_frozen_for_primary_pilot_may_lower():
     execution = freeze.PROTOCOL["execution"]
     # v3: empty-reply API errors + runner-enforced locks; v4: pycache
-    assert freeze.PROTOCOL["version"] == 5  # v5: api budget + per-run ids
+    assert freeze.PROTOCOL["version"] == 6  # v6: honest-run audit sync
     assert execution["max_total_tokens_per_run"] == 750000
     assert execution["max_wall_seconds_per_run"] == 1800
     assert execution["max_attempts_per_slot"] == 3
@@ -654,6 +657,7 @@ def test_run_slot_backs_off_between_attempts(tmp_path):
         excluded = "api_error" if len(calls) < 3 else None
         (out / "run.json").write_text(json.dumps(
             {"slot": slot["slot"], "pilot": False,
+             "freeze_sha256": freeze.sha256(EVAL / "freeze.json"),
              "excluded_reason": excluded}))
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
@@ -676,6 +680,7 @@ def test_missing_pilot_models_gate(tmp_path):
     attempt.mkdir(parents=True)
     (attempt / "run.json").write_text(json.dumps(
         {"model": lite["model"], "pilot": True,
+         "freeze_sha256": freeze.sha256(EVAL / "freeze.json"),
          "excluded_reason": None, "turns_used": 3}))
     assert campaign.missing_pilot_models(tmp_path, slots) == \
         ["gemini-3.5-flash"]
@@ -689,14 +694,16 @@ def test_api_error_attempts_do_not_exhaust_slot(tmp_path):
         attempt = base / f"attempt-{n}"
         attempt.mkdir(parents=True)
         (attempt / "run.json").write_text(json.dumps(
-            {"excluded_reason": "api_error", "pilot": False}))
+            {"slot": slot["slot"],
+             "excluded_reason": "api_error", "pilot": False}))
     status = campaign.slot_status(tmp_path, slot, 3)
     assert status["status"] == "rerun", status
     for n in range(6, 9):  # reach the api budget of 8
         attempt = base / f"attempt-{n}"
         attempt.mkdir(parents=True)
         (attempt / "run.json").write_text(json.dumps(
-            {"excluded_reason": "api_error", "pilot": False}))
+            {"slot": slot["slot"],
+             "excluded_reason": "api_error", "pilot": False}))
     assert campaign.slot_status(tmp_path, slot, 3)["status"] \
         == "exhausted"
 

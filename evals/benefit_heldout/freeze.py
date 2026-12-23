@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 4,
+    "version": 5,
     "version_note": "v2 (2026-12-23, before any model call): "
         "refreeze after the harness/skill merge landed, as the "
         "v1 launch gate required. The harness/campaign/aggregate "
@@ -57,7 +57,23 @@ PROTOCOL = {
         "campaign/aggregate copies gain the API-error attempt "
         "budget (8, does not exhaust a slot) and per-run "
         "failed check ID publishing; tasks, seeds, scorers, "
-        "models, caps and decision rule unchanged.",
+        "models, caps and decision rule unchanged. "
+        "v5 (2026-12-23, before any primary run): honest-run "
+        "audit fixes only -- a hanging or malformed-shape agent "
+        "tool scores as failed checks, never a scorer crash/"
+        "campaign stop (validate.py now proves malformed shape; "
+        "contamination scan covers skill+recipes+CLI); pilot "
+        "runs pin separately and cannot poison the primary pin; "
+        "resume stops on slot-identity/freeze mismatch in "
+        "existing runs instead of pooling across freezes; "
+        "run.json writes are atomic; the API-error budget is "
+        "read from this protocol; aggregate publishes total "
+        "tokens/wall, turn-limit hits, pilot and exploratory "
+        "sections, and excludes off-schedule runs. Tasks, "
+        "seeds, check IDs/counts, models, caps, endpoints and "
+        "the decision rule are unchanged; no primary runs "
+        "exist to pool, and any v4 pilot root is discarded "
+        "(pilot gate requires the current freeze hash).",
     "frozen_on": "2026-12-23",
     "held_out_rationale": "The 2026-12-22 campaign tasks "
         "(messy-reconcile, backup, code-fix, document in "
@@ -173,10 +189,16 @@ PROTOCOL = {
                     "--task/--model/--arm filters can also carve "
                     "out whole cells for a worker",
         "resume": "campaign.py skips slots with a non-excluded "
-                  "primary run.json, reruns excluded/incomplete "
-                  "slots into a fresh attempt-N dir (never "
-                  "overwrites an attempt), and stops the campaign "
-                  "on a scorer error or freeze/pin mismatch",
+                  "primary run.json whose slot identity and "
+                  "freeze_sha256 match this freeze, reruns "
+                  "excluded/incomplete slots into a fresh "
+                  "attempt-N dir (never overwrites an attempt; "
+                  "run.json is written atomically), and stops "
+                  "the campaign on a scorer error, an identity/"
+                  "freeze mismatch in existing runs (fresh root; "
+                  "never pool across freezes), or a pin mismatch. "
+                  "Pilot runs pin separately (pilot-pin.json) and "
+                  "never create the primary campaign pin",
         "aggregate": "python3 evals/benefit_heldout/campaign.py "
                      "--root CAMPAIGN_DIR --aggregate",
         "estimate": "pilot runs (excluded from primary) feed "
@@ -207,8 +229,10 @@ PROTOCOL = {
     "scoring": "deterministic hidden checks only, no LLM judge; "
                "scorers validated 100% on reference/, near-zero "
                "on an empty workspace, not-correct on seed-only, "
-               "and crash-free on a broken-tool workspace "
-               "(validate.py) before freezing",
+               "and crash-free on broken-tool and malformed-"
+               "shape workspaces (validate.py) before freezing; "
+               "a hanging agent tool times out as failed checks, "
+               "never as a scorer crash",
     "publish": "results-template.md is "
                "pinned in this freeze; the results doc must be "
                "published from it whatever the outcome, with "

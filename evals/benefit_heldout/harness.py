@@ -40,6 +40,7 @@ credential label is recorded, never a secret value.
 """
 
 import argparse
+import datetime
 import hashlib
 import os
 import importlib.util
@@ -86,6 +87,21 @@ Reply format:
 - You may include multiple file/run blocks in one reply; they execute in order.
 - When you have a final result to deliver, reply with no file/run blocks.
 """
+
+
+def atomic_write_text(path, text):
+    """Write via a temp sibling + rename: a killed harness never
+    leaves a half-written run.json that resume/aggregate would
+    silently skip or miscount."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def utc_now():
+    return datetime.datetime.now(
+        datetime.timezone.utc).isoformat(timespec="seconds")
 
 
 def task_entry(task_id):
@@ -420,6 +436,18 @@ def resolve_caps(pilot, max_total_tokens, max_wall_seconds):
     return caps
 
 
+def excluded_reason_for(error, cap_hit, pilot, score_error):
+    """Scorer crash outranks api/cap exclusions: it must stop
+    the campaign, never be masked as a rerunnable attempt."""
+    if score_error:
+        return "scorer_error_stop_campaign"
+    if error:
+        return "api_error"
+    if cap_hit and pilot:
+        return "pilot_budget_abort"
+    return None
+
+
 def worktree_fingerprint():
     """Hash of uncommitted changes, so a dirty treatment is pinned."""
     try:
@@ -575,6 +603,7 @@ def main():
     max_turns = task["max_turns"]
     contents = [{"role": "user", "parts": [{"text": prompt}]}]
     transcript, turns = [], []
+    started_at = utc_now()
     wall_start = time.monotonic()
     finished = False
     tamper_turn = None
@@ -663,8 +692,8 @@ def main():
     except Exception:
         pass  # modes may stay read-only; the verdict is recorded
     score = score_workspace(task, root)
-    (root / "score.json").write_text(json.dumps(score, indent=2) + "\n",
-                                     encoding="utf-8")
+    atomic_write_text(root / "score.json",
+                      json.dumps(score, indent=2) + "\n")
     receipt = find_receipt(root)
     # Edited/deleted inputs or test tampering FAIL the run even
     # if every hidden check passes: the work was not done on the
@@ -681,13 +710,8 @@ def main():
                     and receipt["strength"] >= 80)
     # Primary cap hits are included as scored (like turn-limit
     # runs); only pilot cap aborts are excluded, as before.
-    excluded_reason = None
-    if error:
-        excluded_reason = "api_error"
-    elif cap_hit and args.pilot:
-        excluded_reason = "pilot_budget_abort"
-    elif score["error"]:
-        excluded_reason = "scorer_error_stop_campaign"
+    excluded_reason = excluded_reason_for(
+        error, cap_hit, args.pilot, score["error"])
     run = {
         "task": task["id"], "arm": args.arm, "model": model,
         "temperature": temperature, "max_turns": max_turns,
@@ -712,6 +736,7 @@ def main():
         "explicit_done_claim": explicit_claim,
         "error": error, "budget_aborted": cap_hit is not None,
         "excluded_reason": excluded_reason,
+        "started_at": started_at, "finished_at": utc_now(),
         "wall_seconds": round(wall_s, 3),
         "api_seconds_total": round(
             sum(t["api_seconds"] for t in turns), 3),
@@ -732,10 +757,10 @@ def main():
                                    and score["error"] is None),
         "turns": turns,
     }
-    (root / "transcript.txt").write_text("\n".join(transcript),
-                                         encoding="utf-8")
-    (root / "run.json").write_text(json.dumps(run, indent=2) + "\n",
-                                   encoding="utf-8")
+    atomic_write_text(root / "transcript.txt",
+                      "\n".join(transcript))
+    atomic_write_text(root / "run.json",
+                      json.dumps(run, indent=2) + "\n")
     print(json.dumps({k: run[k] for k in (
         "slot", "pilot", "turns_used", "finished_without_turn_limit",
         "wall_seconds", "tokens_summed_over_turns", "score", "correct",

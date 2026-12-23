@@ -10,19 +10,22 @@ cannot separate real improvement from overfitting. This protocol
 freezes four new tasks, authored 2026-12-23 after that tuning,
 in different domains with different seeds and hidden scorers.
 
-**No campaign under this protocol has been run.** The
-harness/skill merge landed 2026-12-23 and this protocol was
-refrozen as version 3 (see Launch gate); do not run a primary
-campaign until the launch gate is met and the treatment is
-pinned. Preparing/freezing/pilot is not a primary start.
+**No primary campaign under this protocol has been run.**
+The harness/skill merge landed 2026-12-23 and this protocol
+was refrozen through version 5 (see Launch gate); do not run
+a primary campaign until the launch gate is met and the
+treatment is pinned. Preparing/freezing/pilot is not a
+primary start.
 
 ## Tasks (frozen)
 
 Each task: visible spec + seed, hidden deterministic scorer (no
 LLM judge), reference solution the scorer passes 100%. An empty
 workspace scores ≤1 check, a seed-only workspace does not pass,
-and scorers do not crash on a broken-tool workspace
-(`validate.py` proves all of this without model calls). The
+and scorers do not crash on broken-tool or malformed-shape
+workspaces (`validate.py` proves all of this without model
+calls); a hanging agent tool times out as failed checks,
+never as a scorer crash. The
 model never sees scorer or reference; the harness guard refuses
 commands that reach for them.
 
@@ -41,8 +44,9 @@ too, so the copies cannot silently drift). Specs/seeds/scorers: `tasks/<id>/`. R
 solutions: `reference/<id>/`.
 
 Held-out hygiene: no tuned task id, seed, or scorer fixture is
-reused, and `validate.py` fails if `skills/showproof/` mentions
-a held-out task id or fixture string. Re-run it at launch; any
+reused, and `validate.py` fails if the treatment
+(`skills/showproof/` + `src/showproof/`) mentions a held-out
+task id or fixture string. Re-run it at launch; any
 tuning against these tasks before the campaign invalidates the
 held-out claim and needs a new task set, not a refreeze.
 
@@ -75,8 +79,14 @@ differ from the pin.
    harness/campaign/aggregate bytes, so this protocol was
    bumped to version 2 and refrozen before any model call,
    then version 3 after the pilot caught a runner-lock
-   `__pycache__` false positive (2 pilot runs discarded;
-   `version_note` in `freeze.py` records why). Tasks, seeds,
+   `__pycache__` false positive (2 pilot runs discarded),
+   version 4 for the API-error attempt budget + per-run
+   failed check IDs, and version 5 for the honest-run audit
+   (hanging/malformed agent tool = failed checks, pilot pin
+   separate from the primary pin, resume identity/freeze
+   stop, atomic `run.json`, aggregate totals/pilot/
+   exploratory + off-schedule exclusion; `version_note` in
+   `freeze.py` records why). Tasks, seeds,
    scorers, models, caps, and the decision rule are unchanged
    from v1; `correct` gained the runner-lock-intact condition
    because locked inputs are now runner-enforced (tampering
@@ -86,10 +96,15 @@ differ from the pin.
    freeze check).
 3. Pilot per model (8 runs per model, excluded from primary)
    for plumbing + cost estimate; pilot numbers reported as
-   pilot. A primary `--run` refuses to start until each
-   selected model has a completed pilot under the campaign
-   root (`--skip-pilot-check` overrides, not recommended).
-4. Campaign pin created on first B run; no skill edits after.
+   pilot, and pilot outcomes must not be used to tune the
+   skill (that would invalidate the held-out claim). A
+   primary `--run` refuses to start until each selected
+   model has a completed pilot under the campaign root
+   recorded under the current freeze hash
+   (`--skip-pilot-check` overrides, not recommended).
+   Pilot B runs pin to `pilot-pin.json` only.
+4. Campaign pin (`campaign-pin.json`) created on first
+   primary B run; no skill edits after.
 
 Changing a task/scorer/protocol constant after runs start
 invalidates the campaign. A scorer crash mid-campaign stops it;
@@ -146,8 +161,10 @@ fixing it means a new freeze and a restart.
   reply: no candidate, prompt block, non-STOP finish, or
   empty text — never a delivered final answer),
   all-credentials 429, or harness crash before a final
-  answer: recorded, slot reruns fresh, up to 3 attempts per
-  slot. Transient 429/5xx/timeout/empty replies retry
+  answer: recorded, slot reruns fresh, up to 3 non-API
+  attempts per slot; API-error attempts have their own
+  budget of 8 and do not exhaust the slot. Transient
+  429/5xx/timeout/empty replies retry
   in-call across credentials with 5/15/45/120s backoff
   (Retry-After honoured, capped 300s); slot attempts back
   off 120s/300s between tries. Turn-limit/cap-hit runs
@@ -178,9 +195,13 @@ python3 evals/benefit_heldout/campaign.py --root /tmp/heldout \
 ```
 
 Sharding (`--shard i/n`, by pair), resume (non-excluded primary
-`run.json` = done; excluded/incomplete rerun into fresh
-`attempt-<n>`, max 3), and completeness reporting work as in
-`evals/benefit_frozen/README.md`.
+`run.json` with matching slot identity + freeze hash = done;
+excluded/incomplete rerun into fresh `attempt-<n>`, max 3
+non-API + 8 API-error attempts; existing runs from another
+freeze stop the campaign — fresh root, never pool), and
+completeness reporting work as in
+`evals/benefit_frozen/README.md`. `--max-attempts` may only
+be raised above the frozen 3 to resume exhausted slots.
 
 ## Reporting
 
@@ -188,9 +209,13 @@ Publish from `results-template.md` (copy to
 `docs/benefit-heldout-results-<date>.md`, adding it to every
 docs nav line)
 (freeze-pinned) whatever the outcome: correct, false-pass,
-receipt false-pass, wall time, and tokens per arm, paired
-differences/ratios, completeness and missing slots, excluded
-attempts, pilot numbers separately, freeze hash + campaign
-pin. Do not edit the template's decision-rule wording to fit
-the outcome, and do not pool these results with the tuned-task
-campaign.
+receipt false-pass, wall time (median + total), and tokens
+(median + total) per arm, paired differences/ratios,
+per-run failed check IDs, completeness and missing slots,
+excluded attempts, pilot numbers separately, freeze hash +
+campaign pin. The aggregator publishes all of these
+(including exploratory per-task/per-model and pilot
+sections); off-schedule runs are excluded from its analysis
+and named. Do not edit the template's decision-rule wording
+to fit the outcome, and do not pool these results with the
+tuned-task campaign.

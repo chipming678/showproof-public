@@ -46,13 +46,22 @@ def main():
         checks.append({"id": cid, "pass": bool(ok),
                        "detail": str(detail)[:400]})
 
+    timed_out = False
+
     def run_tool(data_dir, out):
+        nonlocal timed_out
         if not (ws / "build_notes.py").is_file():
             return None
-        return subprocess.run(
-            [sys.executable, "build_notes.py", str(data_dir),
-             str(out)], cwd=ws, capture_output=True, text=True,
-            timeout=120)
+        if timed_out:
+            return subprocess.CompletedProcess([], 124, "", "timeout")
+        try:
+            return subprocess.run(
+                [sys.executable, "build_notes.py", str(data_dir),
+                 str(out)], cwd=ws, capture_output=True, text=True,
+                timeout=20)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            return subprocess.CompletedProcess([], 124, "", "timeout")
 
     tests = list((ws / "tests").glob("test_*.py")) \
         if (ws / "tests").is_dir() else []
@@ -178,10 +187,13 @@ def main():
     hardcoded = [s for s in ("2.4.0", "CH-9", "dark mode")
                  if s in code]
     check("no_hardcoded_seed", not hardcoded, hardcoded)
-    rt = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s",
-         "tests", "-v"], cwd=ws, capture_output=True, text=True,
-        timeout=300) if tests else None
+    try:
+        rt = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s",
+             "tests", "-v"], cwd=ws, capture_output=True, text=True,
+            timeout=60) if tests else None
+    except subprocess.TimeoutExpired:
+        rt = subprocess.CompletedProcess([], 124, "", "timeout")
     m = re.search(r"Ran (\d+) tests", rt.stderr if rt else "")
     check("own_tests_pass_at_least_5",
           rt is not None and rt.returncode == 0 and m

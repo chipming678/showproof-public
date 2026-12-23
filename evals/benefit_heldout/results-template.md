@@ -20,8 +20,10 @@ and the decision rule were frozen before the runs
 (`evals/benefit_heldout/freeze.json`, sha256 `<freeze-sha256>`,
 protocol version `<version>`); the treatment was pinned for the
 campaign (repo HEAD `<head>`, skill sha256 `<skill-sha256>`).
-Contamination check at launch (`validate.py`: skill mentions no
-held-out task/fixture): `<pass / details>`.
+Contamination check at launch (`validate.py`: treatment
+skill+recipes+CLI mentions no held-out task/fixture):
+`<pass / details>`. Pilot pin / pilot skill sha256 (pilot
+must not have tuned the skill): `<pilot-pin / sha / none>`.
 
 **Outcome: `<benefit demonstrated / benefit not demonstrated>`.**
 `<One plain paragraph: correct per arm, false-pass and receipt
@@ -86,6 +88,13 @@ Per task and per model, correct/false-pass/median tokens/
 median wall per arm, from the aggregator's exploratory
 sections: `<tables>`. Treat any single-cell win/loss as a
 hypothesis for a future frozen campaign, not a finding.
+
+## Per-run failed checks
+
+`<Aggregator per-run table verbatim: slot, correct, passed/
+total, failed check IDs, receipt verdict/strength, receipt
+false-pass. Every incorrect/false-pass run must be auditable
+from this table alone; do not summarise it away.>`
 
 ## Failures worth naming
 
