@@ -8592,6 +8592,10 @@ def _runner_unpinned_tests_inner(claim, checks, runner):
         # directory arg are suite refs whatever they are
         # named (unittest discover -s code-task, pytest src/).
         _prev = _tokens[_index - 1] if _index else ""
+        if _index == 0 and "/" in token:
+            continue  # interpreter/runner executable path
+        if _prev == "-m":
+            continue  # module name (pytest/unittest), not a suite
         if _prev.startswith("-") and _prev not in (
                 "-s", "--start-directory"):
             continue  # option value (e.g. --state-dir), not a suite
