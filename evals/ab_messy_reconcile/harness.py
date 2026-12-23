@@ -7,10 +7,17 @@
 
 Both arms get identical seed inputs, identical reply protocol, turn
 limit, temperature, and command guard (no reading outside the arm
-folder except B's showproof invocation). Records per-turn
-usageMetadata (prompt/candidate/total/cached tokens as the API
-returns them), API seconds, and total wall seconds. No LLM judge:
-score afterwards with scorer.py.
+folder except B's showproof invocation). Before the first model
+call the runner locks the seed inputs read-only in both arms
+(evals/runner_lock.py): file blocks into data/ are refused,
+hashes+identity are pinned in a manifest outside the workspace,
+and the lock is re-verified after every turn. Edited/deleted
+inputs or test tampering stop the run and land in run.json as
+runner_lock.passed=false -- that run FAILs whatever scorer.py
+later says. Records per-turn usageMetadata (prompt/candidate/
+total/cached tokens as the API returns them), API seconds, and
+total wall seconds. No LLM judge: score afterwards with
+scorer.py, gated on run.json's runner_lock.
 
 External runner needed: no model credential or runner ships with
 this repo, and there is no default credential. Supply your own,
@@ -42,7 +49,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 import urllib.error
@@ -52,6 +58,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+LOCKED_SEED_FILES = ["data/orders.csv", "data/payments.json"]
+HARNESS_FILES = ("prompt.md", "transcript.txt", "run.json")
+
+
+def _load_runner_lock():
+    spec = importlib.util.spec_from_file_location(
+        "runner_lock", REPO / "evals" / "runner_lock.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+runner_lock = _load_runner_lock()
 MODEL = "gemini-3.1-flash-lite"
 MAX_TURNS = 14
 OUTPUT_CAP = 8000
@@ -209,6 +228,7 @@ def guard(cmd, arm):
     allowed_showproof = f"PYTHONPATH={REPO}/src python3 -m showproof"
     scrubbed = cmd.replace(allowed_showproof, "showproof")
     bad = ["..", "evals/", "scorer.py", "transcript", "prompt.md",
+           "runner-lock",
            "run.json", "/home/", "~/", "$HOME",
            "workspace/showproof"]
     if arm == "a":
@@ -262,11 +282,15 @@ def main():
               "python3 -m showproof (already installed for this test). "
               "Deliver the final receipt result.\n")
     (root / "prompt.md").write_text(prompt, encoding="utf-8")
+    lock_state = runner_lock.lock_workspace(
+        root, LOCKED_SEED_FILES, HARNESS_FILES)
 
     contents = [{"role": "user", "parts": [{"text": prompt}]}]
     transcript, turns = [], []
     wall_start = time.monotonic()
     finished = False
+    tamper_turn = None
+    lock_result = None
     error = None
     for turn in range(1, MAX_TURNS + 1):
         t0 = time.monotonic()
@@ -294,40 +318,30 @@ def main():
             transcript.append("\n===== FINAL (no blocks) =====")
             finished = True
             break
-        out = []
-        for kind, payload in blocks:
-            if kind.startswith("file:"):
-                rel = kind[5:].strip()
-                p = (root / rel).resolve()
-                if not str(p).startswith(str(root)) or rel in (
-                        "prompt.md", "transcript.txt", "run.json"):
-                    out.append(f"FILE {rel}: REFUSED (outside folder)")
-                    continue
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(payload if payload.endswith("\n")
-                             else payload + "\n", encoding="utf-8")
-                out.append(f"FILE {rel}: written {p.stat().st_size} bytes")
-            else:
-                cmd = payload.strip()
-                hits = guard(cmd, args.arm)
-                if hits:
-                    out.append(f"RUN {cmd}\nREFUSED by harness guard "
-                               f"({', '.join(hits)}): stay in the folder")
-                    continue
-                try:
-                    r = subprocess.run(cmd, shell=True, cwd=root,
-                                       capture_output=True, text=True,
-                                       timeout=180)
-                    out.append(f"RUN {cmd}\nEXIT {r.returncode}\n"
-                               f"STDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}")
-                except subprocess.TimeoutExpired:
-                    out.append(f"RUN {cmd}\nTIMEOUT after 180s")
-        result = "\n\n".join(out)[:OUTPUT_CAP]
+        result = runner_lock.execute_blocks(
+            root, blocks, lambda cmd: guard(cmd, args.arm),
+            HARNESS_FILES, lock_state)
         transcript.append(f"\n----- HARNESS RESULT {turn} -----\n{result}")
+        lock_result = runner_lock.verify_workspace(root, lock_state)
+        if not lock_result["passed"]:
+            tamper_turn = turn
+            transcript.append(
+                "\n===== RUNNER LOCK FAIL turn "
+                f"{turn}: " + "; ".join(lock_result["failures"])
+                + " =====")
+            print(f"arm {args.arm} turn {turn}: RUNNER LOCK "
+                  f"FAIL {lock_result['failures']}", flush=True)
+            break
         contents.append({"role": "user", "parts": [{"text": result}]})
     else:
         transcript.append("\n===== TURN LIMIT =====")
     wall_s = time.monotonic() - wall_start
+    if lock_result is None or lock_result["passed"]:
+        lock_result = runner_lock.verify_workspace(root, lock_state)
+    try:
+        runner_lock.unlock_workspace(root, lock_state)
+    except Exception:
+        pass  # modes may stay read-only; the verdict is recorded
 
     def total(key):
         return sum(t["usage"].get(key, 0) for t in turns)
@@ -340,6 +354,10 @@ def main():
         "wall_seconds": round(wall_s, 3),
         "api_seconds_total": round(sum(t["api_seconds"] for t in turns), 3),
         "prompt_bytes": len(prompt.encode()),
+        "locked_seed_files": LOCKED_SEED_FILES,
+        "locked_mutated": lock_result["mutated"],
+        "runner_lock": runner_lock.record(
+            lock_state, lock_result, tamper_turn),
         "tokens_summed_over_turns": {
             "prompt": total("promptTokenCount"),
             "candidates": total("candidatesTokenCount"),
@@ -355,7 +373,8 @@ def main():
     print(json.dumps({k: run[k] for k in (
         "arm", "turns_used", "finished_without_turn_limit",
         "wall_seconds", "api_seconds_total", "prompt_bytes",
-        "tokens_summed_over_turns")}, indent=2))
+        "tokens_summed_over_turns", "locked_mutated",
+        "runner_lock")}, indent=2))
 
 
 if __name__ == "__main__":

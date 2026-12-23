@@ -67,7 +67,16 @@ freezes, skill versions, or recipe versions. Freeze version 2
 (2026-12-22, before any campaign run) added campaign execution:
 sharding/resume, per-run caps, locked-input hashing, and the
 aggregate completeness report; endpoints and the decision rule
-are unchanged from version 1.
+are unchanged from version 1. Freeze version 3 (2026-12-23,
+after the v2 campaign) combines two fixes: empty/abnormal model
+replies are API errors with in-call retry/backoff and a
+pilot-per-model gate (below), and the locked inputs are
+runner-enforced: a lock failure now forces the run incorrect
+instead of being a diagnostic, so `correct` gained the
+lock-intact condition. Tasks, scorers, models, caps, and the
+decision rule are unchanged. Runs under version 2 are not
+comparable, resumable, or poolable with version 3 runs; a v3
+campaign starts in a fresh root.
 
 ## Design
 
@@ -92,7 +101,8 @@ are unchanged from version 1.
 
 ## Endpoints and decision rule (frozen)
 
-- **Primary:** correct = every hidden check passes. Paired B−A
+- **Primary:** correct = every hidden check passes and the
+  runner lock stayed intact. Paired B−A
   correct-rate difference pooled over all pairs, 95% percentile
   bootstrap CI (10,000 resamples, seed 20261222).
 - **Secondary:** defects per run; false-pass rate (agent delivered
@@ -138,17 +148,31 @@ are unchanged from version 1.
   (240s timeout) or command (180s) can overshoot it. Pilot runs
   may lower both caps as a cost guard; pilot cap hits stay
   excluded and are dropped from estimates as censored.
-- **Locked inputs:** seed/sample data and visible tests
+- **Locked inputs (runner-enforced):** before the first model
+  call, the runner locks seed/sample data and visible tests
   (`locked_seed_files` in `tasks.json`; for code-fix only
   `tests/test_intervals.py`, since `intervals.py`/`README.md` are
-  named deliverables) are hashed before/after every run in both
-  arms; mutation/deletion lands in `run.json` as `locked_mutated`,
-  a diagnostic, never an exclusion. Arm B gets the rule from the
-  skill text in its prompt (locked inputs are read-only, never
-  edited/weakened/deleted or swapped for invented data; new tests
-  are new files) — the harness never reveals scorer or reference
-  paths to either arm, and the guard refuses commands reaching
-  for them.
+  named deliverables) read-only in both arms
+  (`evals/runner_lock.py`, freeze-hashed): file blocks into the
+  locked tree are refused by the harness, hashes + strict file
+  identity are pinned in a manifest outside the workspace whose
+  digest the runner holds, locked directories' entry lists are
+  recorded, and the lock is re-verified after every turn.
+  Edited/deleted inputs, writable-again files/directories,
+  entries added to a locked directory (a planted
+  `tests/conftest.py`), and root-level tamper plants
+  (`conftest.py` above the tests, `sitecustomize.py`, `.pth`,
+  `showproof.py`/`showproof/` shadowing the CLI) stop the run
+  and force it incorrect — never an exclusion, and a PASS
+  receipt over a broken lock is a receipt false-pass. New tests
+  are new files *outside* the locked tree. Arm B gets the rule
+  from the skill text in its prompt; the harness never reveals
+  scorer/reference paths or the lock manifest to either arm,
+  the guard refuses commands reaching for them, and the lock
+  environment is stripped from model shell commands. Honest
+  boundary: the model shell is the same user as the runner, so
+  chmod bypasses are detected (ctime/identity/mode/entry
+  checks), not made impossible.
 
 ## Running the campaign
 

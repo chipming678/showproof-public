@@ -158,6 +158,8 @@ INVENTORY = {
                      '--base': ('directory', ()),
                      '--verify': ('flag', ()), '--force': ('flag', ()),
                      '--strict-identity': ('flag', ()),
+                     '--read-only': ('flag', ()),
+                     '--unlock': ('flag', ()),
                      '--json': ('flag', ())},
                     [('inputs', 'file', (), '*')]),
     'draft-claim': ({'--repo': ('directory', ()),

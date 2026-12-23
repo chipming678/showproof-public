@@ -112,7 +112,8 @@ the project root inputs resolve against, `--verify` re-checks
 the manifest's inputs without a claim (exit 1 on any change),
 `--strict-identity` also pins each input's dev+inode so an
 identical-bytes replacement FAILs (same machine only — a fresh
-checkout will not match), `--json` prints the manifest
+checkout will not match), `--read-only`/`--unlock` are the
+runner form below, `--json` prints the manifest
 path/digest, claim snippet, and env pair machine-readably.
 
 The claim's top-level `input_lock` names the manifest by
@@ -158,6 +159,38 @@ worker, proves nothing beyond consistency. The lock is also
 re-verified after report writers run and at the end of
 verify-dir, so a writer or a later claim mutating a locked
 input flips the verdict instead of riding under a PASS.
+
+Runner-enforced form (`--read-only`, for an eval/CI runner that
+locks inputs and visible tests *before* the agent starts):
+
+```bash
+showproof lock-inputs --read-only data/orders.csv tests/test_x.py
+showproof lock-inputs --verify   # FAILs on any tamper below
+showproof lock-inputs --unlock   # verify, then restore modes
+```
+
+The runner also chmods each locked file and every containing
+directory below the project root read-only (the root itself is
+never locked -- deliverables must stay writable), implies
+`--strict-identity` with the identity taken after the chmod,
+and records original modes plus each locked directory's entry
+list in the manifest. Verification (so `check`/`prove` too)
+then FAILs on a file or directory made writable again and on
+entries added to or removed from a locked directory -- a
+planted `tests/conftest.py` is test tampering, not a new test;
+write new tests outside the locked tree. A failed lock restores
+the original modes, and `--unlock` restores them even after a
+tamper (exit 1, failures printed) so the tree can be cleaned
+up; the manifest stays as evidence. The eval harnesses use
+this via `evals/runner_lock.py`: manifest outside the workspace
+with the digest held by the runner, file blocks into the
+locked tree refused, lock re-verified after every turn, and a
+lock failure forces the run incorrect whatever the scorer
+says. Read-only mode stops naive writes; a same-user worker
+can still chmod back, but chmod-edit-restore-chmod-back moves
+ctime, so the identity pin FAILs it -- detection, not a
+sandbox, unless the manifest/digest is held outside the
+worker's write reach or the worker is another user.
 
 Trust boundary, honestly: this is a receipt, not a sandbox. A
 worker running as the same user with write access to both the

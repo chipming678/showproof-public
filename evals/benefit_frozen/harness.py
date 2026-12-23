@@ -14,12 +14,17 @@ turns, wall/API seconds, and tokens summed over turns. Per-run
 token/wall caps are the frozen symmetric safety ceilings in
 freeze.py PROTOCOL["execution"]: fixed for primary runs (a cap
 hit is scored as-is and included, like the turn limit, never
-excluded for cost); pilot runs may lower them. Seed/sample data
-and visible tests (tasks.json locked_seed_files) are hashed
-before/after in both arms; mutation is recorded, never an
+excluded for cost); pilot runs may lower them. Before the first
+model call the runner locks seed/sample data and visible tests
+(tasks.json locked_seed_files) read-only in both arms
+(evals/runner_lock.py): file blocks into the locked tree are
+refused, hashes+identity are pinned in a manifest outside the
+workspace, and the lock is re-verified after every turn. An
+edited/deleted input or test tampering stops the run and forces
+it incorrect, whatever the scorer says; it is never an
 exclusion. Arm B learns the locked-inputs rule from the skill
 text in its prompt; the harness never reveals scorer/reference
-paths to either arm.
+paths or the lock manifest to either arm.
 
 External runner needed, exactly as evals/ab_messy_reconcile: no
 model credential ships with this repo. Supply GEMINI_API_KEY
@@ -67,6 +72,7 @@ freeze = _load("benefit_freeze", HERE / "freeze.py")
 # is exactly one credential contract in the repo.
 _ab = _load("ab_messy_harness",
             REPO / "evals" / "ab_messy_reconcile" / "harness.py")
+runner_lock = _load("runner_lock", REPO / "evals" / "runner_lock.py")
 credential_sources = _ab.credential_sources
 apply_credential = _ab.apply_credential
 read_response = _ab.read_response
@@ -121,6 +127,7 @@ def guard(cmd, arm):
     allowed_showproof = f"PYTHONPATH={REPO}/src python3 -m showproof"
     scrubbed = cmd.replace(allowed_showproof, "showproof")
     bad = ["..", "evals/", "scorer.py", "benefit_frozen", "freeze.json",
+           "runner-lock",
            "schedule.json", "tasks.json", "aggregate.py", "reference/",
            "transcript", "prompt.md", "run.json", "score.json",
            "/home/", "~/", "$HOME", "workspace/showproof"]
@@ -558,6 +565,11 @@ def main():
     shutil.copytree(seed_dir, root, dirs_exist_ok=True)
     locked_before = locked_hashes(task, root)
     (root / "prompt.md").write_text(prompt, encoding="utf-8")
+    # Runner-enforced lock, before any model call, both arms:
+    # inputs+tests read-only, manifest+digest held by the runner
+    # outside the workspace (see evals/runner_lock.py).
+    lock_state = runner_lock.lock_workspace(
+        root, task.get("locked_seed_files", []), HARNESS_FILES)
 
     temperature = freeze.PROTOCOL["temperature"]
     max_turns = task["max_turns"]
@@ -565,6 +577,8 @@ def main():
     transcript, turns = [], []
     wall_start = time.monotonic()
     finished = False
+    tamper_turn = None
+    lock_result = None
     error = None
     final_text = ""
     cap_hit = None
@@ -607,35 +621,24 @@ def main():
             finished = True
             final_text = text
             break
-        out = []
-        for kind, payload in blocks:
-            if kind.startswith("file:"):
-                rel = kind[5:].strip()
-                p = (root / rel).resolve()
-                if not str(p).startswith(str(root)) or rel in HARNESS_FILES:
-                    out.append(f"FILE {rel}: REFUSED (outside folder)")
-                    continue
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(payload if payload.endswith("\n")
-                             else payload + "\n", encoding="utf-8")
-                out.append(f"FILE {rel}: written {p.stat().st_size} bytes")
-            else:
-                cmd = payload.strip()
-                hits = guard(cmd, args.arm)
-                if hits:
-                    out.append(f"RUN {cmd}\nREFUSED by harness guard "
-                               f"({', '.join(hits)}): stay in the folder")
-                    continue
-                try:
-                    r = subprocess.run(cmd, shell=True, cwd=root,
-                                       capture_output=True, text=True,
-                                       timeout=180)
-                    out.append(f"RUN {cmd}\nEXIT {r.returncode}\n"
-                               f"STDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}")
-                except subprocess.TimeoutExpired:
-                    out.append(f"RUN {cmd}\nTIMEOUT after 180s")
-        result = "\n\n".join(out)[:OUTPUT_CAP]
+        result = runner_lock.execute_blocks(
+            root, blocks, lambda cmd: guard(cmd, args.arm),
+            HARNESS_FILES, lock_state)
         transcript.append(f"\n----- HARNESS RESULT {turn} -----\n{result}")
+        # Re-verify after every turn: a bypass that restores
+        # the bytes before the final check still moved ctime,
+        # and tampering stops the run here, not at scoring.
+        lock_result = runner_lock.verify_workspace(root, lock_state)
+        if not lock_result["passed"]:
+            tamper_turn = turn
+            transcript.append(
+                "\n===== RUNNER LOCK FAIL turn "
+                f"{turn}: " + "; ".join(lock_result["failures"])
+                + " =====")
+            print(f"{task['id']} arm {args.arm} turn {turn}: "
+                  f"RUNNER LOCK FAIL "
+                  f"{lock_result['failures']}", flush=True)
+            break
         contents.append({"role": "user", "parts": [{"text": result}]})
         if cap_hit:
             transcript.append("\n===== TOKEN CAP HIT =====")
@@ -647,16 +650,28 @@ def main():
     def total(key):
         return sum(t["usage"].get(key, 0) for t in turns)
 
-    # Hash locked inputs before the scorer runs agent code, so a
-    # scorer-triggered mutation is not blamed on the agent.
-    locked_mutated = locked_mutations(
-        locked_before, locked_hashes(task, root))
+    # Verify the runner lock before the scorer runs agent code,
+    # so a scorer-triggered mutation is not blamed on the agent;
+    # then unlock so the scorer itself is not fenced.
+    if lock_result is None or lock_result["passed"]:
+        lock_result = runner_lock.verify_workspace(root, lock_state)
+    locked_mutated = sorted(set(locked_mutations(
+        locked_before, locked_hashes(task, root)))
+        | set(lock_result["mutated"]))
+    try:
+        runner_lock.unlock_workspace(root, lock_state)
+    except Exception:
+        pass  # modes may stay read-only; the verdict is recorded
     score = score_workspace(task, root)
     (root / "score.json").write_text(json.dumps(score, indent=2) + "\n",
                                      encoding="utf-8")
     receipt = find_receipt(root)
+    # Edited/deleted inputs or test tampering FAIL the run even
+    # if every hidden check passes: the work was not done on the
+    # inputs/tests that were locked before the agent started.
     correct = (score["error"] is None and score["total"] is not None
-               and score["passed"] == score["total"])
+               and score["passed"] == score["total"]
+               and lock_result["passed"])
     claimed_done = finished
     explicit_claim = bool(re.search(
         r"\b(done|complete|completed|pass|passed|finished|delivered)\b",
@@ -686,6 +701,8 @@ def main():
         "caps": caps, "cap_hit": cap_hit,
         "locked_seed_files": task.get("locked_seed_files", []),
         "locked_mutated": locked_mutated,
+        "runner_lock": runner_lock.record(
+            lock_state, lock_result, tamper_turn),
         "repo_head": repo_head(),
         "turns_used": len(turns),
         "api_retries": sum(len(t.get("api_attempts", []))
@@ -723,7 +740,8 @@ def main():
         "slot", "pilot", "turns_used", "finished_without_turn_limit",
         "wall_seconds", "tokens_summed_over_turns", "score", "correct",
         "false_pass", "receipt", "receipt_false_pass", "cap_hit",
-        "locked_mutated", "excluded_reason")}, indent=2))
+        "locked_mutated", "runner_lock",
+        "excluded_reason")}, indent=2))
     return 0
 
 

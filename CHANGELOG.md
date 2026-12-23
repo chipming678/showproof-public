@@ -7,6 +7,27 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Runner-enforced locks (Dec 23): `showproof lock-inputs
+  --read-only` is the eval/CI-runner form -- before the agent
+  starts, the runner chmods inputs + visible tests and their
+  containing directories read-only, pins hashes + strict
+  identity in the manifest outside the workspace, and records
+  each locked directory's entries. Verify/check/prove FAIL on
+  edited/deleted/replaced inputs, writable-again files/dirs,
+  and entries added to a locked directory (planted
+  `tests/conftest.py`); `--unlock` verifies then restores the
+  recorded modes (tamper still exits 1). Eval harnesses
+  (`evals/runner_lock.py`, shared by benefit-frozen and
+  ab_messy_reconcile) lock before the first model call in both
+  arms, refuse file blocks into the locked tree, strip the
+  lock environment from model shell commands, re-verify after
+  every turn, catch root conftest/sitecustomize/.pth/showproof
+  tamper plants, and force a lock-failed run incorrect
+  whatever the scorer says. Benefit freeze bumped to version
+  3 (correct now requires the lock intact; v2 runs not
+  poolable). Honest boundary unchanged: same-user chmod
+  bypasses are detected via ctime/identity/mode/entry checks,
+  not made impossible.
 - Locked provided inputs (Dec 22): `showproof lock-inputs`
   hashes seed/input files BEFORE the work into a manifest
   outside the project by default ($SHOWPROOF_INPUT_LOCK or the

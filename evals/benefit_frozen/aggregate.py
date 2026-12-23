@@ -71,6 +71,10 @@ def arm_summary(runs):
         "cap_hits": sum(1 for r in runs if r.get("cap_hit")),
         "locked_mutated_runs": sum(
             1 for r in runs if r.get("locked_mutated")),
+        "runner_lock_failed_runs": sum(
+            1 for r in runs
+            if (r.get("runner_lock") or {}).get("passed")
+            is False),
         "median_tokens_total": median_or_none(
             [r["tokens_summed_over_turns"]["total"] for r in runs]),
         "median_wall_seconds": median_or_none(
@@ -269,13 +273,14 @@ def markdown(result):
             lines.append(f"- `{item['slot']}` — {item['reason']}")
     lines += ["", "| arm | n | correct | mean defects | false-pass | "
               "receipt false-pass | cap hits | locked-mutated | "
+              "runner-lock failed | "
               "median tokens | median wall s | median turns |",
-              "|---|---|---|---|---|---|---|---|---|---|---|"]
+              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for arm in "ab":
         s = result["arms"][arm]
         if not s["n"]:
             lines.append(f"| {arm.upper()} | 0 | — | — | — | — | — | "
-                         "— | — | — | — |")
+                         "— | — | — | — | — |")
             continue
         lines.append(
             f"| {arm.upper()} | {s['n']} | {s['correct']}/{s['n']} "
@@ -283,6 +288,7 @@ def markdown(result):
             f"| {s['false_pass']} | {s['receipt_false_pass']} | "
             f"{s.get('cap_hits', 0)} | "
             f"{s.get('locked_mutated_runs', 0)} | "
+            f"{s.get('runner_lock_failed_runs', 0)} | "
             f"{fmt(s['median_tokens_total'], 0)} | "
             f"{fmt(s['median_wall_seconds'], 1)} | "
             f"{fmt(s['median_turns'], 1)} |")

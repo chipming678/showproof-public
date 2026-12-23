@@ -42,6 +42,27 @@ always catches: accidental overwrites, a tool quietly rewriting
 its input, a command check mutating the seed mid-run and leaving
 it changed, and any edit/delete/replace/symlink-swap of a locked
 input when the manifest itself was not also rewritten.
+
+Runner-enforced form (`lock-inputs --read-only`, for an eval/CI
+runner that locks inputs+tests before the agent starts): the
+runner also chmods each locked file and every containing
+directory below the project root read-only, pins strict identity
+(dev+inode+ctime, taken after the chmod), and records each locked
+directory's entry list. Verification then FAILs not only on
+edited/deleted/replaced inputs but on a file or directory made
+writable again, and on entries added to or removed from a locked
+directory (a planted `tests/conftest.py` is test tampering, not a
+new test -- write new tests outside the locked tree). Read-only
+mode stops naive writes and accidents; it is not a sandbox
+against the same user, who can chmod back -- but chmod, edit,
+restore-the-bytes, chmod-back still moves ctime, so the strict
+identity pin FAILs it. The boundary is real only when the
+manifest/digest is held outside the worker's write reach (the
+eval harness keeps both in the runner process) or the worker
+runs as another user. `lock-inputs --unlock` verifies, then
+restores the recorded modes so the runner can clean up; unlock
+ends the lock, it never launders a tamper (a failed verify still
+exits 1 after restoring).
 """
 from __future__ import annotations
 
@@ -355,20 +376,12 @@ def _hash_locked_file(base_dir: str, rel: str) -> dict:
     return {"path": rel, "sha256": digest.hexdigest(),
             "bytes": total, "_dev": before.st_dev,
             "_ino": before.st_ino,
-            "_ctime_ns": before.st_ctime_ns}
+            "_ctime_ns": before.st_ctime_ns,
+            "_mode": stat.S_IMODE(before.st_mode)}
 
 
-def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
-                force: bool = False,
-                strict_identity: bool = False,
-                environ=None) -> dict:
-    """Hash `paths` (relative to base_dir, or absolute inside/
-    beside it) into a manifest written outside the project by
-    default. Refuses to overwrite an existing manifest without
-    force: re-locking is how an edit gets laundered, so it must
-    be an explicit, visible act. Returns {manifest_path,
-    manifest_sha256, manifest, warnings}."""
-    base_dir = os.path.abspath(base_dir)
+def _normalize_rels(paths, base_dir: str) -> list:
+    """Validate/normalize lock input paths to project-relative."""
     if not paths:
         raise InputLockError(
             "no inputs named; usage: showproof lock-inputs "
@@ -404,6 +417,190 @@ def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
             raise InputLockError(f"input {rel!r} listed twice")
         seen.add(key)
         rels.append(rel)
+    return rels
+
+
+def _locked_dir_rels(rels) -> list:
+    """Ancestor directories of the inputs below the project
+    root, shallow first. The root itself is never locked:
+    freezing it would block every deliverable, and a root-level
+    input is still covered by its own read-only mode plus the
+    strict identity pin (rename/replace moves ctime/inode)."""
+    dirs = set()
+    for rel in rels:
+        parts = rel.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            dirs.add("/".join(parts[:i]))
+    return sorted(dirs, key=lambda d: (d.count("/"), d))
+
+
+def _apply_read_only(base_dir: str, rels) -> dict:
+    """Capture original modes/listings, then chmod inputs and
+    their containing directories read-only (write bits cleared,
+    read/execute kept so tests still run). Returns the runner
+    state the manifest records; on any failure the modes
+    already changed are restored before re-raising, so a failed
+    lock never leaves a half-frozen tree with no manifest."""
+    state = {"file_modes": {}, "locked_dirs": [],
+             "warnings": []}
+    changed = []  # (abs path, original mode), restore order
+    try:
+        for rel in rels:
+            path = os.path.join(base_dir, *rel.split("/"))
+            link = _symlink_component(base_dir, rel)
+            if link is not None:
+                raise InputLockError(
+                    f"{rel}: path component {link} is a "
+                    f"symlink; a locked input must be the real "
+                    f"file in place, not a link that can be "
+                    f"repointed")
+            try:
+                mode = os.lstat(path).st_mode
+            except OSError as exc:
+                raise InputLockError(
+                    f"{rel}: cannot stat: {exc}") from None
+            if not stat.S_ISREG(mode):
+                raise InputLockError(
+                    f"{rel}: not a regular file")
+            state["file_modes"][rel] = stat.S_IMODE(mode)
+        for rel in _locked_dir_rels(rels):
+            path = os.path.join(base_dir, *rel.split("/"))
+            link = _symlink_component(base_dir, rel)
+            if link is not None:
+                raise InputLockError(
+                    f"{rel}: path component {link} is a "
+                    f"symlink; refusing to lock through it")
+            try:
+                mode = os.lstat(path).st_mode
+                entries = sorted(os.listdir(path))
+            except OSError as exc:
+                raise InputLockError(
+                    f"{rel}: cannot read locked directory: "
+                    f"{exc}") from None
+            if not stat.S_ISDIR(mode):
+                raise InputLockError(
+                    f"{rel}: containing path is not a directory")
+            if len(entries) > _MAX_LOCKED_INPUTS:
+                raise InputLockError(
+                    f"{rel}: {len(entries)} entries, over the "
+                    f"{_MAX_LOCKED_INPUTS} cap")
+            state["locked_dirs"].append(
+                {"path": rel, "mode": stat.S_IMODE(mode),
+                 "entries": entries})
+        root_level = [rel for rel in rels if "/" not in rel]
+        if root_level:
+            state["warnings"].append(
+                "input(s) at the project root ("
+                + ", ".join(sorted(root_level)[:5])
+                + "): the project directory itself is not "
+                "locked (that would freeze every deliverable); "
+                "the file is read-only and rename/replace is "
+                "caught by the strict identity pin")
+        # Files first, then directories deepest first, so a
+        # read-only parent never blocks chmodding its children
+        # on platforms that check directory write for chmod.
+        targets = [(os.path.join(base_dir, *rel.split("/")),
+                    state["file_modes"][rel]) for rel in rels]
+        targets += [
+            (os.path.join(base_dir, *d["path"].split("/")),
+             d["mode"])
+            for d in sorted(state["locked_dirs"],
+                            key=lambda d: -d["path"].count("/"))]
+        for path, original in targets:
+            os.chmod(path, original & ~0o222)
+            changed.append((path, original))
+    except BaseException:
+        for path, original in reversed(changed):
+            try:
+                os.chmod(path, original)
+            except OSError:
+                pass
+        raise
+    return state
+
+
+def _restore_modes(base_dir: str, file_modes: dict,
+                   locked_dirs: list) -> list:
+    """Restore recorded modes (directories shallow first so a
+    read-only parent is writable before its children are
+    touched). Best-effort per path; returns restored rel paths.
+    A path that no longer exists is skipped -- unlock cleans
+    up modes, it does not resurrect deleted inputs."""
+    restored = []
+    for entry in sorted(locked_dirs,
+                        key=lambda d: d["path"].count("/")):
+        path = os.path.join(base_dir, *entry["path"].split("/"))
+        try:
+            if stat.S_ISDIR(os.lstat(path).st_mode):
+                os.chmod(path, entry["mode"])
+                restored.append(entry["path"])
+        except OSError:
+            pass
+    for rel, mode in sorted(file_modes.items()):
+        path = os.path.join(base_dir, *rel.split("/"))
+        try:
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                os.chmod(path, mode)
+                restored.append(rel)
+        except OSError:
+            pass
+    return restored
+
+
+def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
+                force: bool = False,
+                strict_identity: bool = False,
+                read_only: bool = False,
+                environ=None) -> dict:
+    """Hash `paths` (relative to base_dir, or absolute inside/
+    beside it) into a manifest written outside the project by
+    default. Refuses to overwrite an existing manifest without
+    force: re-locking is how an edit gets laundered, so it must
+    be an explicit, visible act. Returns {manifest_path,
+    manifest_sha256, manifest, warnings}.
+
+    read_only=True is the runner-enforced form: inputs and
+    their containing directories are chmodded read-only BEFORE
+    hashing (so the strict identity pin, which read_only
+    implies, records the post-chmod ctime), the manifest
+    records original modes plus each locked directory's entry
+    list, and verification FAILs on writable-again files/dirs
+    and added/removed directory entries. If locking then
+    fails, the original modes are restored."""
+    base_dir = os.path.abspath(base_dir)
+    if not read_only:
+        return _lock_inputs_impl(
+            paths, base_dir, manifest_path, force,
+            strict_identity, environ, runner=None)
+    rels = _normalize_rels(paths, base_dir)
+    # Refuse a doomed re-lock before touching any mode: the
+    # manifest-exists error must not leave a frozen tree.
+    target = os.path.abspath(
+        manifest_path or default_manifest_path(base_dir,
+                                               environ))
+    if os.path.lexists(target) and not force:
+        raise InputLockError(
+            f"manifest already exists: {target}; refusing to "
+            f"re-lock over it (re-locking after an edit is how "
+            f"tampering gets laundered). If the inputs "
+            f"legitimately changed before work starts, unlock "
+            f"first, then re-run with --force and update the "
+            f"claim's manifest_sha256")
+    runner = _apply_read_only(base_dir, rels)
+    try:
+        return _lock_inputs_impl(
+            paths, base_dir, manifest_path, force,
+            strict_identity=True, environ=environ,
+            runner=runner)
+    except BaseException:
+        _restore_modes(base_dir, runner["file_modes"],
+                       runner["locked_dirs"])
+        raise
+
+
+def _lock_inputs_impl(paths, base_dir, manifest_path, force,
+                      strict_identity, environ, runner) -> dict:
+    rels = _normalize_rels(paths, base_dir)
     entries = []
     for rel in sorted(rels):
         entry = _hash_locked_file(base_dir, rel)
@@ -413,7 +610,12 @@ def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
             # ctime too: an unlink+recreate can reuse the inode
             # (CI filesystems do), but never the ctime.
             entry["ctime_ns"] = entry["_ctime_ns"]
-        del entry["_dev"], entry["_ino"], entry["_ctime_ns"]
+        if runner is not None:
+            # Original (pre-chmod) mode, so --unlock restores
+            # exactly what the runner found.
+            entry["mode"] = runner["file_modes"][rel]
+        del entry["_dev"], entry["_ino"], entry["_ctime_ns"], \
+            entry["_mode"]
         entries.append(entry)
     manifest = {
         "kind": _MANIFEST_KIND,
@@ -423,6 +625,9 @@ def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
         "strict_identity": bool(strict_identity),
         "inputs": entries,
     }
+    if runner is not None:
+        manifest["read_only"] = True
+        manifest["locked_dirs"] = runner["locked_dirs"]
     payload = (json.dumps(manifest, indent=2, sort_keys=True)
                + "\n").encode("utf-8")
     digest = hashlib.sha256(payload).hexdigest()
@@ -435,7 +640,7 @@ def lock_inputs(paths, base_dir: str = ".", manifest_path=None,
             raise InputLockError(
                 f"manifest path is itself a locked input "
                 f"({rel}); locking must never overwrite an input")
-    warnings = []
+    warnings = list(runner["warnings"]) if runner else []
     try:
         inside = os.path.commonpath(
             [os.path.realpath(target),
@@ -583,7 +788,8 @@ def _parse_manifest(payload: bytes) -> dict:
             "manifest is not a showproof input-lock manifest "
             "(kind/version mismatch)")
     unknown = set(data) - {"kind", "version", "created_at",
-                           "strict_identity", "inputs"}
+                           "strict_identity", "inputs",
+                           "read_only", "locked_dirs"}
     if unknown:
         raise InputLockError(
             f"manifest has unknown field(s): "
@@ -598,7 +804,7 @@ def _parse_manifest(payload: bytes) -> dict:
         if not isinstance(entry, dict):
             raise InputLockError("manifest input is not an object")
         extra = set(entry) - {"path", "sha256", "bytes",
-                              "dev", "ino", "ctime_ns"}
+                              "dev", "ino", "ctime_ns", "mode"}
         if extra:
             raise InputLockError(
                 f"manifest input has unknown field(s): "
@@ -635,7 +841,64 @@ def _parse_manifest(payload: bytes) -> dict:
                 raise InputLockError(
                     f"manifest input {entry['path']!r} "
                     f"{field_name} must be an integer")
+        if "mode" in entry and not _valid_mode(entry["mode"]):
+            raise InputLockError(
+                f"manifest input {entry['path']!r} mode must "
+                f"be an integer permission mode")
+    if "read_only" in data \
+            and not isinstance(data["read_only"], bool):
+        raise InputLockError("manifest read_only must be a "
+                             "boolean")
+    locked_dirs = data.get("locked_dirs", [])
+    if not isinstance(locked_dirs, list) \
+            or len(locked_dirs) > _MAX_LOCKED_INPUTS:
+        raise InputLockError(
+            "manifest locked_dirs must be a list")
+    if locked_dirs and not data.get("read_only"):
+        raise InputLockError(
+            "manifest locked_dirs without read_only; a "
+            "directory listing only binds under a runner lock")
+    seen_dirs = set()
+    for entry in locked_dirs:
+        if not isinstance(entry, dict) \
+                or set(entry) != {"path", "mode", "entries"}:
+            raise InputLockError(
+                "manifest locked_dir must be an object with "
+                "exactly path, mode, entries")
+        problem = _path_problem(entry.get("path"))
+        if problem or _norm_rel(entry["path"]) != entry["path"]:
+            raise InputLockError(
+                f"manifest locked_dir path "
+                f"{entry.get('path')!r} {problem or 'is not normalized'}")
+        key = os.path.normcase(entry["path"])
+        if key in seen_dirs:
+            raise InputLockError(
+                f"manifest lists locked_dir "
+                f"{entry['path']!r} twice")
+        seen_dirs.add(key)
+        if not _valid_mode(entry["mode"]):
+            raise InputLockError(
+                f"manifest locked_dir {entry['path']!r} mode "
+                f"must be an integer permission mode")
+        entries = entry["entries"]
+        if not isinstance(entries, list) \
+                or len(entries) > _MAX_LOCKED_INPUTS \
+                or len(set(entries)) != len(entries) \
+                or any(not isinstance(name, str) or not name
+                       or name in (".", "..")
+                       or "/" in name or "\\" in name
+                       or _UNSAFE_PATH_RE.search(name)
+                       for name in entries):
+            raise InputLockError(
+                f"manifest locked_dir {entry['path']!r} "
+                f"entries must be unique plain file names")
     return data
+
+
+def _valid_mode(value) -> bool:
+    return isinstance(value, int) \
+        and not isinstance(value, bool) \
+        and 0 <= value <= 0o7777
 
 
 def verify_lock(base_dir: str, claim_lock=None, checks=None,
@@ -763,6 +1026,10 @@ def verify_lock(base_dir: str, claim_lock=None, checks=None,
 def _verify_inputs(base_dir, manifest, claim_lock, checks,
                    failures, evidence):
     entries = manifest["inputs"]
+    read_only = bool(manifest.get("read_only"))
+    evidence["read_only"] = read_only
+    evidence["locked_dirs"] = [
+        d["path"] for d in manifest.get("locked_dirs", [])]
     locked = {os.path.normcase(e["path"]): e for e in entries}
     if claim_lock and claim_lock.get("inputs"):
         claimed = {os.path.normcase(_norm_rel(p))
@@ -841,7 +1108,128 @@ def _verify_inputs(base_dir, manifest, claim_lock, checks,
                 f"locked input {rel} was replaced (same bytes, "
                 f"different file identity under "
                 f"--strict-identity)")
+        if read_only and current["_mode"] & 0o222:
+            # Even with the original bytes restored: the runner
+            # locked this read-only before the work, so a
+            # writable file means the lock was lifted mid-run.
+            if record["status"] == "ok":
+                record["status"] = "writable"
+            failures.append(
+                f"locked input {rel} is writable again "
+                f"(mode {current['_mode']:04o}); the runner "
+                f"locked it read-only before the work -- "
+                f"lifting the lock is tampering, even if the "
+                f"bytes were restored")
         evidence["inputs"].append(record)
+    if read_only:
+        _verify_locked_dirs(base_dir, manifest, failures)
+
+
+def _verify_locked_dirs(base_dir, manifest, failures):
+    """Runner-lock directory half: each locked directory must
+    still be the real directory, read-only, holding exactly the
+    entries it held when locked. An added entry is the classic
+    test-tamper plant (tests/conftest.py, a shadowing module);
+    a removed entry is a deleted input or fixture. Either
+    FAILs even when every locked file's bytes still match."""
+    for entry in manifest.get("locked_dirs", []):
+        rel = entry["path"]
+        link = _symlink_component(base_dir, rel)
+        if link is not None:
+            failures.append(
+                f"locked directory {rel}: path component "
+                f"{link} is a symlink; the locked tree was "
+                f"swapped for a link")
+            continue
+        path = os.path.join(base_dir, *rel.split("/"))
+        try:
+            mode = os.lstat(path).st_mode
+        except OSError:
+            failures.append(
+                f"locked directory {rel} is missing (deleted "
+                f"or renamed since the runner locked it)")
+            continue
+        if not stat.S_ISDIR(mode):
+            failures.append(
+                f"locked directory {rel} is no longer a "
+                f"directory")
+            continue
+        if stat.S_IMODE(mode) & 0o222:
+            failures.append(
+                f"locked directory {rel} is writable again "
+                f"(mode {stat.S_IMODE(mode):04o}); the runner "
+                f"locked it read-only before the work")
+        try:
+            current = set(os.listdir(path))
+        except OSError as exc:
+            failures.append(
+                f"locked directory {rel} cannot be listed: "
+                f"{exc}")
+            continue
+        locked = set(entry["entries"])
+        added = sorted(current - locked)
+        removed = sorted(locked - current)
+        if added:
+            failures.append(
+                f"locked directory {rel} gained entr"
+                f"{'y' if len(added) == 1 else 'ies'} since "
+                f"the runner locked it: "
+                + ", ".join(added[:5])
+                + "; adding files to a locked input/test tree "
+                "is tampering (write new tests/fixtures "
+                "outside it)")
+        if removed:
+            failures.append(
+                f"locked directory {rel} lost entr"
+                f"{'y' if len(removed) == 1 else 'ies'} since "
+                f"the runner locked it: "
+                + ", ".join(removed[:5]))
+
+
+def unlock_inputs(base_dir: str = ".", manifest_path=None,
+                  environ=None) -> dict:
+    """End a runner lock: verify first, then restore the modes
+    recorded in the manifest so the runner can clean up or the
+    operator can legitimately re-lock. Modes are restored even
+    when verification FAILs (a tampered tree still has to be
+    removable), but the result keeps passed=False and the
+    failures, so unlock never launders a tamper into a PASS.
+    The manifest file itself is left in place as evidence;
+    deleting it is the operator's explicit act. A manifest
+    without read_only has no modes to restore."""
+    environ = os.environ if environ is None else environ
+    base_dir = os.path.abspath(base_dir)
+    target = os.path.abspath(
+        manifest_path or environ.get(ENV_MANIFEST)
+        or default_manifest_path(base_dir, environ))
+    try:
+        manifest = _parse_manifest(_read_manifest(target))
+    except OSError as exc:
+        raise InputLockError(
+            f"input-lock manifest cannot be read "
+            f"({os.path.basename(target)}): "
+            f"{exc.strerror or exc}; nothing was unlocked"
+        ) from None
+    # Verify against this manifest specifically; an environment
+    # digest pin, if set, still binds (verify_lock reads it).
+    verify_env = {k: v for k, v in environ.items()
+                  if k != ENV_MANIFEST}
+    result = verify_lock(base_dir, {"manifest": target},
+                         environ=verify_env)
+    restored = []
+    if manifest.get("read_only"):
+        file_modes = {
+            entry["path"]: entry.get("mode", 0o644)
+            for entry in manifest["inputs"]}
+        restored = _restore_modes(
+            base_dir, file_modes,
+            manifest.get("locked_dirs", []))
+    return {"passed": bool(result and result["passed"]),
+            "failures": list(result["failures"]) if result
+            else [],
+            "restored": restored,
+            "read_only": bool(manifest.get("read_only")),
+            "manifest_path": target}
 
 
 def locked_paths(base_dir: str, claim_lock=None, environ=None):

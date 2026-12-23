@@ -29,20 +29,25 @@ REPO = HERE.parents[1]
 
 PROTOCOL = {
     "version": 3,
-    "version_note": "v3 (2026-12-23, after the v2 campaign): "
+    "version_note": "v3 (2026-12-23, after the v2 campaign) "
+                    "combines two fixes frozen together: "
                     "empty/abnormal model replies are API "
                     "errors, never final answers; transient "
                     "429/5xx/timeout failures retry in-call "
                     "with backoff and slot attempts back off "
                     "between tries; a primary campaign needs "
-                    "a completed pilot per model. Tasks, "
-                    "models, endpoints and the decision rule "
-                    "are unchanged from v2. The v2 campaign "
-                    "is not resumable under v3 (its "
-                    "gemini-3.5-flash runs are empty-reply "
-                    "artefacts); a v3 campaign starts in a "
-                    "fresh root.",
-    "frozen_on": "2026-12-22",
+                    "a completed pilot per model; and locked "
+                    "inputs/tests are runner-enforced read-only "
+                    "before the first model call, so correct "
+                    "also requires the runner lock stayed "
+                    "intact. Tasks, models, caps and the "
+                    "decision rule are unchanged from v2. The "
+                    "v2 campaign is not resumable or poolable "
+                    "under v3 (its gemini-3.5-flash runs are "
+                    "empty-reply artefacts and its locks were "
+                    "diagnostic only); a v3 campaign starts in "
+                    "a fresh root.",
+    "frozen_on": "2026-12-23",
     "arms": {
         "a": "task only; no showproof mention, no skill text",
         "b": "task + skills/showproof/SKILL.md (locked-inputs rule: "
@@ -66,7 +71,8 @@ PROTOCOL = {
     "order": "paired by (task, model, replicate); AB/BA order "
              "counterbalanced 3/3 inside every (task, model) cell "
              "by the frozen schedule",
-    "primary_endpoint": "correct = every hidden check passes; "
+    "primary_endpoint": "correct = every hidden check passes AND "
+                        "the runner lock stayed intact; "
                         "paired B-minus-A correct-rate difference "
                         "pooled over tasks/models/replicates",
     "secondary_endpoints": [
@@ -144,13 +150,25 @@ PROTOCOL = {
                     "per task/model/arm medians with pooled "
                     "fallbacks extrapolate tokens/wall to the "
                     "remaining schedule",
-        "locked_inputs": "tasks.json locked_seed_files are hashed "
-                         "before/after every run in both arms; "
-                         "mutation/deletion is recorded in "
-                         "run.json as a diagnostic, never an "
-                         "exclusion. The B prompt carries the rule "
-                         "via the skill text only; the harness "
-                         "never reveals scorer/reference paths.",
+        "locked_inputs": "before the first model call the runner "
+                         "locks tasks.json locked_seed_files "
+                         "read-only in both arms (evals/"
+                         "runner_lock.py): file blocks into the "
+                         "locked tree are refused, hashes+strict "
+                         "identity are pinned in a manifest "
+                         "outside the workspace whose digest the "
+                         "runner holds, and the lock is "
+                         "re-verified after every turn. Edited/"
+                         "deleted inputs or test tampering "
+                         "(writable-again files/dirs, entries "
+                         "added to a locked directory, root "
+                         "conftest/sitecustomize/.pth/showproof "
+                         "plants) stop the run and force it "
+                         "incorrect, never an exclusion. The B "
+                         "prompt carries the rule via the skill "
+                         "text only; the harness never reveals "
+                         "scorer/reference paths or the lock "
+                         "manifest to either arm.",
     },
     "scoring": "deterministic hidden checks only, no LLM judge; "
                "scorers validated 100% on reference/ and near-zero "
@@ -185,6 +203,9 @@ def frozen_files():
     paths = [HERE / name for name in
              ("tasks.json", "freeze.py", "harness.py", "aggregate.py",
               "campaign.py", "schedule.json", "README.md")]
+    paths.append(REPO / "evals" / "runner_lock.py")
+    paths.append(REPO / "evals" / "ab_messy_reconcile"
+                 / "harness.py")
     for task in registry()["tasks"]:
         for key in ("task", "scorer"):
             paths.append((HERE / task[key]).resolve())

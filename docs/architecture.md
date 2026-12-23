@@ -61,7 +61,7 @@ point is ownership.
 | `__init__.py` | Public API surface, loaded lazily (PEP 562) so `import showproof` and `--help`/`--version` stay cheap |
 | `__main__.py` | `python3 -m showproof` → `cli.main` |
 | `cli.py` | All subcommands: doctor, check, prove (one-command lint -> interrogate -> check route, tool-written receipt), fix, watch, init, verify-dir, badge, explain, lint, interrogate, log, compare, pr-comment, completions, draft-claim, lock-inputs |
-| `inputlock.py` | Locked provided inputs: `lock-inputs` hashes seed/input files before the work into a manifest outside the project (read-only, no silent re-lock); `run_checks` verifies it before and after checks, and `SHOWPROOF_INPUT_LOCK` enforces it even when the claim drops `input_lock` |
+| `inputlock.py` | Locked provided inputs: `lock-inputs` hashes seed/input files before the work into a manifest outside the project (read-only, no silent re-lock); `run_checks` verifies it before and after checks, `SHOWPROOF_INPUT_LOCK` enforces it even when the claim drops `input_lock`, and `--read-only` is the runner form (inputs/tests + containing dirs chmodded read-only, directory entries pinned, `--unlock` restores modes) used by `evals/runner_lock.py` |
 | `mcp.py` | MCP stdio server (`showproof_check`/`fix`/`lint`/`explain`/`compare` tools) |
 | `precommit.py` | pre-commit hooks (`showproof-precommit`, `-lint`) |
 

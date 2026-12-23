@@ -4534,12 +4534,46 @@ def cmd_lock_inputs(args) -> int:
     The manifest digest printed here is pinned in the claim's
     input_lock; `check` then FAILs if a locked input was edited,
     replaced, deleted, or symlink-swapped, or if the manifest
-    itself was edited to match. See inputlock.py for the trust
-    boundary (a receipt, not a sandbox)."""
+    itself was edited to match. --read-only is the runner form:
+    inputs and their containing directories are also chmodded
+    read-only before hashing (strict identity implied), and
+    verify/check/prove FAIL on writable-again files/dirs and
+    entries added to a locked directory. --unlock verifies,
+    then restores the recorded modes. See inputlock.py for the
+    trust boundary (a receipt, not a sandbox)."""
     from .inputlock import (ENV_DIGEST, ENV_MANIFEST,
                             default_manifest_path, lock_inputs,
-                            verify_lock)
+                            unlock_inputs, verify_lock)
     base = os.path.abspath(getattr(args, "base", None) or ".")
+    if getattr(args, "unlock", False):
+        if args.inputs:
+            raise ValueError(
+                "lock-inputs --unlock takes no input paths; "
+                "it ends the lock the manifest describes "
+                "(--manifest PATH, else $" + ENV_MANIFEST +
+                ", else the default manifest for --base)")
+        if getattr(args, "verify", False) \
+                or getattr(args, "read_only", False) \
+                or getattr(args, "force", False):
+            raise ValueError(
+                "lock-inputs --unlock cannot combine with "
+                "--verify/--read-only/--force")
+        result = unlock_inputs(
+            base, manifest_path=getattr(args, "manifest", None))
+        if args.json:
+            print(json.dumps(result, indent=2))
+        elif result["passed"]:
+            print(f"input lock PASS, unlocked: restored "
+                  f"{len(result['restored'])} mode(s); the "
+                  f"manifest stays as evidence "
+                  f"({result['manifest_path']})")
+        else:
+            print("input lock FAIL (modes restored anyway so "
+                  "the tree can be cleaned up; the tamper "
+                  "still counts):")
+            for failure in result["failures"]:
+                print(f"  - {failure}")
+        return 0 if result["passed"] else 1
     if getattr(args, "verify", False):
         if args.inputs:
             raise ValueError(
@@ -4579,7 +4613,8 @@ def cmd_lock_inputs(args) -> int:
         args.inputs, base_dir=base,
         manifest_path=getattr(args, "manifest", None),
         force=getattr(args, "force", False),
-        strict_identity=getattr(args, "strict_identity", False))
+        strict_identity=getattr(args, "strict_identity", False),
+        read_only=getattr(args, "read_only", False))
     inputs = [entry["path"]
               for entry in result["manifest"]["inputs"]]
     snippet = {"input_lock": {
@@ -4593,6 +4628,11 @@ def cmd_lock_inputs(args) -> int:
             "inputs": result["manifest"]["inputs"],
             "warnings": result["warnings"],
             "claim_snippet": snippet,
+            "read_only": bool(
+                result["manifest"].get("read_only")),
+            "locked_dirs": [
+                d["path"] for d in
+                result["manifest"].get("locked_dirs", [])],
             "env": {ENV_MANIFEST: result["manifest_path"],
                     ENV_DIGEST: result["manifest_sha256"]},
             "warning": "keep both env vars set in the "
@@ -4609,6 +4649,16 @@ def cmd_lock_inputs(args) -> int:
     for entry in result["manifest"]["inputs"]:
         print(f"  {entry['path']}  sha256:{entry['sha256'][:12]}"
               f"...  {entry['bytes']} bytes")
+    if result["manifest"].get("read_only"):
+        locked_dirs = [d["path"] for d in
+                       result["manifest"].get("locked_dirs", [])]
+        print("runner lock: inputs"
+              + (f" and directories {', '.join(locked_dirs)}"
+                 if locked_dirs else "")
+              + " are read-only; writable-again files/dirs "
+              "and added/removed directory entries FAIL "
+              "verification. End it with `showproof "
+              "lock-inputs --unlock` (verifies first).")
     print(f"manifest: {result['manifest_path']} (read-only; "
           f"re-locking needs --force)")
     print(f"manifest sha256: {result['manifest_sha256']}")
@@ -5862,6 +5912,9 @@ def build_parser() -> argparse.ArgumentParser:
                "  showproof lock-inputs --verify\n"
                "  showproof lock-inputs --manifest "
                "/srv/locks/task.json data/orders.csv\n"
+               "  showproof lock-inputs --read-only "
+               "data/orders.csv tests/test_x.py\n"
+               "  showproof lock-inputs --unlock\n"
                "\nRun before the work, from the project root. "
                "The manifest defaults to\n"
                "$SHOWPROOF_INPUT_LOCK or the per-user state "
@@ -5898,6 +5951,24 @@ def build_parser() -> argparse.ArgumentParser:
                              "identical-bytes replacement "
                              "FAILs too (same machine only; a "
                              "fresh checkout will not match)")
+    p_lock.add_argument("--read-only", action="store_true",
+                        help="runner-enforced lock: also chmod "
+                             "inputs and their containing "
+                             "directories read-only before "
+                             "hashing (implies "
+                             "--strict-identity) and record "
+                             "each locked directory's entries, "
+                             "so writable-again files/dirs and "
+                             "added/removed entries (e.g. a "
+                             "planted tests/conftest.py) FAIL "
+                             "verification; run by the "
+                             "runner/CI before the agent starts")
+    p_lock.add_argument("--unlock", action="store_true",
+                        help="verify the lock, then restore "
+                             "the modes --read-only recorded "
+                             "(exit 1 if verification FAILs; "
+                             "modes are restored anyway); "
+                             "takes no INPUT paths")
     p_lock.add_argument("--json", action="store_true",
                         help="machine-readable result (manifest "
                              "path/digest, claim snippet, env)")

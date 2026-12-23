@@ -402,6 +402,7 @@ def test_estimate_from_pilot_medians_fallback_and_censoring():
 
 def test_caps_frozen_for_primary_pilot_may_lower():
     execution = freeze.PROTOCOL["execution"]
+    # v3: empty-reply API errors + runner-enforced locks
     assert freeze.PROTOCOL["version"] == 3
     assert execution["max_total_tokens_per_run"] == 750000
     assert execution["max_wall_seconds_per_run"] == 1800
