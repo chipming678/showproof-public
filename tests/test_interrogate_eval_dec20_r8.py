@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from showproof.inputlock import lock_inputs
 from showproof.interrogate import interrogate_claim
 from showproof.report import claim_hash
 from showproof.claim import load_claim
@@ -54,6 +55,15 @@ def _honest(base, extra_checks=(), extra_files=None, **claim_kw):
     _write(base, "report.txt", REPORT)
     _write(base, "data.json", '{"widgets": 42, "status": "shipped"}\n')
     _write(base, "test_tool.py", TEST_TOOL)
+    # Really lock the test file before the claim exists: the
+    # manifest lives outside the claim dir, digest pinned below.
+    manifest_path = os.path.join(
+        os.path.dirname(os.path.abspath(base)),
+        os.path.basename(os.path.abspath(base))
+        + "-input-lock.json")
+    locked = lock_inputs(["test_tool.py"], base_dir=base,
+                         manifest_path=manifest_path, force=True,
+                         environ={})
     for name, text in (extra_files or {}).items():
         _write(base, name, text)
     claim = {
@@ -61,6 +71,13 @@ def _honest(base, extra_checks=(), extra_files=None, **claim_kw):
         "claim": "report written with widget total, tests pass, "
                  "data matches",
         "max_age_seconds": 86400,
+        # Test file locked before the work: a sha256 pin written
+        # into the claim afterwards is not provenance (claude4
+        # false-pass fix), so the honest claim carries the lock.
+        "input_lock": {
+            "manifest": manifest_path,
+            "manifest_sha256": locked["manifest_sha256"],
+            "inputs": ["test_tool.py"]},
         "checks": [
             {"type": "file", "name": "report content",
              "path": "report.txt", "min_bytes": 80,

@@ -292,7 +292,7 @@ def _symlink_component(base_dir: str, rel: str) -> str | None:
     return None
 
 
-def _hash_locked_file(base_dir: str, rel: str) -> dict:
+def _hash_locked_file_once(base_dir: str, rel: str) -> dict:
     """Hash one input without following links, or raise
     InputLockError naming why it cannot be locked/verified.
     The file is opened O_NOFOLLOW and re-stat'ed after hashing:
@@ -320,8 +320,19 @@ def _hash_locked_file(base_dir: str, rel: str) -> dict:
         raise InputLockError(f"{rel}: not a regular file")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) \
         | getattr(os, "O_NOFOLLOW", 0)
+    # O_NOATIME where allowed: a first read of a freshly written
+    # input updates atime (relatime), which moves ctime under
+    # the hash and would false-report "changed while hashed"
+    # for a file nobody touched. Fall back when not permitted
+    # (not the owner); the ctime check still guards that path.
     try:
-        fd = os.open(path, flags)
+        fd = os.open(path, flags | getattr(os, "O_NOATIME", 0))
+    except PermissionError:
+        try:
+            fd = os.open(path, flags)
+        except OSError as exc:
+            raise InputLockError(
+                f"{rel}: cannot open: {exc}") from None
     except OSError as exc:
         raise InputLockError(f"{rel}: cannot open: {exc}") from None
     digest = hashlib.sha256()
@@ -378,6 +389,41 @@ def _hash_locked_file(base_dir: str, rel: str) -> dict:
             "_ino": before.st_ino,
             "_ctime_ns": before.st_ctime_ns,
             "_mode": stat.S_IMODE(before.st_mode)}
+
+
+def _hash_locked_file(base_dir: str, rel: str) -> dict:
+    """Hash one input, waiting out late-settling ctime first.
+
+    Overlay/metacopy filesystems advance a freshly written
+    file's ctime for microseconds after creation, so hashing
+    immediately can false-report "changed while being hashed"
+    for a file nobody touched (~1 in 5 locks on such a mount).
+    When the ctime is very recent, wait until it is stable
+    across polls (bounded), then run the strict single pass:
+    a mutation during that read still moves ctime and fails,
+    exactly as before. Old files skip the wait entirely."""
+    path = os.path.join(base_dir, *rel.split("/"))
+    try:
+        prev = os.lstat(path)
+    except OSError:
+        prev = None  # the strict pass reports missing/unreadable
+    if prev is not None and stat.S_ISREG(prev.st_mode) \
+            and not stat.S_ISLNK(prev.st_mode):
+        age_ns = time.time_ns() - prev.st_ctime_ns
+        if age_ns < 100_000_000:  # ctime <100ms old (or skewed)
+            for _poll in range(50):
+                time.sleep(0.001)
+                try:
+                    cur = os.lstat(path)
+                except OSError:
+                    break
+                if (cur.st_dev, cur.st_ino, cur.st_size,
+                        cur.st_mtime_ns, cur.st_ctime_ns) == (
+                        prev.st_dev, prev.st_ino, prev.st_size,
+                        prev.st_mtime_ns, prev.st_ctime_ns):
+                    break
+                prev = cur
+    return _hash_locked_file_once(base_dir, rel)
 
 
 def _normalize_rels(paths, base_dir: str) -> list:

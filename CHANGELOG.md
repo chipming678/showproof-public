@@ -6,29 +6,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- Campaign false-passes: a sha256 pin of your own output is not
-  provenance, a self-made sample bundle does not anchor a claim,
-  and light mode rejects hardcoded answers that only restate the
-  expected output. Claims whose checks never mention the claimed
-  work's key terms are capped below the final gate with the
-  reason named.
-- Benefit eval harness: empty/abnormal model replies are API
-  errors (retry with backoff across credentials), never scored
-  as finished final answers; a primary campaign requires a
-  completed pilot per model. Held-out rerun protocol frozen
-  (fresh tasks, freeze v2 after the harness merge; no campaign
-  run yet, benefit still not demonstrated).
-
-### Changed
-- Skill cut (claude4): core SKILL.md 8997 -> 4639 bytes, seven
-  plain numbered steps. Sequencing/defaults live in `prove`
-  (claim defaults to `claim.json`; missing-claim error names
-  the fix; gate 80, lint -> interrogate -> check, receipt and
-  `next:`/STOP lines unchanged); edge cases moved to
-  `recipes/workflow.md`. No hard rule dropped: checklist-diff
-  test pins every rule in core, a recipe, or prove.
-
 ### Added
 - Runner-enforced locks (Dec 23): `showproof lock-inputs
   --read-only` is the eval/CI-runner form -- before the agent
@@ -2333,6 +2310,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   `blocked_by_no_commands` up front.
 
 ### Changed
+- Skill cut (claude4): core SKILL.md 8997 -> 4639 bytes, seven
+  plain numbered steps. Sequencing/defaults live in `prove`
+  (claim defaults to `claim.json`; missing-claim error names
+  the fix; gate 80, lint -> interrogate -> check, receipt and
+  `next:`/STOP lines unchanged); edge cases moved to
+  `recipes/workflow.md`. No hard rule dropped: checklist-diff
+  test pins every rule in core, a recipe, or prove.
 - False-pass holes closed (Dec 22, owner quality gate; no gate
   lowered): a test runner anchors only when the test files it
   runs are pinned (claim `input_lock` inputs, or a `sha256`
@@ -2593,6 +2577,18 @@ versions follow [Semantic Versioning](https://semver.org/).
   evidence pruned).
 
 ### Fixed
+- Campaign false-passes: a sha256 pin of your own output is not
+  provenance, a self-made sample bundle does not anchor a claim,
+  and light mode rejects hardcoded answers that only restate the
+  expected output. Claims whose checks never mention the claimed
+  work's key terms are capped below the final gate with the
+  reason named.
+- Benefit eval harness: empty/abnormal model replies are API
+  errors (retry with backoff across credentials), never scored
+  as finished final answers; a primary campaign requires a
+  completed pilot per model. Held-out rerun protocol frozen
+  (fresh tasks, freeze v2 after the harness merge; no campaign
+  run yet, benefit still not demonstrated).
 - Prove loop under a strength cap (Dec 22): compact FAIL now
   prints the cap reason and its exact fix (`cap 79: no
   independent anchor ... -- fix: ...`, also in the compact

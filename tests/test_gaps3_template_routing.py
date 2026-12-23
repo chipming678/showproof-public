@@ -101,10 +101,15 @@ def test_skill_routes_first():
         ROOT, "skills", "showproof", "SKILL.md"),
         encoding="utf-8").read()
     # r3 review: map list before init, recipe before fill.
-    assert "BEFORE init" in skill
-    assert "Init after map+deliverables" in skill
+    # Skill-cut wording: same sequence, plain numbered steps.
+    assert skill.index("Map the work") < \
+        skill.index("Read one recipe") < \
+        skill.index("Write `claim.json` last")
     assert "init claim.json --suggest" in skill
-    assert "template route:" in skill
+    workflow = open(os.path.join(
+        ROOT, "skills", "showproof", "recipes",
+        "workflow.md"), encoding="utf-8").read()
+    assert "Template route stronger" in workflow
 
 
 def test_absent_redundant_slots_alone_do_not_warn():
