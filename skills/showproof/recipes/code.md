@@ -19,7 +19,7 @@ Feature + tests pass:
   "max_age_seconds": 86400,
   "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-    "inputs": ["tests/fixtures/rows.csv"]},
+    "inputs": ["tests/fixtures/rows.csv", "tests/test_export.py"]},
   "requirements": [
     {"id": "R1", "text": "CSV export implementation is real"},
     {"id": "R2", "text": "Test suite ran and passed"},

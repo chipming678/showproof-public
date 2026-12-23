@@ -137,8 +137,8 @@ def test_token_budget_passes_at_baseline():
     # commands prove route, receipts carry requirements.
     assert items["core"]["bytes"] == 4639
     assert items["core"]["budget"] == 4639
-    assert items["recipes_total"]["bytes"] == 85490
-    assert items["recipes_total"]["budget"] == 85490
+    assert items["recipes_total"]["bytes"] == 85514
+    assert items["recipes_total"]["budget"] == 85514
     # Saver measures real saver stdout (75), not compact+path.
     assert items["receipt_saver_stdout"]["bytes"] == 75
     assert items["receipt_compact_stdout"]["bytes"] == 135

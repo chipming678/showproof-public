@@ -165,7 +165,7 @@ class TestByteBudgets(unittest.TestCase):
         import glob
         total = sum(os.path.getsize(p) for p in glob.glob(
             os.path.join(ROOT, "skills/showproof/recipes/*.md")))
-        self.assertLessEqual(total, 85490, total)
+        self.assertLessEqual(total, 85514, total)
 
 
 class TestRouting(unittest.TestCase):
