@@ -40,7 +40,8 @@ def test_workflow_wheel_uses_explicit_filename_not_glob():
     assert "do not expand" in WORKFLOW  # Windows cmd/PowerShell
     assert "--no-index" in WORKFLOW
     assert "showproof-*.whl" not in SKILL
-    assert "exact-wheel-filename" in SKILL
+    assert "exact filename" in WORKFLOW
+    assert "install before any claim" in SKILL
 
 
 def test_install_doc_dist_glob_is_posix_only_with_windows_name():

@@ -4,7 +4,7 @@ With core SKILL.md (hard rules apply).
 
 ## When NOT to auto-fix
 
-Canonical rule: core SKILL.md "When NOT to auto-fix" (taste, the original — fixes write `<name>.fixed.mp4`, never overwrite
+Canonical rule: core SKILL.md step 6 (auto-fix) (taste, the original — fixes write `<name>.fixed.mp4`, never overwrite
 it — changed brief, irreversible/outward-facing). Video delta: pacing, grade, music, and SFX belonging are taste;
 loudness, duration, and blank/frozen frames are measurable.
 

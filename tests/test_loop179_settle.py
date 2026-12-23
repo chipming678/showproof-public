@@ -122,8 +122,7 @@ def test_skill_names_whole_inventory_and_hard_rule():
     assert "`fix --min-strength N`" in skill
     assert "(also `verify-dir`/`lint`/`fix`/`badge`/`watch`;" in skill
     # The hard rule is intact and compare is not a PASS substitute.
-    assert "**Never claim a task is done, fixed, built, or working " \
-           "until `showproof" in skill
+    assert "Never say done, fixed, built, or working until" in " ".join(skill.split())
     assert "never read that as PASS" in skill
 
 

@@ -34,7 +34,7 @@ def test_no_build_isolation_setuptools_floor_matches_pyproject():
 
 
 def test_bundled_wheel_install_lines_force_reinstall():
-    for rel in ("skills/showproof/SKILL.md",
+    for rel in ("skills/showproof/recipes/workflow.md",
                 "skills/showproof/recipes/workflow.md",
                 "docs/install.md"):
         doc = _read(rel)

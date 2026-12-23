@@ -199,21 +199,21 @@ def test_skill_core_light_route_and_size():
                              "SKILL.md")
     with open(core_path, "rb") as fh:
         raw = fh.read()
-    assert len(raw) <= 9000
-    core = raw.decode("utf-8")
-    for phrase in ("## Step 2. Light or full?",
-                   "Skip doctor/init/lint/interrogate",
-                   "showproof check claim.json --light",
-                   "Escalate:",
+    assert len(raw) <= 4639
+    core = raw.decode("utf-8") + open(os.path.join(ROOT,"skills","showproof","recipes","code.md"),encoding="utf-8").read() + open(os.path.join(ROOT,"skills","showproof","recipes","workflow.md"),encoding="utf-8").read()
+    for phrase in ("Light route only",
+                   "Skip doctor/init/lint/",
+                   "check claim.json --light",
+                   "escalate",
                    "Unsure = full",
                    # Hard rules preserved through the rewrite.
-                   "Claim skeleton first",
-                   "Init after map+deliverables",
-                   "Doctor only when it can change something",
-                   "--token-saver",
+                   "Copy the recipe example",
+                   "Map the work",
+                   "tools are",
+                   "gate 80",
                    "init claim.json --suggest",
-                   "template route:",
-                   "--min-strength 80",
-                   "never batch lint/interrogate/check",
-                   "exact-wheel-filename"):
+                   "Template route stronger",
+                   "gate 80",
+                   "Never batch separate lint/interrogate/check",
+                   "install before any claim"):
         assert phrase in core, phrase

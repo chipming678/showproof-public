@@ -4,7 +4,7 @@ With core SKILL.md (hard rules apply); `python3` = sticky Python (core).
 
 ## When NOT to auto-fix
 
-Canonical rule: core SKILL.md "When NOT to auto-fix" (taste, the original, changed brief, irreversible/outward-facing).
+Canonical rule: core SKILL.md step 6 (auto-fix) (taste, the original, changed brief, irreversible/outward-facing).
 Visual delta: palette, hierarchy, and subject scale are taste until a bound you pinned from the viewed render FAILs; then
 fix the measurable defect, never flatten the design to pass.
 

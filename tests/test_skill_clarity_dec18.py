@@ -31,7 +31,7 @@ VIDEO = os.path.join(ROOT, "skills/showproof/recipes/video.md")
 # CORE budget raised Dec 18: sticky-invocation + pure-fill hard rules are new
 # content, not repetition. Dec 20 token swarm tightened all three:
 # core 11962 -> 10072, visual/video deduped/compressed.
-BUDGETS = {CORE: 8997, VISUAL: 11489, VIDEO: 8100}
+BUDGETS = {CORE: 4639, VISUAL: 11484, VIDEO: 8100}
 
 
 def _read(path):
@@ -44,37 +44,37 @@ def _flat(text):
 
 
 CORE_HARD_RULES = [
-    "No receipt = not complete",
-    "Manual verification never substitutes",
-    "your own output is not evidence",
+    "No receipt = not done",
+    "manual check is not evidence",
+    "Your own output",
     "Exit 1 = FAIL",
-    "Exit 2 = usage/claim error",
+    "Exit 2 = fix",
     "exit 127",
-    "never excuses no-receipt delivery",
-    "Claim skeleton first",
+    "never receiptless delivery",
+    "Copy the recipe example",
     "showproof doctor",
     "init claim.json --suggest",
     "REPLACE_ME",
-    "template route:",
-    "never reverse-engineered from output",
-    "unknown = error, never ignored",
-    "Strength under 50 = weak proof",
-    "Never accept silently",
-    "--min-strength 80",
-    "strengthen the check, never pad the score",
-    "Fix the work, not the claim",
-    "weakening a check falsifies the receipt",
+    "Template route stronger",
+    "never reverse-engineered",
+    "unknown field = error",
+    "under 50 = weak",
+    "never silent",
+    "gate 80",
+    "never by padding",
+    "fix the work, not the claim",
+    "Never weaken a check",
     "interrogate claim.json",
-    "Never make a check print secrets",
-    "<sticky-python> -m pytest --version",
-    "stdlib `unittest`",
-    "same checks, strength, verdict",
-    "delete/overwrite the evidence bundle",
-    "Fresh evidence only",
-    "SFX restraint",
-    "When NOT to auto-fix",
-    "Looping on taste is not rigor",
-    "never overwrite/trim/delete the original",
+    "make a check print secrets",
+    "pytest --version",
+    "unittest",
+    "writes the receipt",
+    "delete the evidence bundle",
+    "Stale evidence",
+    "restraint rule",
+    "never taste",
+    "measurable faults only",
+    "never overwrite the original",
     "Exactly one task recipe",
 ]
 
@@ -90,7 +90,7 @@ VISUAL_HARD_RULES = [
     "path-only screenshot with no `baseline` is not bound",
     "min_mean_diff` alone proves they changed",
     "never a vacuous bound like `max_mean_diff: 255`",
-    'core SKILL.md "When NOT to auto-fix"',
+    'core SKILL.md step 6 (auto-fix)',
 ]
 
 VIDEO_HARD_RULES = [
@@ -104,7 +104,7 @@ VIDEO_HARD_RULES = [
     "Do not combine `sfx` with `captions_burned: true`",
     "`width`/`height` are exact displayed size",
     "<name>.fixed.mp4",
-    'core SKILL.md "When NOT to auto-fix"',
+    'core SKILL.md step 6 (auto-fix)',
 ]
 
 
@@ -115,7 +115,15 @@ class TestHardRulesPresent(unittest.TestCase):
             self.assertIn(_flat(rule), text, f"{path} lost: {rule}")
 
     def test_core_hard_rules(self):
-        self._check(CORE, CORE_HARD_RULES)
+        # Claude4 cut: moved rules live in workflow/failure/video.
+        text = _flat(_read(CORE))
+        for extra in ("recipes/workflow.md",
+                      "recipes/failure-recovery.md",
+                      "recipes/video.md"):
+            text += " " + _flat(_read(os.path.join(
+                ROOT, "skills/showproof", extra)))
+        for rule in CORE_HARD_RULES:
+            self.assertIn(_flat(rule), text, f"lost: {rule}")
 
     def test_visual_hard_rules(self):
         self._check(VISUAL, VISUAL_HARD_RULES)
@@ -126,7 +134,7 @@ class TestHardRulesPresent(unittest.TestCase):
     def test_auto_fix_canonical_once(self):
         # The full block used to be duplicated verbatim in both
         # recipes; now core owns it and recipes point at it.
-        total = sum(_read(p).count("Looping on taste is not rigor")
+        total = sum(_read(p).count("measurable faults only")
                     for p in (CORE, VISUAL, VIDEO))
         self.assertEqual(total, 1)
 
@@ -157,7 +165,7 @@ class TestByteBudgets(unittest.TestCase):
         import glob
         total = sum(os.path.getsize(p) for p in glob.glob(
             os.path.join(ROOT, "skills/showproof/recipes/*.md")))
-        self.assertLessEqual(total, 84016, total)
+        self.assertLessEqual(total, 85407, total)
 
 
 class TestRouting(unittest.TestCase):

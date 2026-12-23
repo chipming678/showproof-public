@@ -97,10 +97,10 @@ def test_bundle_refuses_archive_carrying_evidence(tmp_path):
 
 
 def test_skill_says_pack_release_before_bundle():
-    core = open(os.path.join(ROOT, "skills/showproof/SKILL.md")).read()
+    core = " ".join(open(os.path.join(ROOT, "skills/showproof/SKILL.md")).read().split())
     doc = open(os.path.join(
         ROOT, "skills/showproof/recipes/document.md")).read()
     assert "evidence/.git" in doc
     assert "bundle last" in doc
-    assert "delete/overwrite the evidence bundle" in core
+    assert "delete the evidence bundle" in core
     assert "evidence-of-evidence" in doc

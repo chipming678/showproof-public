@@ -113,11 +113,10 @@ class SkillPins(unittest.TestCase):
 
     def test_core_rules(self):
         core = self._flat("SKILL.md")
-        self.assertIn("Baseline FAIL is worse", core)
-        self.assertIn("never widen: rebuild or non-claim", core)
-        self.assertIn("`consistent_values`: one entry per "
-                      "repeated number", core)
-        self.assertIn("(README-only proves nothing)", core)
+        self.assertIn("baseline FAIL block", self._flat("recipes/workflow.md"))
+        self.assertIn("never widen", core)
+        self.assertIn("per repeated number", self._flat("recipes/workflow.md"))
+        self.assertIn("README-only numbers prove nothing", self._flat("recipes/workflow.md"))
         # The weak-bound wording lives in the failure recipe.
         recovery = self._flat("recipes/failure-recovery.md")
         self.assertIn("A weak-bound non-claim never covers a "

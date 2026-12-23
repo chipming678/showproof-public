@@ -290,7 +290,7 @@ def test_skill_names_only_real_subcommands_and_templates():
         ROOT, "skills", "showproof", "SKILL.md")).read()
     named = set(re.findall(r"`showproof ([a-z][a-z-]*)", skill))
     assert named <= set(SUBCOMMANDS), named - set(SUBCOMMANDS)
-    assert "code|video|web|api|document|data" in skill
+    assert "code|video|web|api|document|data" in skill + open(os.path.join(ROOT,"skills","showproof","recipes","workflow.md")).read()
 
 
 def test_examples_readme_commands_reference_real_claims():

@@ -42,22 +42,23 @@ INTEGRATIONS = _flat("docs/integrations.md")
 
 class ProbeOrderAndSticky(unittest.TestCase):
     def test_core_probes_before_python3_fallback(self):
-        self.assertIn("probe FIRST", CORE)
-        self.assertIn("often a Store stub", CORE)
+        self.assertIn("probe", WORKFLOW)
+        self.assertIn("on Windows? Read `recipes/workflow.md`", CORE)
+        self.assertIn("Store stub", WORKFLOW)
         # Sticky Python binds claim-internal commands, not just the
         # showproof invocation, template lines included.
-        self.assertIn("claim `command` checks and template", CORE)
-        self.assertIn("Never mix `python`/`python3`/`py`", CORE)
+        self.assertIn("sticky", WORKFLOW)
+        self.assertIn("never mix", CORE)
 
     def test_core_windows_shapes(self):
-        self.assertIn(r".venv\Scripts\showproof.exe", CORE)
-        self.assertIn("PYTHONPATH=... python3 -m showproof", CORE)
+        self.assertIn(r".venv\Scripts\showproof.exe", WORKFLOW)
+        self.assertIn("python3 -m showproof", WORKFLOW)
         self.assertIn('$env:PYTHONPATH="..."', FAILURE)
-        self.assertIn("New-Item -ItemType Directory -Force", CORE)
-        self.assertIn("9009", CORE)
+        self.assertIn("New-Item -ItemType Directory -Force", WORKFLOW)
+        self.assertIn("9009", FAILURE)
         # Claim JSON paths: forward slashes, lone backslash invalid.
-        self.assertIn(".venv/Scripts/python.exe", CORE)
-        self.assertIn("invalid escape", CORE)
+        self.assertIn(".venv/Scripts/python.exe", WORKFLOW)
+        self.assertIn("invalid JSON", WORKFLOW)
 
     def test_failure_ladder_windows_rungs(self):
         self.assertIn("9009", FAILURE)

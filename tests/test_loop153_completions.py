@@ -153,7 +153,7 @@ INVENTORY = {
                '--history-file': ('file', ()),
                '--junit': ('file', ()), '--sarif': ('file', ()),
                '--github-summary': ('flag', ())},
-              [('claim', 'claim', (), None)]),
+              [('claim', 'claim', (), '?')]),
     'lock-inputs': ({'--manifest': ('file', ()),
                      '--base': ('directory', ()),
                      '--verify': ('flag', ()), '--force': ('flag', ()),

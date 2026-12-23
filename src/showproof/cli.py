@@ -3857,6 +3857,17 @@ def cmd_prove(args) -> int:
     # claim, unsafe output path) must not leave a stale PASS at
     # any hook candidate path standing behind it.
     _prove_invalidate_receipts(args)
+    # Missing claim: the error names the fix, not just the fact
+    # (skill rule prove encodes: no receipt = not done, and the
+    # next step is writing/passing a claim, never delivering).
+    from .claim import _claim_path_error
+    path_error = _claim_path_error(args.claim)
+    if path_error is not None:
+        raise ValueError(
+            path_error + "; next: write the claim beside the "
+            "work (`showproof init claim.json --suggest`, then "
+            "fill it from the spec) or pass its path: "
+            "showproof prove <claim>; no receipt, not done")
     if getattr(args, "json", False) and getattr(args, "full", False):
         raise ValueError("--json and --full both write stdout; "
                          "pick one")
@@ -5673,7 +5684,9 @@ def build_parser() -> argparse.ArgumentParser:
             "re-run prove; 2 usage/claim/tool error, no "
             "verdict (any previous receipt at the target path "
             "was invalidated first, so no stale PASS stands)."))
-    p_prove.add_argument("claim", help="claim .json or .yaml")
+    p_prove.add_argument(
+        "claim", nargs="?", default="claim.json",
+        help="claim .json or .yaml (default claim.json)")
     p_prove.add_argument(
         "--json", action="store_true",
         help="print the full JSON receipt to stdout (stage "

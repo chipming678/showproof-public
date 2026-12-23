@@ -25,35 +25,33 @@ class OtherAgentGaps(unittest.TestCase):
         cls.document = _flat("recipes", "document.md")
 
     def test_both_task_and_claim_fields(self):
-        self.assertIn("BOTH `task`", self.core)
-        self.assertIn("AND `claim`", self.core)
-        self.assertIn("`task`-only = incomplete", self.core)
+        self.assertIn("`task` and `claim`", self.core)
+        self.assertIn("each check with a `type`", self.core)
+        self.assertIn("unknown field = error", self.core)
 
     def test_min_strength_80_default_check(self):
         self.assertIn(
             "prove claim.json --bundle evidence/",
             self.core)
-        self.assertIn("gate 80 default", self.core)
-        self.assertIn("`--min-strength 80` always on the final check",
-                      self.core)
+        self.assertIn("gate 80", self.core)
+        self.assertIn("gate 80", self.workflow)
 
     def test_consistent_values_not_readme_only(self):
-        self.assertIn("README-only proves nothing",
-                      self.core)
+        self.assertIn("README-only numbers prove nothing",
+                      self.workflow)
         self.assertIn("single-file entry", self.document)
         self.assertIn("derived recount", self.document)
 
     def test_bundled_wheel_before_claim(self):
-        self.assertIn("install BEFORE any claim", self.core)
-        self.assertIn("pip install --no-index", self.core)
-        self.assertIn("never licences hand-written fallback",
-                      self.core)
+        self.assertIn("install before any claim", self.core)
+        self.assertIn("pip install --no-index", self.workflow)
+        self.assertIn("installs nothing", self.core)
         self.assertIn("Bundled wheel", self.workflow)
         self.assertIn("before any claim", self.workflow)
 
     def test_windows_python_sticky(self):
-        self.assertIn("py -3 --version", self.core)
-        self.assertIn("Never mix `python`/`python3`/`py`", self.core)
+        self.assertIn("py -3", self.workflow)
+        self.assertIn("never mix", self.core)
         self.assertIn(r".venv\Scripts\showproof.exe", self.workflow)
 
 

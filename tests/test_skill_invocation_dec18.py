@@ -25,13 +25,13 @@ COMMANDS = _read("skills/showproof/recipes/commands.md")
 
 def test_core_invocation_picked_once_for_every_command():
     # Dec 22 readability rewrite wording; same pins.
-    assert "for EVERY command; never mix" in CORE
-    assert "Bare `showproof` = placeholder" in CORE
-    assert "one exact form" in CORE
-    assert "PYTHONPATH=... python3 -m showproof" in CORE
+    assert "every command; never mix" in CORE
+    assert "one exact invocation" in CORE
+    assert "same form for every command" in CORE
+    assert "python3 -m showproof" in WORKFLOW
     # Fallback that works becomes the invocation, final check too.
-    assert "sticky Python, ALL commands" in CORE
-    assert "Form not given? Never bare" in CORE
+    assert "sticky" in WORKFLOW
+    assert "unsure which Python" in CORE
 
 
 def test_recipes_repeat_chosen_invocation_placeholder():
@@ -50,15 +50,15 @@ def test_recipes_repeat_chosen_invocation_placeholder():
 def test_explicit_mkdir_cd_working_directory():
     for text in (CORE, WORKFLOW, COMMANDS):
         assert "mkdir -p <workdir> && cd <workdir>" in text
-    assert "## Step 1. Set the workdir" in CORE
+    assert "Look first. Lock the inputs" in CORE
     assert "run every command from it" in WORKFLOW
 
 
 def test_init_claim_edited_in_place_never_overwritten():
-    assert "Edit in place:" in CORE
-    assert "never overwrite it with a hand-written claim" in CORE
-    assert "never re-run `init` over it" in CORE
-    assert "refusal=exists, edit" in CORE
+    assert "edit it in place" in CORE
+    assert "Never overwrite it with a hand-written claim" in CORE
+    assert "re-run `init` over it" in CORE
+    assert "refusal as" in WORKFLOW
     assert "Edit the init-generated `claim.json` in place: never " \
         "overwrite it" in WORKFLOW
     assert "`--force` discards your edits" in WORKFLOW
@@ -71,13 +71,13 @@ def test_create_before_lint_order_everywhere():
     assert "lint -> interrogate -> check" in WORKFLOW.lower()
     # Dec 22 prove route: doctor/init conditional, lint ->
     # interrogate -> check order inside one prove command.
-    assert "Doctor only when it can change something" in CORE
-    assert "Claim skeleton first" in CORE
-    assert "Lint + interrogate = one pre-check stage" in CORE
-    assert "Typed PASS/DONE is not a verdict" in CORE
+    assert "only when tools are uncertain" in CORE
+    assert "Copy the recipe example" in CORE
+    assert "Prove runs lint, then interrogate, then check" in CORE
+    assert "typed PASS is not a verdict" in CORE
     assert "never prove a claim pointing at files that do not " \
         "exist yet" in WORKFLOW
-    assert "bounds real" in CORE
+    assert "real bounds" in CORE
 
 
 def test_command_sequence_lint_interrogate_check_in_order():

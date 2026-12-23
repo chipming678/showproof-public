@@ -35,42 +35,41 @@ FLAT = re.sub(r"\s+", " ", CORE)
 
 
 def test_skill_size_plain_numbered():
-    assert len(CORE.encode()) <= 9000
-    for n in range(10):
-        assert f"## Step {n}." in CORE
+    assert len(CORE.encode()) <= 4639
+    for n in range(1, 8):
+        assert f"\n{n}. **" in CORE
 
 
 def test_step1_inspect_lock_first_turn_no_writes():
-    step1 = CORE.index("## Step 1.")
-    step2 = CORE.index("## Step 2.")
-    body = FLAT[FLAT.index("Step 1."):FLAT.index("Step 2.")]
+    step1 = CORE.index("1. **Look first")
+    step2 = CORE.index("2. **Map")
+    body = FLAT[FLAT.index("Look first"):FLAT.index("Map the work")]
     assert step1 < step2
-    assert "First turn = inspect only" in body
-    assert "No deliverable/claim/template writes that same turn" in body
-    assert "Never write/create seed files" in body
-    assert "missing = stop" in body
+    assert "First turn: read the spec" in body
+    assert "write nothing" in body
+    assert "create seed files" in body
+    assert "Missing input = stop" in body
     assert "showproof lock-inputs <inputs>" in body
     assert "Before other work" in body
     # Locking precedes mapping, recipe, template and prove.
-    assert CORE.index("lock-inputs") < CORE.index("Step 3. Map")
+    assert CORE.index("lock-inputs") < CORE.index("Map the work")
     assert CORE.index("lock-inputs") < CORE.index("init claim.json")
-    assert CORE.index("lock-inputs") < CORE.index("showproof prove")
+    assert CORE.index("lock-inputs") < CORE.index("showproof prove claim.json")
 
 
 def test_claim_checks_after_deliverable_runs_output_read():
-    assert "Build, run, read output/files first; only then fill" in FLAT
-    assert "output read, never guessed" in FLAT
-    assert "never re-lock after work" in FLAT
+    assert "Build the work, run it, read the output" in FLAT
+    assert "never guess" in FLAT
+    assert "never re-lock" in FLAT
     # Fill instruction sits in Step 6, after template route.
-    assert CORE.index("Route to a template") < \
-        CORE.index("only then fill")
+    assert CORE.index("Read one recipe") < CORE.index("Write `claim.json` last")
 
 
 def test_one_check_per_requirement_plus_anchor():
-    assert "one check per requirement = requirements map" in FLAT
+    assert "One check per requirement" in FLAT
     assert "never map two requirements to one check" in FLAT
-    assert "Every requirement: its one check + anchor check" in FLAT
-    assert "Anchor = independent evidence, not deliverable echo" in FLAT
+    assert "Each requirement also needs an anchor" in FLAT
+    assert "independent evidence" in FLAT
 
 
 def test_templates_carry_sequence_slots():

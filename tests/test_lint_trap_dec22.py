@@ -188,8 +188,7 @@ def test_skill_says_warnings_not_a_gate_compactly():
         with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
             return re.sub(r"\s+", " ", fh.read())
     core = flat("skills/showproof/SKILL.md")
-    assert "Warnings not a gate: fix satisfiable, keep honest, " \
-           "interrogate next (errors/<80 block)" in core
+    assert "warn-cap" in core
     workflow = flat("skills/showproof/recipes/workflow.md")
     assert "advice, not a gate" in workflow
     assert "interrogate next anyway unless errors/strength<80" \

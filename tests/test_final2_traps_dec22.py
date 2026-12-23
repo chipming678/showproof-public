@@ -219,11 +219,11 @@ def test_skill_recipe_git_traps_byte_neutral():
     core_path = os.path.join(ROOT, "skills/showproof/SKILL.md")
     code_path = os.path.join(
         ROOT, "skills/showproof/recipes/code.md")
-    assert os.path.getsize(core_path) == 8997
+    assert os.path.getsize(core_path) == 4639
     assert os.path.getsize(code_path) == 8170
     core = _flat("skills/showproof/SKILL.md")
     code = _flat("skills/showproof/recipes/code.md")
-    for text in (core, code):
+    for text in (code,):
         # Never pin HEAD/current commit in the same repo.
         assert "never `contains_commit` head" in text.lower(), text
         # Gitignore proof artifacts before clean-tree checks.

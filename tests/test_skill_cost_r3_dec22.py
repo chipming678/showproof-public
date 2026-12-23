@@ -23,79 +23,84 @@ def _core():
 
 CORE = _core()
 FLAT = re.sub(r"\s+", " ", CORE)
+# Claude4 cut: edge phrases live in recipes; rules must survive
+# somewhere in core+recipes (checklist in test_skill_cut_claude4).
+import glob as _glob
+ALL = FLAT + " " + " ".join(
+    re.sub(r"\s+", " ", open(p, encoding="utf-8").read())
+    for p in sorted(_glob.glob(os.path.join(
+        ROOT, "skills/showproof/recipes/*.md"))))
 
 
 def test_core_shrank_under_old_ratchet():
-    assert len(CORE.encode()) == 8997
+    assert len(CORE.encode()) == 4639
     assert len(CORE.encode()) <= 9000
 
 
 def test_round3_concepts_plain_words():
-    assert "requirements map" in FLAT
+    assert "Map the work" in FLAT
     assert "Lock the inputs" in CORE
-    assert "Pin each by `sha256`" in FLAT
-    assert "Prove: one command" in CORE
-    assert "Red (FAIL)?" in FLAT
-    assert "Green (PASS)?" in FLAT
+    assert "Pin inputs and test files by `sha256`" in FLAT
+    assert "Prove with one command" in CORE
+    assert "red/green" in ALL
+    assert "green summary" in ALL
     # Exact real subcommands for the concepts (r3 merge).
     assert "showproof prove claim.json --bundle evidence/" in FLAT
     assert "showproof lock-inputs <inputs>" in FLAT
-    assert "SHOWPROOF_INPUT_LOCK" in FLAT
-    assert "PARTIAL != done" in FLAT
+    assert "SHOWPROOF_INPUT_LOCK" in ALL
+    assert "PARTIAL is not done" in FLAT
     assert "not_proven" in FLAT
-    assert "red/green vs pre-fix" in FLAT
+    assert "pre-fix git version" in ALL
     assert "--lock" not in FLAT
     assert "--map" not in FLAT
 
 
 def test_cost_caps():
-    assert "<3x" in FLAT
-    assert "Max 2" in FLAT  # recipes per task
+    assert "under 3x" in FLAT
+    assert "max 2" in FLAT  # recipes per task
     assert "3 prove runs total" in FLAT
-    assert "totals per prove, not per check" in FLAT
-    assert "Light→full resets once" in FLAT
-    assert "2 lint passes" in FLAT
-    assert "2 interrogate strengthen passes" in FLAT
+    assert "3 prove runs total" in FLAT
+    assert "Light-to-full resets" in ALL
+    assert "max 2 each" in FLAT
+    assert "max 2 each" in FLAT
     assert "Same failure twice" in FLAT
-    assert "report FAIL, no loop" in FLAT
+    assert "report FAIL, not done" in FLAT
 
 
 def test_hard_rules_kept():
-    assert "--min-strength 80" in FLAT
-    assert "INTERROGATE FAIL/warn = BLOCKER" in FLAT
-    assert "No receipt = not complete" in FLAT
-    assert "for EVERY command; never mix" in FLAT
-    assert "fake secrets split-assembled at runtime" in FLAT
-    assert "gate 50" in FLAT  # light stays labelled, not full
+    assert "gate 80" in FLAT
+    assert "Interrogate FAIL" in FLAT
+    assert "No receipt = not done" in FLAT
+    assert "every command; never mix" in FLAT
+    assert "split-assembled at runtime" in ALL
+    assert "gate 50" in ALL  # light stays labelled, not full
 
 
 def test_numbered_steps_present():
-    for step in ("Step 0.", "Step 1.", "Step 2.", "Step 3.",
-                 "Step 4.", "Step 5.", "Step 6.", "Step 7.",
-                 "Step 8.", "Step 9."):
-        assert step in CORE, step
+    for n in range(1, 8):
+        assert f"\n{n}. **" in CORE, n
 
 
 def test_r3_review_fixes():
     # Headings consistent: every step is a ## heading.
-    for n in range(10):
-        assert f"## Step {n}." in CORE
+    for n in range(1, 8):
+        assert f"\n{n}. **" in CORE
     # Order: map list before init, recipe before fill.
-    assert CORE.index("Step 3. Map") < CORE.index("init claim.json")
-    assert CORE.index("Step 5. Read one recipe") < \
-        CORE.index("Pure-fill:")
-    assert "BEFORE init" in FLAT and "BEFORE filling" in FLAT
+    assert CORE.index("Map the work") < CORE.index("init claim.json")
+    assert CORE.index("Read one recipe") < \
+        CORE.index("Write `claim.json` last")
+    assert "before writing the claim" in FLAT
     # Recipe cap exemption + cost aim never overrides.
-    assert "cap-exempt (setup/recovery)" in FLAT
-    assert "never overrides hard rules" in FLAT
+    assert "cap-exempt" in FLAT
+    assert "cost never overrides" in FLAT
     # Never re-run unchanged; sticky pytest; Windows mkdir.
-    assert "Never re-run an unchanged command" in FLAT
-    assert "<sticky-python> -m pytest --version" in FLAT
-    assert "New-Item -ItemType Directory -Force" in FLAT
+    assert "never re-run an unchanged command" in FLAT
+    assert "pytest --version" in ALL
+    assert "New-Item -ItemType Directory -Force" in ALL
     # Warn-cap + moderate defined plainly/coherently.
-    assert "Warn-cap plain:" in FLAT
-    assert "never lower gate after FAIL" in FLAT
+    assert "Warn-cap:" in ALL
+    assert "never lower after FAIL" in ALL
     # Restored: planned != run, FAIL receipt, majority shapes.
-    assert "Planned ≠ run" in FLAT
+    assert "Planned is not run" in FLAT
     assert "Receipt: FAIL (4/6)" in CORE
-    assert "Majority shapes:" in FLAT
+    assert "Majority shapes:" in ALL

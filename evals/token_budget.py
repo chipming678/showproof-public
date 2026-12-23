@@ -46,16 +46,16 @@ ROOT = Path(__file__).resolve().parent.parent
 # overall; loaded-prompt budgets price what one task actually
 # loads (core bundle + one routed recipe).
 BUDGETS = {
-    "core": 8997,  # Dec 22 r3 merge: inspect+lock/build-first/pinned tests (<=9000)
+    "core": 4639,  # claude4 skill cut: 7 plain steps, logic in prove/recipes
     "recipe:checks.md": 11462,  # Dec 22 requirements coverage rule
     "recipe:code.md": 8170,  # Dec 22 r3-12 sequence slots in example
     "recipe:commands.md": 4397,  # Dec 22 prove + light routes (measured)
     "recipe:document.md": 12138,  # Dec 22 r3-12 sequence slots (document+data examples)
     "recipe:failure-recovery.md": 10473,
     "recipe:video.md": 8030,
-    "recipe:visual.md": 11489,
-    "recipe:workflow.md": 17857,  # Dec 22 prove one-command route (measured)
-    "recipes_total": 84016,  # r3-12 sequence slots in code/document recipes
+    "recipe:visual.md": 11484,
+    "recipe:workflow.md": 19258,  # claude4: +edge cases moved from core
+    "recipes_total": 85407,  # claude4 edge cases; core+recipes net -2967
     "template:code": 3166,  # +pinned-test check name (anchor)
     "template:video": 2328,
     "template:web": 2634,

@@ -135,10 +135,10 @@ def test_token_budget_passes_at_baseline():
     # Dec 22 r3 merge: core lock-inputs + requirements +
     # prove lines, checks recipe coverage rule, workflow/
     # commands prove route, receipts carry requirements.
-    assert items["core"]["bytes"] == 8997
-    assert items["core"]["budget"] == 8997
-    assert items["recipes_total"]["bytes"] == 84016
-    assert items["recipes_total"]["budget"] == 84016
+    assert items["core"]["bytes"] == 4639
+    assert items["core"]["budget"] == 4639
+    assert items["recipes_total"]["bytes"] == 85407
+    assert items["recipes_total"]["budget"] == 85407
     # Saver measures real saver stdout (75), not compact+path.
     assert items["receipt_saver_stdout"]["bytes"] == 75
     assert items["receipt_compact_stdout"]["bytes"] == 135
@@ -217,7 +217,7 @@ def test_token_budget_cli_exit_codes(capsys):
     assert token_budget.main([]) == 0
     out = capsys.readouterr().out
     assert "token budget: PASS" in out
-    assert "core" in out and "8997" in out
+    assert "core" in out and "4639" in out
     assert token_budget.main(["--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["ok"] is True

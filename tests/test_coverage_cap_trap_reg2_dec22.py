@@ -322,15 +322,13 @@ def test_skill_recipe_fence_safe_root_reread_within_budgets():
     core_path = os.path.join(ROOT, "skills/showproof/SKILL.md")
     code_path = os.path.join(
         ROOT, "skills/showproof/recipes/code.md")
-    assert os.path.getsize(core_path) == 8997
+    assert os.path.getsize(core_path) == 4639
     assert os.path.getsize(code_path) == 8170
     core = flat("skills/showproof/SKILL.md")
-    assert "Exact task path/root for deliverables" in core
-    assert "`backup.py` = root, not `src/`/subdir unless " \
-           "named" in core
-    assert "write fence-safe (`printf`/python, no nested ``` " \
-           "in heredoc)" in core
-    assert "re-read it; numbers match sample" in core
+    assert "exact named path" in core
+    assert "Deliverable at exact task path/root" in flat("skills/showproof/recipes/code.md")
+    assert "fence-safe" in flat("skills/showproof/recipes/code.md")
+    assert "numbers match sample" in flat("skills/showproof/recipes/code.md")
     code = flat("skills/showproof/recipes/code.md")
     assert "Deliverable at exact task path/root" in code
     assert "`./backup.py`, never `src/backup.py`/new subdir" \

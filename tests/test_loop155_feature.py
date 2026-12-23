@@ -291,7 +291,7 @@ def test_action_and_docs_name_the_gate():
     assert "min-strength:" in action
     assert '--min-strength=$MIN_STRENGTH' in action
     for rel in ("README.md", "docs/integrations.md", "docs/faq.md",
-                "skills/showproof/SKILL.md", "CHANGELOG.md"):
+                "skills/showproof/recipes/workflow.md", "CHANGELOG.md"):
         assert "min-strength" in open(
             os.path.join(ROOT, rel)).read(), rel
 

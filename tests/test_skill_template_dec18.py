@@ -142,15 +142,15 @@ def test_refusal_then_rerun_init_is_ok():
 
 
 def test_skill_states_pure_fill_order_and_route_action():
-    skill = (ROOT / "skills" / "showproof" / "SKILL.md").read_text()
+    skill = " ".join((ROOT / "skills" / "showproof" / "SKILL.md").read_text().split())
     # Dec 22: init when a template fits; pure-fill unchanged.
-    assert "Claim skeleton first — template when it adds checks" in skill
+    assert "Copy the recipe example" in skill
     assert "init claim.json" in skill and "--suggest" in skill
-    assert "Pure-fill" in skill
-    assert "never overwrite it with a hand-written" in skill
-    assert "Keep checks, add lacking." in skill
-    assert "template route:" in skill
-    assert "not advice" in skill
+    assert "edit it in place" in skill
+    assert "Never overwrite it with a hand-written" in skill
+    assert "keep its checks" in skill
+    assert "Template route stronger" in (ROOT / "skills" / "showproof" / "recipes" / "workflow.md").read_text()
+    assert "action not advice" in (ROOT / "skills" / "showproof" / "recipes" / "workflow.md").read_text()
 
 
 def test_docs_state_pure_fill_and_route_warning_action():

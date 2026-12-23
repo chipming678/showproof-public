@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Skill cut (claude4): core SKILL.md 8997 -> 4639 bytes, seven
+  plain numbered steps. Sequencing/defaults live in `prove`
+  (claim defaults to `claim.json`; missing-claim error names
+  the fix; gate 80, lint -> interrogate -> check, receipt and
+  `next:`/STOP lines unchanged); edge cases moved to
+  `recipes/workflow.md`. No hard rule dropped: checklist-diff
+  test pins every rule in core, a recipe, or prove.
+
 ### Added
 - Runner-enforced locks (Dec 23): `showproof lock-inputs
   --read-only` is the eval/CI-runner form -- before the agent

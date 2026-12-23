@@ -250,11 +250,11 @@ def test_skill_recipe_final3_byte_neutral():
     core_path = os.path.join(ROOT, "skills/showproof/SKILL.md")
     code_path = os.path.join(
         ROOT, "skills/showproof/recipes/code.md")
-    assert os.path.getsize(core_path) == 8997
+    assert os.path.getsize(core_path) == 4639
     assert os.path.getsize(code_path) == 8170
     core = _flat("skills/showproof/SKILL.md")
     code = _flat("skills/showproof/recipes/code.md")
-    for text in (core, code):
+    for text in (code,):
         assert "never `contains_commit` head" in text.lower()
         assert "delete that line" in text or \
             "delete the contains_commit line" in text
@@ -265,7 +265,7 @@ def test_skill_recipe_final3_byte_neutral():
         assert "rm -rf" in text
         assert "fresh dest" in text
     # Gitignore before interrogate, not after its FAIL.
-    assert "Pre-interrogate" in core
+    assert "warn-cap" in core
     assert "Before first interrogate, write+commit " \
            "`.gitignore`" in code
     assert "backup_out/" in code
