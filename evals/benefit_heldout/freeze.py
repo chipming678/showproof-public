@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 2,
+    "version": 3,
     "version_note": "v2 (2026-12-23, before any model call): "
         "refreeze after the harness/skill merge landed, as the "
         "v1 launch gate required. The harness/campaign/aggregate "
@@ -41,7 +41,18 @@ PROTOCOL = {
         "so correct also requires the runner lock stayed intact "
         "(tampering forces incorrect, never an exclusion). "
         "Tasks, seeds, scorers, models, caps and the decision "
-        "rule are unchanged from v1; no v1 runs exist to pool.",
+        "rule are unchanged from v1; no v1 runs exist to pool. "
+        "v3 (2026-12-23, after 2 pilot runs, before any "
+        "primary run): the pilot caught a runner-lock false "
+        "positive -- running visible tests wrote "
+        "tests/__pycache__ into the locked tree on a root "
+        "runner and both cron-next pilot arms stopped turn 1 "
+        "as tamper. Model shell commands now run with "
+        "PYTHONDONTWRITEBYTECODE=1; a planted __pycache__ "
+        "still fails the entry check. Tasks, seeds, scorers, "
+        "models, caps, endpoints and the decision rule are "
+        "unchanged; v2 pilot runs are discarded, not pooled, "
+        "and the pilot restarts in a fresh root.",
     "frozen_on": "2026-12-23",
     "held_out_rationale": "The 2026-12-22 campaign tasks "
         "(messy-reconcile, backup, code-fix, document in "

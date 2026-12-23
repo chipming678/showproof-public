@@ -240,6 +240,15 @@ def execute_blocks(root, blocks, guard, harness_files, state):
                 continue
             env = {k: v for k, v in os.environ.items()
                    if not k.startswith("SHOWPROOF_INPUT_LOCK")}
+            # Running the visible tests must not write
+            # __pycache__ into the locked tree: on a root
+            # runner the read-only directory does not stop
+            # bytecode writes, and the entry check would
+            # false-report tampering for a normal test run
+            # (held-out pilot, cron-next, both arms turn 1).
+            # A planted __pycache__ still fails the entry
+            # check; this only stops Python creating one.
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
             try:
                 r = subprocess.run(cmd, shell=True, cwd=root,
                                    capture_output=True,

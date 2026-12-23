@@ -53,7 +53,7 @@ def test_freeze_manifest_matches_tree_and_pins_template():
 
 def test_protocol_is_held_out_with_launch_gate():
     protocol = freeze.PROTOCOL
-    assert protocol["version"] == 2  # v2: post-merge refreeze
+    assert protocol["version"] == 3  # v3: pycache pilot fix
     assert protocol["frozen_on"] == "2026-12-23"
     assert "overfitting" in protocol["held_out_rationale"]
     assert "DO NOT RUN" in protocol["launch_gate"]

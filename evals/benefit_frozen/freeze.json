@@ -1,7 +1,7 @@
 {
   "protocol": {
-    "version": 3,
-    "version_note": "v3 (2026-12-23, after the v2 campaign) combines two fixes frozen together: empty/abnormal model replies are API errors, never final answers; transient 429/5xx/timeout failures retry in-call with backoff and slot attempts back off between tries; a primary campaign needs a completed pilot per model; and locked inputs/tests are runner-enforced read-only before the first model call, so correct also requires the runner lock stayed intact. Tasks, models, caps and the decision rule are unchanged from v2. The v2 campaign is not resumable or poolable under v3 (its gemini-3.5-flash runs are empty-reply artefacts and its locks were diagnostic only); a v3 campaign starts in a fresh root.",
+    "version": 4,
+    "version_note": "v3 (2026-12-23, after the v2 campaign) combines two fixes frozen together: empty/abnormal model replies are API errors, never final answers; transient 429/5xx/timeout failures retry in-call with backoff and slot attempts back off between tries; a primary campaign needs a completed pilot per model; and locked inputs/tests are runner-enforced read-only before the first model call, so correct also requires the runner lock stayed intact. Tasks, models, caps and the decision rule are unchanged from v2. The v2 campaign is not resumable or poolable under v3 (its gemini-3.5-flash runs are empty-reply artefacts and its locks were diagnostic only); a v3 campaign starts in a fresh root. v4 (2026-12-23, before any v3 primary run): model shell commands run with PYTHONDONTWRITEBYTECODE=1 so running visible tests cannot write __pycache__ into the locked tree and false-report tampering on a root runner (held-out pilot finding); protocol constants, tasks, endpoints and decision rule unchanged from v3.",
     "frozen_on": "2026-12-23",
     "arms": {
       "a": "task only; no showproof mention, no skill text",
@@ -52,10 +52,10 @@
     "evals/ab_messy_reconcile/seed/data/orders.csv": "8834e1fb7b1c4ace65c4c30996741376a262c6b2bfc8c1080e2d50f2a8bdb08e",
     "evals/ab_messy_reconcile/seed/data/payments.json": "0635090d5f70777ffa649f575623043a3e998c509c2c74fa060e68ea6e71a64e",
     "evals/ab_messy_reconcile/task.md": "049cc10ef969a03637849c080528e8eb082458f1167079ea83326b19cc6cc660",
-    "evals/benefit_frozen/README.md": "b870a53ee9cfc4f16e68df704740b2faefa521ddbe8fd2a2c05400192f92eb40",
+    "evals/benefit_frozen/README.md": "5cb7a8bc6e95c2502a5fb8980ec809d4ed5013f0fd2e6f344835b3d310bebb24",
     "evals/benefit_frozen/aggregate.py": "223a5569414c38b7101951ca2bfc02e4d70b2800670d9434830913b939f021dd",
     "evals/benefit_frozen/campaign.py": "26fb99659bae13c653f74d995ef746bc1bae4baa86c2d0d3e9b1c6f3f88bcd1c",
-    "evals/benefit_frozen/freeze.py": "543f2a6c3c94b4c14abae97b6c7111699f488666d067434ec96f950177fae1b9",
+    "evals/benefit_frozen/freeze.py": "71d99150c0a7521de50f994931ba657a3c40a8967ba05d8c8f123a84cf8b0002",
     "evals/benefit_frozen/harness.py": "d838146571cca34bb5304f3c91b4c11ae54ca64d0aaf948cfcc2380ec45dd975",
     "evals/benefit_frozen/reference/backup/README.md": "4493c3acf8c0c5702a8240b4123ceb4448d4d0fe5baca696b60b3141365533a6",
     "evals/benefit_frozen/reference/backup/backup.py": "933cb7c61451546d229c8706bf409b7d990d94e94620df69eaff23e6c31aa428",
@@ -100,6 +100,6 @@
     "evals/benefit_frozen/tasks/document/seed/sources.md": "f06562f6c19900c3de51890d9a0f6b940cc86d1f67e44aac26b75794138a0310",
     "evals/benefit_frozen/tasks/document/task.md": "967e0f8de9e868b65d96dc09ba0b339d14bc593c3a0381f75cc0a5432c2dd008",
     "evals/benefit_frozen/tasks/messy-reconcile/scorer.py": "c3312e4fe1bace69f7bb709cda05e31969a86ed7c482ce715e31b94f87cd31d0",
-    "evals/runner_lock.py": "559e2cb930ddd99d4a42b08a5635e7089ce0ad49d83a93c267a3386e0c1c67be"
+    "evals/runner_lock.py": "4a272a6558639a91955ce12bf410e495f4929efb22eab7022add8a83ad2406e5"
   }
 }

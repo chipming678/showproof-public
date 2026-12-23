@@ -12,7 +12,7 @@ in different domains with different seeds and hidden scorers.
 
 **No campaign under this protocol has been run.** The
 harness/skill merge landed 2026-12-23 and this protocol was
-refrozen as version 2 (see Launch gate); do not run a primary
+refrozen as version 3 (see Launch gate); do not run a primary
 campaign until the launch gate is met and the treatment is
 pinned. Preparing/freezing/pilot is not a primary start.
 
@@ -73,8 +73,10 @@ differ from the pin.
 
 1. Harness/skill merge landed 2026-12-23; it changed
    harness/campaign/aggregate bytes, so this protocol was
-   bumped to version 2 and refrozen before any model call
-   (`version_note` in `freeze.py` records why). Tasks, seeds,
+   bumped to version 2 and refrozen before any model call,
+   then version 3 after the pilot caught a runner-lock
+   `__pycache__` false positive (2 pilot runs discarded;
+   `version_note` in `freeze.py` records why). Tasks, seeds,
    scorers, models, caps, and the decision rule are unchanged
    from v1; `correct` gained the runner-lock-intact condition
    because locked inputs are now runner-enforced (tampering

@@ -529,9 +529,26 @@ def test_benefit_guard_and_aggregate_lock_counts():
     assert summary["runner_lock_failed_runs"] == 1
     freeze = _load("benefit_freeze_lock_test",
                    "evals/benefit_frozen/freeze.py")
-    assert freeze.PROTOCOL["version"] == 3
+    assert freeze.PROTOCOL["version"] == 4
     frozen = {rel for rel, _ in freeze.frozen_files()}
     assert "evals/runner_lock.py" in frozen
+
+
+def test_running_locked_tests_creates_no_pycache_tamper(project):
+    # Held-out pilot regression: running visible tests wrote
+    # tests/__pycache__ (root ignores the read-only dir) and
+    # the lock false-reported tampering on turn 1, both arms.
+    proj, outside = project
+    state = runner_lock.lock_workspace(
+        proj, ["tests/test_seed.py"], {"prompt.md"})
+    result = runner_lock.execute_blocks(
+        proj,
+        [("run", "cd tests && python3 -c \"import test_seed\"")],
+        lambda cmd: [], {"prompt.md"}, state)
+    assert "EXIT 0" in result, result
+    assert not (proj / "tests" / "__pycache__").exists()
+    verified = runner_lock.verify_workspace(proj, state)
+    assert verified["passed"], verified
 
 
 def test_benefit_harness_tamper_stops_and_fails_run(tmp_path,

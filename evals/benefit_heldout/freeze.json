@@ -1,7 +1,7 @@
 {
   "protocol": {
-    "version": 2,
-    "version_note": "v2 (2026-12-23, before any model call): refreeze after the harness/skill merge landed, as the v1 launch gate required. The harness/campaign/aggregate copies here are synced to the merged benefit_frozen logic (only protocol-identity lines differ): empty/abnormal replies are API errors with in-call retry/backoff, a primary campaign needs a completed pilot per model, and locked inputs/tests are runner-enforced read-only before the first model call, so correct also requires the runner lock stayed intact (tampering forces incorrect, never an exclusion). Tasks, seeds, scorers, models, caps and the decision rule are unchanged from v1; no v1 runs exist to pool.",
+    "version": 3,
+    "version_note": "v2 (2026-12-23, before any model call): refreeze after the harness/skill merge landed, as the v1 launch gate required. The harness/campaign/aggregate copies here are synced to the merged benefit_frozen logic (only protocol-identity lines differ): empty/abnormal replies are API errors with in-call retry/backoff, a primary campaign needs a completed pilot per model, and locked inputs/tests are runner-enforced read-only before the first model call, so correct also requires the runner lock stayed intact (tampering forces incorrect, never an exclusion). Tasks, seeds, scorers, models, caps and the decision rule are unchanged from v1; no v1 runs exist to pool. v3 (2026-12-23, after 2 pilot runs, before any primary run): the pilot caught a runner-lock false positive -- running visible tests wrote tests/__pycache__ into the locked tree on a root runner and both cron-next pilot arms stopped turn 1 as tamper. Model shell commands now run with PYTHONDONTWRITEBYTECODE=1; a planted __pycache__ still fails the entry check. Tasks, seeds, scorers, models, caps, endpoints and the decision rule are unchanged; v2 pilot runs are discarded, not pooled, and the pilot restarts in a fresh root.",
     "frozen_on": "2026-12-23",
     "held_out_rationale": "The 2026-12-22 campaign tasks (messy-reconcile, backup, code-fix, document in evals/benefit_frozen/) were used to tune the skill afterwards, so rerunning them cannot separate a real improvement from overfitting to those tasks/scorers. These four tasks (cron-next, inventory-snapshot, release-notes, html-audit) were authored fresh on 2026-12-23, after that tuning, in different domains with different seeds, fixtures, and hidden scorers; none of the tuned tasks, seeds, or scorer fixtures is reused. The skill/recipes must not mention these task ids or fixtures (validate.py enforces this at freeze time and it must be re-checked at campaign launch); any tuning against these tasks before the campaign invalidates the held-out claim and requires a new task set, not a refreeze.",
     "launch_gate": "DO NOT RUN the primary campaign until validate.py is green at launch, a pilot per model has completed under the campaign root (the campaign refuses a primary --run without one), and the treatment is pinned (--campaign-pin on first B run; no skill edits after). The harness/skill merge landed 2026-12-23 and this v2 refreeze records it; preparing, freezing and pilot runs are not a primary start, and pilot runs are plumbing only and never pooled.",
@@ -52,10 +52,10 @@
   },
   "files": {
     "evals/ab_messy_reconcile/harness.py": "df5df715321cbf19ed04698968db3c0c5efca895f6ca6c8d469712eec653adbf",
-    "evals/benefit_heldout/README.md": "4c2494e11080102f0d849d72853947223dd5f709a1d5ee5b16df07ecdde0ac49",
+    "evals/benefit_heldout/README.md": "991c77061d964810ef1d0c57e7f81963fecef836863985471dc12d2f4c6e0fb9",
     "evals/benefit_heldout/aggregate.py": "2ce1024033d4fc8706d86a7b7552f95f62b79652c1c9cd7617d1f95d0a811f69",
     "evals/benefit_heldout/campaign.py": "a89b697376ea8b37a7a02709202352fb6fd355960cbcf3a0170d66c8b16d44a1",
-    "evals/benefit_heldout/freeze.py": "23d93c679b66aec8bcd7b054353ae354025d9e8d329f4311f616e8a9db37a0f1",
+    "evals/benefit_heldout/freeze.py": "1c7963fdc8acedd1e5f1f7fc8172507bc56bfde872168a76ff90010515db59c9",
     "evals/benefit_heldout/harness.py": "70211bb70453724977a87e552b66d76ff0c5805c4071228ce4c202ad0b109a11",
     "evals/benefit_heldout/reference/cron-next/README.md": "03d7156ec0a10f267f3f49f841f26583e106eb738161dec0e899f3eefc2a07b9",
     "evals/benefit_heldout/reference/cron-next/cron_next.py": "6440f757228418de14de895a67112e063a19ba6d7868a08a64e58772d7c6b9fc",
@@ -97,6 +97,6 @@
     "evals/benefit_heldout/tasks/release-notes/seed/data/release.json": "914a6bbb24815a4dc7e26d0c0ea5f137cab0033a83e863927ede4af89a6ffb75",
     "evals/benefit_heldout/tasks/release-notes/task.md": "446f94a248dc8f9894207d0f33ee79035c5a06eba6deefd300c29a0decd142ce",
     "evals/benefit_heldout/validate.py": "03c75c4f5c9f2b04a219964d0f07b8c77a0abb2aac03b9919490cee5e7790e95",
-    "evals/runner_lock.py": "559e2cb930ddd99d4a42b08a5635e7089ce0ad49d83a93c267a3386e0c1c67be"
+    "evals/runner_lock.py": "4a272a6558639a91955ce12bf410e495f4929efb22eab7022add8a83ad2406e5"
   }
 }

@@ -76,7 +76,12 @@ instead of being a diagnostic, so `correct` gained the
 lock-intact condition. Tasks, scorers, models, caps, and the
 decision rule are unchanged. Runs under version 2 are not
 comparable, resumable, or poolable with version 3 runs; a v3
-campaign starts in a fresh root.
+campaign starts in a fresh root. Freeze version 4
+(2026-12-23, before any v3 primary run) only stops model
+shell commands writing `__pycache__` into the locked tree
+(`PYTHONDONTWRITEBYTECODE=1`), a false tamper report the
+held-out pilot caught on a root runner; protocol constants
+unchanged.
 
 ## Design
 

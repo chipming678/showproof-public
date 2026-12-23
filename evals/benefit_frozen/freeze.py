@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 3,
+    "version": 4,
     "version_note": "v3 (2026-12-23, after the v2 campaign) "
                     "combines two fixes frozen together: "
                     "empty/abnormal model replies are API "
@@ -46,7 +46,15 @@ PROTOCOL = {
                     "under v3 (its gemini-3.5-flash runs are "
                     "empty-reply artefacts and its locks were "
                     "diagnostic only); a v3 campaign starts in "
-                    "a fresh root.",
+                    "a fresh root. v4 (2026-12-23, before any "
+                    "v3 primary run): model shell commands run "
+                    "with PYTHONDONTWRITEBYTECODE=1 so running "
+                    "visible tests cannot write __pycache__ "
+                    "into the locked tree and false-report "
+                    "tampering on a root runner (held-out "
+                    "pilot finding); protocol constants, "
+                    "tasks, endpoints and decision rule "
+                    "unchanged from v3.",
     "frozen_on": "2026-12-23",
     "arms": {
         "a": "task only; no showproof mention, no skill text",
