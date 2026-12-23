@@ -176,6 +176,19 @@ maps to, are unchecked-deliverable gaps (cap 79), so the full
 route cannot PASS complete over an unmapped deliverable.
 Padding checks lint warns about (size-only / stock-needle /
 exists-only) earn nothing: no specificity, no coverage weight.
+Round 14 (campaign false-passes): the sha256 half of that pin
+was itself the hole -- replaying the 7 receipt false-passes
+with the prescribed pin applied after the rewrite PASSed
+again (89-92), because a hash in the claim the worker writes
+after the work proves stability, not provenance. Only a
+pre-work input_lock, or a sha256 pin matching the HEAD blob
+of a committed-unchanged test file, anchors a runner now. A
+test file earns its ordinary specificity but no anchor. A
+sample_in run claiming manifest/copied numbers is a
+deliverable bundle even when no manifest check exists yet:
+sample, manifest and the README on disk each need a content
+check, so proving a substitute output dir (sample_out_fresh)
+while the deliverable is absent/wrong caps at 79.
 """
 from __future__ import annotations
 
@@ -7837,10 +7850,11 @@ def _claim_coverage_gap(claim, checks=None):
 # the claimant can write trivial tests, or rewrite real ones
 # to match a wrong deliverable, and green proves only that
 # the current test files pass. The runner anchors only when
-# the test files it runs are pinned -- listed in the claim's
-# input_lock (locked before the work) or sha256-pinned by a
-# check per test file -- so weakening them breaks the claim
-# visibly instead of passing silently. Static and claim-only,
+# the test files it runs are listed in the claim's input_lock
+# (locked before the work). A sha256 pin in the claim itself
+# is written after the work, so pinning rewritten tests only
+# freezes the rewrite (campaign replay: PASS 89-92); it is
+# stability, not provenance, and anchors nothing. Static,
 # like the rest of strength: this opens nothing, so it cannot
 # prove authorship or that a baseline/spec pre-existed -- it
 # names the missing second route, and the receipt's
@@ -7851,14 +7865,20 @@ _ANCHOR_FIX = ("add an independent anchor: a template route "
                "consistent_values/citations against a source, "
                "a baseline or pinned commit, or a runner with "
                "min_tests_passed, verified provenance, and its "
-               "test files pinned (input_lock inputs, or a "
-               "sha256 check per test file)")
+               "test files locked before the work (input_lock "
+               "inputs; a sha256 pin in this claim is written "
+               "after the work and anchors nothing)")
 _RUNNER_PIN_FIX = (
-    "pin the test files the runner runs: lock them before "
-    "the work (showproof lock-inputs + claim input_lock "
-    "listing each test file), or add a sha256 check per test "
-    "file; an unpinned runner is own-checks (the tests can "
-    "be rewritten to match the deliverable) and caps at 79")
+    "lock the test files the runner runs before the work "
+    "(showproof lock-inputs + claim input_lock listing each "
+    "test file; or sha256-pin test files already committed "
+    "unchanged in HEAD), or add another independent anchor "
+    "(recount, source, baseline); a sha256 pin in this claim "
+    "is written "
+    "after the work -- pinning rewritten tests only freezes "
+    "the rewrite -- so an unlocked runner is own-checks (the "
+    "tests can be rewritten to match the deliverable) and "
+    "caps at 79")
 # Exact sufficient fix for a copied expected value, named in
 # lint/interrogate/strength alike: a weak agent told only
 # "derive it by a second route" loops (R2 final gate, runs
@@ -8000,34 +8020,77 @@ def _measured_spec_anchor(check):
     return False
 
 
-def _pinned_test_paths(claim, checks):
-    """Paths pinned by input_lock inputs or a sha256 check.
+def _git_head_blob_sha256(base, rel_path):
+    """sha256 of HEAD's version of a claim-relative file.
 
-    A sha256sum-style command (full-hash stdout needle naming
-    the file) pins like a sha256 field, as in
-    provided_input_gap. Trivial hashes pin nothing."""
+    Read-only ``git show`` with a sanitized environment (the
+    light.py pattern); None when there is no repo, no HEAD
+    version, or anything is off. A test file whose pinned hash
+    equals HEAD's blob was committed before this claim and is
+    unchanged -- provenance a claim-side pin alone cannot give.
+    A rewrite committed first also matches: that history is
+    reviewable, the same limit light documents for HEAD^.
+    """
+    import subprocess
+
+    from .toolpath import safe_env, safe_which
+    _head, root = _git_head(base)
+    if not root:
+        return None
+    full = os.path.normpath(os.path.join(base, rel_path))
+    rel = os.path.relpath(full, root).replace(os.sep, "/")
+    if rel.startswith("../") or rel == ".." or rel.startswith("-"):
+        return None
+    git = safe_which("git")
+    if not git:
+        return None
+    env = safe_env({k: v for k, v in os.environ.items()
+                    if not k.startswith("GIT_")})
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_PAGER"] = "cat"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    env["GIT_GRAFT_FILE"] = os.devnull
+    try:
+        proc = subprocess.run(
+            [git, "-C", root, "show", f"HEAD:{rel}"],
+            capture_output=True, timeout=15, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0 or len(proc.stdout) > 64 * 1024 * 1024:
+        return None
+    return hashlib.sha256(proc.stdout).hexdigest()
+
+
+def _pinned_test_paths(claim, checks):
+    """Test paths with provenance.
+
+    Two routes: input_lock inputs (locked before the work),
+    or a sha256-pinned test file whose pin equals the HEAD
+    blob at an explicit claim location (committed before the
+    claim, unchanged). A bare sha256 pin in the claim pins
+    the bytes the worker chose to freeze after the work --
+    replaying the campaign false-passes with that pin applied
+    to the rewritten tests PASSed at 89-92. Stability is not
+    provenance, so it anchors nothing on its own.
+    """
     from .inputlock import claim_lock_of
     pinned = set()
     lock = claim_lock_of(claim)
     for entry in (lock or {}).get("inputs") or []:
         if isinstance(entry, str) and entry:
             pinned.add(_norm_claim_path(entry))
-    for check in checks:
-        path = check.get("path")
-        sha = check.get("sha256")
-        if isinstance(path, str) and path \
-                and isinstance(sha, str) \
-                and re.fullmatch(r"[0-9a-fA-F]{64}", sha) \
-                and not trivial_sha256(sha):
-            pinned.add(_norm_claim_path(path))
-        if check.get("type") == "command" and any(
-                isinstance(n, str) and re.fullmatch(
-                    r"[0-9a-fA-F]{64}", n.strip())
-                for n in _needles(check, ("stdout_contains",))):
-            for ref in re.findall(
-                    r"[\w./-]+\.[a-zA-Z]{1,8}\b",
-                    _command_text(check).replace("\\", "/")):
-                pinned.add(_norm_claim_path(ref))
+    base, explicit, _claim_path = _claim_location(claim)
+    if explicit:
+        for check in checks:
+            path = check.get("path")
+            sha = check.get("sha256")
+            if isinstance(path, str) and path \
+                    and isinstance(sha, str) \
+                    and re.fullmatch(r"[0-9a-fA-F]{64}", sha) \
+                    and not trivial_sha256(sha) \
+                    and _git_head_blob_sha256(
+                        base, path) == sha.lower():
+                pinned.add(_norm_claim_path(path))
     return pinned
 
 
@@ -8201,7 +8264,7 @@ def independent_anchor(claim, checks=None, assessed=None):
     Returns {anchors, kinds, has_anchor, own_tests,
     copied_expected, unpinned_runner, unpinned_test_files}.
     ``anchors`` is ["kind: check-name", ...]; a runner whose
-    test files are not pinned (input_lock/sha256) is named in
+    test files are not locked (input_lock) is named in
     ``unpinned_runner`` and is not an anchor;
     ``own_tests`` is True when the task is writing tests and a
     runner is the only anchor with no acceptance-spec check
@@ -8956,6 +9019,14 @@ def deliverable_coverage_gap(claim, checks=None):
 
     sample_label = None
     manifest_checked = False
+    # Campaign backup false-passes: the bundle was claimed
+    # (manifest in task/needles, copied=/skipped= numbers) but
+    # no manifest was ever content-checked -- the run proved a
+    # substitute output dir while the deliverable sample_out/
+    # manifest was absent and README numbers were wrong.
+    # Claiming the bundle triggers it, not only checking it.
+    manifest_claimed = bool(
+        re.search(r"\bmanifest\b", task_text, re.IGNORECASE))
     for check, texts in references:
         for text in texts:
             if sample_label is None:
@@ -8965,9 +9036,18 @@ def deliverable_coverage_gap(claim, checks=None):
                     check.get(f) for f in
                     _CONTENT_ASSERTION_FIELDS + ("min_bytes",)):
                 manifest_checked = True
-    if sample_label and manifest_checked:
+        for needle in _needles(
+                check, _NEEDLE_FIELDS + ("stdout_contains",)):
+            if isinstance(needle, str) and (
+                    "manifest" in needle.lower()
+                    or re.search(r"\b(?:copied|skipped)\s*=\s*\d",
+                                 needle)):
+                manifest_claimed = True
+    if sample_label and (manifest_checked or manifest_claimed):
         named.setdefault(
             "sample", (sample_label, "noun", "sample"))
+        named.setdefault(
+            "manifest", ("manifest", "noun", "manifest"))
         # README leg: only a README actually sitting unchecked
         # at the explicit claim root of such a bundle. A raw
         # dict has no trustworthy root, and a README alone
@@ -10618,8 +10698,10 @@ def proof_strength(claim) -> dict:
             score = 79
             cap = {"points": 79,
                    "reason": "test-runner anchor unpinned "
-                             "(test files not in input_lock/"
-                             "sha256-pinned)"
+                             "(test files not locked in "
+                             "input_lock before the work; a "
+                             "sha256 pin in the claim anchors "
+                             "nothing)"
                    if anchor.get("unpinned_runner") else
                    "no independent anchor (own checks only)"}
         if score >= 75:

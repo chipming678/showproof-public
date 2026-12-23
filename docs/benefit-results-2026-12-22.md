@@ -270,3 +270,21 @@ Any future benefit claim needs a new freeze, a completed
 schedule (or a pre-registered rule for exhausted slots), and
 a paired CI entirely above 0. Until then the honest sentence
 is the decision above: benefit not demonstrated.
+
+## Post-campaign guard (does not change the result above)
+
+Replaying the 7 receipt false-passes against later guards:
+as shipped they now cap at 79 (unpinned runner), but applying
+the then-prescribed fix — sha256-pinning the test files in
+the claim, after the work — PASSed again at 89–92, because a
+claim-side hash freezes rewritten tests instead of proving
+provenance. Only a pre-work `input_lock` anchors a runner
+now. The two backup receipts also proved a substitute output
+dir (`sample_out_fresh` / `sample_out_check`) while the
+deliverable `sample_out` + manifest were absent (r4) or the
+README numbers were wrong and unchecked (r6, `copied=2`);
+a claimed sample+manifest bundle now requires content
+checks on sample, manifest and the README on disk. Causes
+were read from the operator-held run dirs (`claim.json`,
+`score.json`, `run.json` per run); raw transcripts remain
+unpublished, so anything beyond those files is unproven.

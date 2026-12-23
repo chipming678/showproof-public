@@ -170,6 +170,23 @@ def test_prove_capped_fail_then_stop_on_identical_repeat(
                   for e in state["claims"].values()) == [1, 2]
 
 
+def _commit_test_file(base, name="test_tool.py"):
+    """HEAD provenance for the sha-pinned test file (round 14:
+    a claim-side pin alone anchors nothing)."""
+    import subprocess
+    if os.path.exists(os.path.join(str(base), ".git")):
+        return
+    for argv in (["init", "-q"],
+                 ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"],
+                 ["add", name],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "tests"]):
+        subprocess.run(["git", "-C", str(base), *argv],
+                       check=True, capture_output=True)
+
+
 def _honest(tmp_path):
     report = ("Quarterly report\nTotal widgets shipped: 42\n"
               "Revenue grew across every region this quarter "
@@ -184,6 +201,7 @@ def _honest(tmp_path):
                 "    def test_ok2(self): "
                 "self.assertTrue(True)\n")
     (tmp_path / "test_tool.py").write_text(test_src)
+    _commit_test_file(tmp_path)
     claim = {
         "task": "ship report",
         "claim": "report written with widget total, tests "
@@ -203,7 +221,7 @@ def _honest(tmp_path):
              "path": "data.json", "key": "widgets",
              "equals": 42},
             # Anchor rule: runner anchors only with its test
-            # files pinned (sha256), else cap 79 at lint.
+            # files locked/committed (HEAD), else cap 79.
             {"type": "file", "name": "tests assert+pin",
              "path": "test_tool.py", "min_bytes": 80,
              "contains": ["test_ok", "assertEqual"],

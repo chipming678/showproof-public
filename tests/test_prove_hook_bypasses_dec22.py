@@ -209,6 +209,13 @@ def test_prove_receipt_write_never_follows_planted_symlink(tmp_path):
                 plant.encode()).hexdigest()
     (tmp_path / "claim.json").write_text(
         json.dumps(claim, indent=2))
+    # HEAD provenance for the planted (sha-pinned) test file.
+    for argv in (["add", "test_tool.py"],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "plant"]):
+        subprocess.run(["git", "-C", str(tmp_path), *argv],
+                       check=True, capture_output=True)
     proc = _prove(tmp_path)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert target.read_text() == "sentinel\n"

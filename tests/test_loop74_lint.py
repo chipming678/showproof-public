@@ -30,6 +30,16 @@ def _claim(checks, **kw):
     data = {"task": "do the thing", "claim": "the thing is proven",
             "max_age_seconds": 3600, "checks": checks}
     data.update(kw)
+    if "input_lock" not in data:
+        _locked = [c["path"] for c in checks
+                   if isinstance(c, dict)
+                   and isinstance(c.get("path"), str)
+                   and ("test_" in c["path"]
+                        or "/tests/" in c["path"])]
+        if _locked:
+            data["input_lock"] = {
+                "manifest_env": "SHOWPROOF_INPUT_LOCK",
+                "manifest_sha256": "b" * 64, "inputs": _locked}
     return parse_claim(data)
 
 

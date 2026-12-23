@@ -31,10 +31,28 @@ def _write(base, name, text):
     return path
 
 
+def _commit_test_file(base, name="test_tool.py"):
+    """HEAD provenance for the sha-pinned test file (round 14:
+    a claim-side pin alone anchors nothing)."""
+    import subprocess
+    if os.path.exists(os.path.join(str(base), ".git")):
+        return
+    for argv in (["init", "-q"],
+                 ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"],
+                 ["add", name],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "tests"]):
+        subprocess.run(["git", "-C", str(base), *argv],
+                       check=True, capture_output=True)
+
+
 def _honest(base):
     _write(base, "report.txt", REPORT)
     _write(base, "data.json", '{"widgets": 42, "status": "shipped"}\n')
     _write(base, "test_tool.py", TEST_TOOL)
+    _commit_test_file(base)
     sha = hashlib.sha256(REPORT.encode()).hexdigest()
     claim = {
         "task": "ship report",

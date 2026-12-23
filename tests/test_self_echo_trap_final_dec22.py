@@ -28,6 +28,10 @@ from showproof.strength import (  # noqa: E402
     independent_anchor, proof_strength)
 
 BACKUP = {
+    "input_lock": {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_backup.py"]},
     "task": "build backup tool with README, sample and manifest",
     "claim": "backup tool copies txt files, writes manifest, "
              "skips unchanged, tests pass",
@@ -134,12 +138,25 @@ def test_copied_warn_names_exact_fix_and_honest_exit():
 
 
 def _write(tmp_path, claim, files):
+    claim.pop("input_lock", None)
     for rel, text in files.items():
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     claim_path = tmp_path / "claim.json"
     claim_path.write_text(json.dumps(claim), encoding="utf-8")
+    # HEAD provenance for the sha-pinned test file: committed
+    # before the claim, unchanged (round 14 runner anchor).
+    import subprocess
+    for argv in (["init", "-q"],
+                 ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"],
+                 ["add", "tests/test_backup.py"],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "tests"]):
+        subprocess.run(["git", "-C", str(tmp_path), *argv],
+                       check=True, capture_output=True)
     return str(claim_path)
 
 
@@ -189,7 +206,8 @@ BACKUP_FILES = {
         + "usage detail line about the backup tool\n" * 20),
 }
 
-# Runner anchor: suite test file sha256-pinned (unpinned caps 79).
+# Runner anchor: suite test file locked (input_lock above;
+# a sha256 pin alone anchors nothing since round 14).
 import hashlib as _hashlib
 BACKUP["checks"].append(
     {"type": "file", "name": "tests pinned",

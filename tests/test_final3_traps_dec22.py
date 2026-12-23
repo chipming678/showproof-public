@@ -37,6 +37,10 @@ from showproof.strength import (  # noqa: E402
     deliverable_coverage_gap, git_self_pin_gap, proof_strength)
 
 BASE = {
+    "input_lock": {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_backup.py"]},
     "task": "Build backup.py in the current folder with "
             "sample_in, README.md example run, manifest.json "
             "and tests",
@@ -52,7 +56,7 @@ BASE = {
          "not_contains": ["TODO"]},
         {"type": "file", "name": "tests",
          "path": "tests/test_backup.py", "min_bytes": 300,
-         "sha256": "a" * 64,  # pinned: runner anchors
+         # locked above: runner anchors (sha pin alone does not)
          "contains": ["TestBackupTool", "test_initial_backup",
                       "test_rerun_skipped"]},
         {"type": "file", "name": "manifest",

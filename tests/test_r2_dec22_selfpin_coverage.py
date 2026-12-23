@@ -45,6 +45,10 @@ BACKUP_TASK = (
 # Run-2 shape: manifest checked, README/sample unchecked, task
 # paraphrased so README/sample are never named in task/claim.
 BACKUP_CLAIM = {
+    "input_lock": {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_backup.py"]},
     "task": "Build a small Python file-backup tool that copies "
             ".txt files and writes manifest.json",
     "claim": "backup.py copies .txt files, writes manifest.json "
@@ -59,7 +63,7 @@ BACKUP_CLAIM = {
          "not_contains": ["TODO", "NotImplementedError"]},
         {"type": "file", "name": "tests",
          "path": "tests/test_backup.py", "min_bytes": 300,
-         "sha256": "a" * 64,  # pinned: runner anchors
+         # locked above: runner anchors (sha pin alone does not)
          "contains": ["TestBackupTool", "test_initial_backup",
                       "test_rerun_skipped"]},
         {"type": "file", "name": "manifest",

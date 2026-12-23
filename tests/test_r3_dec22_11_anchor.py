@@ -1,7 +1,8 @@
 """R3 Dec 22-11: false-pass holes (owner quality gate).
 
 1. Test-runner anchor requires the test files it runs pinned
-   (claim input_lock inputs, or a sha256 check per test file),
+   (claim input_lock inputs; a sha256 pin in the claim is
+   stability, not provenance -- round 14),
    else cap 79: green over tests the claimant can rewrite to
    match a wrong deliverable is own-checks.
 2. Declared requirements must map the deliverables (template-
@@ -85,13 +86,13 @@ def test_unpinned_runner_is_not_an_anchor_and_caps_79():
     assert "input_lock" in own[0] and "sha256" in own[0]
 
 
-def test_sha256_pinned_test_file_anchors():
+def test_sha256_pinned_test_file_does_not_anchor():
+    # Round 14: the pin is written after the work, so pinning
+    # rewritten tests only freezes the rewrite.
     claim = copy.deepcopy(STRONG)
     claim["checks"][1]["sha256"] = "a" * 64
-    assert independent_anchor(claim)["kinds"] == [
-        "runner-provenance"]
-    assert proof_strength(claim)["score"] > 79
-    assert not any("unpinned" in m for m in _lint(claim))
+    assert not independent_anchor(claim)["has_anchor"]
+    assert proof_strength(claim)["score"] == 79
 
 
 def test_input_lock_pinned_test_file_anchors():
@@ -119,7 +120,10 @@ def test_pin_must_cover_the_tests_actually_run():
         "inputs": ["data/orders.csv"]}
     assert not independent_anchor(claim)["has_anchor"]
     claim = copy.deepcopy(STRONG)
-    claim["checks"][1]["sha256"] = "a" * 64
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     claim["checks"].append(
         {"type": "file", "name": "more tests",
          "path": "tests/test_more.py", "min_bytes": 500,
@@ -132,7 +136,10 @@ def test_pin_must_cover_the_tests_actually_run():
     claim["checks"][2]["command"] = (
         "python3 -m pytest tests/test_checkout.py -q")
     assert not independent_anchor(claim)["has_anchor"]
-    claim["checks"][1]["sha256"] = "a" * 64
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     assert independent_anchor(claim)["kinds"] == [
         "runner-provenance"]
     # A runner naming no test path (npm test) still needs a
@@ -142,7 +149,10 @@ def test_pin_must_cover_the_tests_actually_run():
         "type": "command", "name": "suite", "command": "npm test",
         "min_tests_passed": 42, "stdout_contains": "42 passed"}
     assert not independent_anchor(claim)["has_anchor"]
-    claim["checks"][1]["sha256"] = "a" * 64
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     assert independent_anchor(claim)["kinds"] == [
         "runner-provenance"]
 
@@ -158,7 +168,10 @@ def test_pinning_one_file_does_not_anchor_unpinned_suite_on_disk(
     (tmp_path / "tests" / "test_more.py").write_text(
         "def test_b():\n    assert True\n", encoding="utf-8")
     claim = copy.deepcopy(STRONG)
-    claim["checks"][1]["sha256"] = "a" * 64
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     claim["source_path"] = str(tmp_path / "claim.json")
     anchor = independent_anchor(claim)
     assert not anchor["has_anchor"], anchor
@@ -166,7 +179,8 @@ def test_pinning_one_file_does_not_anchor_unpinned_suite_on_disk(
     claim["input_lock"] = {
         "manifest_env": "SHOWPROOF_INPUT_LOCK",
         "manifest_sha256": "b" * 64,
-        "inputs": ["tests/test_more.py"]}
+        "inputs": ["tests/test_checkout.py",
+                   "tests/test_more.py"]}
     assert independent_anchor(claim)["kinds"] == [
         "runner-provenance"]
 
@@ -194,7 +208,7 @@ def test_unpinned_runner_beside_real_anchor_does_not_cap():
 def test_templates_anchor_only_once_test_files_pinned():
     # Code/api/light templates run a suite: unfilled, the
     # runner is unpinned and does not anchor (placeholders cap
-    # weak anyway). Pinning the template's test file anchors.
+    # weak anyway). Locking the template's test file anchors.
     for name in ("code", "api"):
         anchor = independent_anchor(get_template(name))
         assert "runner-provenance" not in anchor["kinds"], (
@@ -205,10 +219,13 @@ def test_templates_anchor_only_once_test_files_pinned():
     for check in code["checks"]:
         if "tests/" in str(check.get("path", "")):
             check["path"] = "tests/test_module.py"
-            check["sha256"] = "a" * 64
         if check.get("type") == "command" and \
                 "pytest" in str(check.get("command", "")):
             check["command"] = "python3 -m pytest tests/ -q"
+    code["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_module.py"]}
     assert "runner-provenance" in independent_anchor(
         code)["kinds"]
 
@@ -218,7 +235,10 @@ def test_templates_anchor_only_once_test_files_pinned():
 def _with_readme_requirements(mapping):
     claim = copy.deepcopy(STRONG)
     claim["task"] = "ship checkout calculator with README"
-    claim["checks"][1]["sha256"] = "a" * 64
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     claim["checks"].append(
         {"type": "file", "name": "readme", "path": "README.md",
          "min_bytes": 2000,
@@ -278,7 +298,10 @@ def test_no_requirements_no_mapping_gap():
     # map to be incomplete; named-deliverable coverage is the
     # guard that applies.
     claim = copy.deepcopy(STRONG)
-    claim["checks"][1]["sha256"] = "a" * 64
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]}
     assert deliverable_coverage_gap(claim) == []
     assert proof_strength(claim)["score"] > 79
 

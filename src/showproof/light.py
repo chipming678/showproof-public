@@ -46,6 +46,16 @@ failed) cannot earn a LIGHT PASS: the command result flips
 to FAIL with the reason. Escalate to the full route instead
 of stretching light.
 
+Anti-hardcode: a changed file whose new code is a literal
+lookup table (``{(2, 3): 5, ...}[(a, b)]``) or a chain of
+literal-equality branches returning literals, keyed to the
+declared cases, is refused a LIGHT PASS -- red/green over
+three author-chosen inputs cannot tell it from a real fix,
+and showproof invents no held-out inputs. The scan is
+syntactic (Python AST, plus a narrow literal-table pattern
+for other languages): a formula fitted to the cases, or a
+table built by computation, still passes.
+
 Honest limits (docs/light-mode.md): red/green proves the
 declared tests detect the pre-fix code, not that they cover
 the input space -- three weak cases chosen to pass a broken
@@ -63,6 +73,7 @@ the fix is the normal flow) which are not rewound either.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import os
 import posixpath
@@ -577,6 +588,73 @@ def _snapshot_diff(before, after):
     return changed
 
 
+def _literal(node):
+    """True for a constant or a tuple/list of constants."""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return bool(node.elts) and all(
+            _literal(elt) for elt in node.elts)
+    if isinstance(node, ast.UnaryOp) and isinstance(
+            node.op, (ast.USub, ast.UAdd)):
+        return _literal(node.operand)
+    return False
+
+
+def _hardcode_dispatch(data):
+    """Literal lookup/equality dispatch in source, or None.
+
+    The hardcoded-add shape: ``{(2, 3): 5, (0, 0): 0}[(a, b)]``
+    or ``if a == 2 and b == 3: return 5`` chains -- behaviour
+    keyed to the declared cases, indistinguishable from a fix
+    by red/green over author-chosen inputs. Python is read by
+    AST; other languages get one narrow pattern (a brace table
+    of literal pairs subscripted/returned). A dispatch already
+    present in the pre-fix version is the caller's to excuse.
+    """
+    try:
+        tree = ast.parse(data.decode("utf-8", "replace"))
+    except (SyntaxError, ValueError):
+        tree = None
+    if tree is not None:
+        branches = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Dict) and len(node.keys) >= 2 \
+                    and all(k is not None and _literal(k)
+                            for k in node.keys) \
+                    and all(_literal(v) for v in node.values):
+                return ("a literal lookup table "
+                        f"({len(node.keys)} literal key(s) -> "
+                        "literal values)")
+            if isinstance(node, ast.If):
+                test = node.test
+                parts = test.values if isinstance(
+                    test, ast.BoolOp) else [test]
+                literal_eq = parts and all(
+                    isinstance(part, ast.Compare)
+                    and len(part.ops) == 1
+                    and isinstance(part.ops[0], ast.Eq)
+                    and (_literal(part.left)
+                         or _literal(part.comparators[0]))
+                    for part in parts)
+                returns_literal = any(
+                    isinstance(stmt, ast.Return)
+                    and stmt.value is not None
+                    and _literal(stmt.value)
+                    for stmt in node.body)
+                if literal_eq and returns_literal:
+                    branches += 1
+        if branches >= 2:
+            return (f"{branches} literal-equality "
+                    "branches returning literals")
+        return None
+    text = data.decode("utf-8", "replace")
+    if re.search(r"\{\s*\(?\s*-?[\d\"'][^}]{0,200}?"
+                 r"(?::|=>)\s*-?[\d\"'][^}]*\}", text):
+        return "a literal lookup table"
+    return None
+
+
 def apply_light_red_green(claim, results, base_dir):
     """Verify red/green for a would-be light PASS, in place.
 
@@ -733,6 +811,20 @@ def apply_light_red_green(claim, results, base_dir):
         "base_commit": base_sha,
         "pre_fix_sha256": _sha256(base_blob),
     })
+
+    # Anti-hardcode: new literal dispatch keyed to the declared
+    # cases is not a fix red/green can distinguish (the
+    # lookup-table add). A dispatch the pre-fix file already
+    # had is not this change's doing.
+    dispatch = _hardcode_dispatch(current)
+    if dispatch and not _hardcode_dispatch(base_blob):
+        evidence["hardcode_dispatch"] = dispatch
+        return refuse(
+            f"changed file adds {dispatch}: hardcoded answers "
+            "keyed to the declared cases pass red/green without "
+            "fixing anything, and light invents no held-out "
+            "inputs -- implement the behaviour, or escalate to "
+            "the full route with extra/property cases")
 
     # Workspace identity before red: any other dirty non-test
     # file is a helper/config change red would leave in place

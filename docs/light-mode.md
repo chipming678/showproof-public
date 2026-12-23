@@ -151,6 +151,14 @@ it clears the light gate of 50. It does not combine with
 
 ## Remaining loopholes (honest limits)
 
+- A changed file whose new code is a literal lookup table
+  (`{(2, 3): 5, (0, 0): 0}[(a, b)]`) or a chain of
+  literal-equality branches returning literals, keyed to the
+  declared cases, is refused a LIGHT PASS (anti-hardcode
+  scan, Python AST plus a narrow literal-table pattern for
+  other languages). The scan is syntactic: a formula fitted
+  to the cases, or a table built by computation, still
+  passes — showproof invents no held-out inputs.
 - Red/green proves the declared tests detect the *pre-fix*
   code, not that they cover the input space. Extra cases are
   author-declared, not hidden inputs showproof invents: three

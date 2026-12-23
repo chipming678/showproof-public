@@ -29,11 +29,29 @@ TEST_TOOL = ("import unittest\n"
              "    def test_ok2(self): self.assertTrue(True)\n")
 
 
+def _commit_test_file(base, name="test_tool.py"):
+    """HEAD provenance for the sha-pinned test file (round 14:
+    a claim-side pin alone anchors nothing)."""
+    import subprocess
+    if os.path.exists(os.path.join(str(base), ".git")):
+        return
+    for argv in (["init", "-q"],
+                 ["config", "user.email", "t@example.com"],
+                 ["config", "user.name", "t"],
+                 ["add", name],
+                 ["-c", "core.hooksPath=/dev/null",
+                  "-c", "commit.gpgsign=false",
+                  "commit", "-qm", "tests"]):
+        subprocess.run(["git", "-C", str(base), *argv],
+                       check=True, capture_output=True)
+
+
 def _honest(tmp_path: Path) -> Path:
     (tmp_path / "report.txt").write_text(REPORT)
     (tmp_path / "data.json").write_text(
         '{"widgets": 42, "status": "shipped"}\n')
     (tmp_path / "test_tool.py").write_text(TEST_TOOL)
+    _commit_test_file(tmp_path)
     claim = {
         "task": "ship report",
         "claim": "report written with widget total, tests pass, "

@@ -59,6 +59,16 @@ def _claim(checks, **kw):
     data = {"task": "do the thing", "max_age_seconds": 3600,
             "checks": checks}
     data.update(kw)
+    if "input_lock" not in data:
+        _locked = [c["path"] for c in checks
+                   if isinstance(c, dict)
+                   and isinstance(c.get("path"), str)
+                   and ("test_" in c["path"]
+                        or "/tests/" in c["path"])]
+        if _locked:
+            data["input_lock"] = {
+                "manifest_env": "SHOWPROOF_INPUT_LOCK",
+                "manifest_sha256": "b" * 64, "inputs": _locked}
     return parse_claim(data)
 
 
@@ -380,6 +390,9 @@ def test_lint_json_schema_keys_stable(tmp_path, capsys):
     path.write_text(json.dumps(
         {"task": "t", "claim": "the thing is proven",
          "max_age_seconds": 3600,
+         "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                        "manifest_sha256": "b" * 64,
+                        "inputs": ["tests/test_module.py"]},
          "checks": [
             {"type": "file", "path": "src/module.py",
              "min_bytes": 500,

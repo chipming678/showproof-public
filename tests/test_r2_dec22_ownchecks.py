@@ -227,13 +227,16 @@ def test_every_template_anchors():
 
 
 OWN_TESTS = {
+    "input_lock": {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "b" * 64,
+        "inputs": ["tests/test_checkout.py"]},
     "task": "write tests for checkout total calculator",
     "claim": "tests for checkout total calculator added and passing",
     "max_age_seconds": 3600,
     "checks": [
         {"type": "file", "name": "tests",
          "path": "tests/test_checkout.py", "min_bytes": 2000,
-         "sha256": "a" * 64,
          "contains": ["def test_checkout_total_applies_discount():",
                       "assert compute_checkout_total(sample) "
                       "== 128400"]},
