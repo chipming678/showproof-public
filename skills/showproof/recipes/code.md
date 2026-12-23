@@ -1,10 +1,8 @@
 # showproof recipe: code
 
 Core SKILL.md rules apply. `python3` = sticky Python:
-on Windows write probed winner (`"python -m pytest tests/ -q"`
-or `"py -3 -m pytest tests/ -q"`);
-`python3` there is often a Microsoft Store stub.
-
+on Windows probed winner (`"python -m pytest tests/ -q"` /
+`"py -3 -m pytest tests/ -q"`); often a Microsoft Store stub.
 
 Sequence: inspect + lock inputs first turn — no deliverable/claim writes that same turn, never write seed. Build/run/read output, then fill checks; one check per requirement + anchor. Slots in examples: `input_lock`, `requirements`/`requirement_map` 1:1, `consistent_values` per number (value from locked input/recount).
 
@@ -104,11 +102,8 @@ with the changed file rewound to its pre-fix git version
 workspace identity rechecked, hashes in the receipt. No git
 base, new/untracked/unchanged/symlinked/hardlinked file,
 other dirty non-test file, or a test that passes pre-fix
-(never failed) = LIGHT FAIL, escalate. A changed function
-returning only constants or answers from a constant
-tuple-keyed lookup table (`{(2, 3): 5}.get((a, b), 0)`)
-is refused too — implement the behaviour, never key it
-to the declared cases. Loopholes: extra
+(never failed) = LIGHT FAIL, escalate; constant-only or
+tuple-lookup answers keyed to cases also fail. Loopholes: extra
 cases are author-declared, not hidden inputs — cases chosen
 to pass broken code still pass; only the file-checked file
 is rewound (multi-file history unseen); a test asserting on
@@ -129,6 +124,6 @@ while behaviour stays broken — cases must call the code:
 ```
 
 `max_age_seconds` is load-bearing (else under 50, honest FAIL).
-Other shapes (incl. `min_tests_passed` <3, skips allowed,
-nonzero `expect_exit`, test-file check, no `contains`
-needle) exit 2 before running: escalate to full.
+Other shapes (`min_tests_passed`<3, skips, nonzero
+`expect_exit`, test-file check, no `contains`) exit 2:
+escalate to full.
