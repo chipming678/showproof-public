@@ -484,8 +484,10 @@ def test_all_workflow_action_manifest_yaml_parses_and_shell_ok(
                               capture_output=True, text=True)
         assert proc.returncode == 0, (block, proc.stderr)
     for uses in re.findall(r"(?m)^\s*-?\s*uses:\s*(\S+)", docs):
-        assert "@" in uses and not uses.endswith(
-            ("@main", "@master", "@HEAD")), uses
+        # Own action @main until a release tag exists; every
+        # third-party action must stay version/SHA pinned.
+        assert "@" in uses and (uses == "chipming678/showproof-public@main"
+            or not uses.endswith(("@main", "@master", "@HEAD"))), uses
     assert "full commit SHA" in docs
 
 
