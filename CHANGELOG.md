@@ -6,6 +6,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Campaign false-passes: a sha256 pin of your own output is not
+  provenance, a self-made sample bundle does not anchor a claim,
+  and light mode rejects hardcoded answers that only restate the
+  expected output. Claims whose checks never mention the claimed
+  work's key terms are capped below the final gate with the
+  reason named.
+- Benefit eval harness: empty/abnormal model replies are API
+  errors (retry with backoff across credentials), never scored
+  as finished final answers; a primary campaign requires a
+  completed pilot per model. Held-out rerun protocol frozen
+  (fresh tasks, freeze v2 after the harness merge; no campaign
+  run yet, benefit still not demonstrated).
+
 ### Changed
 - Skill cut (claude4): core SKILL.md 8997 -> 4639 bytes, seven
   plain numbered steps. Sequencing/defaults live in `prove`
