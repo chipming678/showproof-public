@@ -347,6 +347,6 @@ it does not rescue B.
 - The benefit-frozen campaign (above) then tested that weak-
   builder case pre-registered across 4 tasks and 2 models and
   landed the same way at larger n: benefit not demonstrated,
-  paired CI entirely below 0, B at ~6.7× median tokens with
+  paired CI entirely below 0, B at ~6.7× paired median tokens with
   7 receipt false-passes — on an incomplete 74/96 schedule,
   which is stated wherever the numbers are.

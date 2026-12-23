@@ -790,3 +790,30 @@ def test_light_one_entry_lookup_refused_dispatch_passes(
     out = capsys.readouterr()
     assert code == 0, out.out + out.err
     assert out.out.startswith("LIGHT PASS"), out.out
+
+def test_lookup_evasions_incremental_unpack_match():
+    base = b"def add(a, b):\n    return a - b\n"
+    for src in (
+            b"def add(a, b):\n    t = {}\n    t[(2, 3)] = 5\n    return t.get((a, b), 0)\n",
+            b"def add(a, b):\n    return {**{(2, 3): 5}}.get((a, b), 0)\n",
+            b"def add(a, b):\n    match (a, b):\n        case (2, 3):\n            return 5\n        case _:\n            return 0\n"):
+        assert constant_return_fix("calc.py", src, base), src
+    honest = (b"def add(a, b):\n    match (a, b):\n        case (0, 0):\n            return 0\n        case _:\n            return a + b\n")
+    assert not constant_return_fix("calc.py", honest, base)
+
+def test_lookup_loopholes_dictcomp_nested_getattr():
+    base = b"def add(a, b):\n    return a - b\n"
+    for src in (
+            b"def add(a, b):\n    return {k: v for k, v in [((2, 3), 5)]}.get((a, b), 0)\n",
+            b"def add(a, b):\n    def t():\n        return {(2, 3): 5}\n    return t().get((a, b), 0)\n",
+            b"def add(a, b):\n    return getattr({(2, 3): 5}, 'get')((a, b), 0)\n"):
+        assert constant_return_fix("calc.py", src, base), src
+
+def test_lookup_branch_variants_getattr3_dictcomp_key():
+    base = b"def add(a, b):\n    return a - b\n"
+    for src in (
+            b"def add(a, b):\n    return getattr({(2, 3): 5}, 'get', None)((a, b), 0)\n",
+            b"def add(a, b):\n    return {(x, y): 5 for x, y in [(2, 3)]}.get((a, b), 0)\n"):
+        assert constant_return_fix("calc.py", src, base), src
+    honest = b"def label(code):\n    def t():\n        return {200: 'ok'}\n    return t().get(code, 'unknown')\n"
+    assert not constant_return_fix("calc.py", honest, b"def label(code):\n    return 'x'\n")

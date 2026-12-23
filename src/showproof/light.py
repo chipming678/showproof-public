@@ -676,6 +676,10 @@ def _reachable_returns(node):
                     block(stmt.body)
                 block(stmt.orelse)
                 continue
+            if isinstance(stmt, ast.Match):
+                for case in stmt.cases:
+                    block(case.body)
+                continue
             for child in ast.iter_child_nodes(stmt):
                 if isinstance(child, ast.stmt) and not isinstance(
                         child, (ast.FunctionDef, ast.AsyncFunctionDef,
@@ -701,6 +705,8 @@ def _local_env(node, env, functions):
         if name in unknown:
             return
         if name in result and result[name] != value:
+            if isinstance(result[name], dict) and isinstance(value, dict):
+                merged=dict(value); merged.update(result[name]); result[name]=merged; return
             unknown.add(name)
             result.pop(name, None)
         else:
@@ -733,6 +739,11 @@ def _local_env(node, env, functions):
                             bind(elt.id, item)
                         else:
                             unbind(elt)
+                elif ok and isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name) and isinstance(result.get(target.value.id, {}), dict):
+                    kok,key=_fold(target.slice,result,functions)
+                    if kok and isinstance(key,tuple):
+                        updated=dict(result.get(target.value.id,{})); updated[key]=value; result[target.value.id]=updated
+                    else: unbind(target.value)
                 else:
                     unbind(target)
         elif isinstance(child, (ast.For, ast.AsyncFor)):
@@ -831,7 +842,12 @@ def _py_module(source):
     return found, env
 
 
-def _lookup_table_return(node, env):
+def _is_tuple_table(table, env, functions=None):
+    import ast
+    fake=ast.Call(func=ast.Attribute(value=table,attr="get"),args=[ast.Constant(value=0),ast.Constant(value=0)],keywords=[])
+    return _lookup_table_return(fake, env, functions)
+
+def _lookup_table_return(node, env, functions=None):
     """Return is a lookup into a constant tuple-keyed table.
 
     The one-entry evasion of the >=2-entry dispatch scan:
@@ -865,19 +881,36 @@ def _lookup_table_return(node, env):
         if len(node.args) == 2 \
                 and not _fold(node.args[1], env, {})[0]:
             return False  # computing fallback: cache/dispatch
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Call) and isinstance(node.func.func, ast.Name) and node.func.func.id=="getattr" and len(node.func.args) in (2,3) and _fold(node.func.args[1],env,{})==(True,"get") and node.args:
+        table=node.func.args[0]
+        if len(node.args)>1 and not _fold(node.args[1],env,{})[0]:
+            return False
     else:
         return False
+    if isinstance(table, ast.DictComp):
+        if len(table.generators)!=1: return False
+        ok,pairs=_fold(table.generators[0].iter,env,{})
+        if ok and pairs and all(isinstance(pair,tuple) and len(pair)==2 and isinstance(pair[0],tuple) for pair in pairs):
+            return True
+        return bool(ok and pairs) and isinstance(table.key,ast.Tuple) and _fold(table.value,env,{})[0] and all(isinstance(pair,tuple) for pair in pairs)
+    if isinstance(table, ast.Call) and isinstance(table.func, ast.Name) and functions and table.func.id in functions:
+        callee=functions[table.func.id]
+        if isinstance(callee, ast.Lambda):
+            return _is_tuple_table(callee.body,env,functions)
+        returns=_reachable_returns(callee)
+        return bool(returns) and all(r.value is not None and _is_tuple_table(r.value,env,functions) for r in returns)
     if isinstance(table, ast.Dict):
         if not table.keys:
             return False
-        for key, value in zip(table.keys, table.values):
+        def entry(key,value):
+            if key is None:
+                return isinstance(value,ast.Dict) and bool(value.keys) and all(entry(k2,v2) for k2,v2 in zip(value.keys,value.values))
             if not isinstance(key, ast.Tuple):
                 return False
             key_folds = _fold(key, env, {})[0] or all(
                 _fold(elt, env, {})[0] for elt in key.elts)
-            if not key_folds or not _fold(value, env, {})[0]:
-                return False
-        return True
+            return key_folds and _fold(value, env, {})[0]
+        return all(entry(k,v) for k,v in zip(table.keys,table.values))
     ok, value = _fold(table, env, {})
     return bool(ok and isinstance(value, dict) and value
                 and all(isinstance(k, tuple) for k in value))
@@ -913,7 +946,7 @@ def _py_constant_return(source, base_source):
                     env[name] = value
         if isinstance(node, ast.Lambda):
             if _fold(node.body, env, by_name)[0] \
-                    or _lookup_table_return(node.body, env):
+                    or _lookup_table_return(node.body, env, by_name):
                 flagged.append(qual)
             continue
         if any(isinstance(n, (ast.Yield, ast.YieldFrom))
@@ -931,7 +964,7 @@ def _py_constant_return(source, base_source):
         env = _local_env(node, env, by_name)
         if all(r.value is None
                or _fold(r.value, env, by_name)[0]
-               or _lookup_table_return(r.value, env)
+               or _lookup_table_return(r.value, env, by_name)
                for r in returns):
             flagged.append(qual)
     return flagged

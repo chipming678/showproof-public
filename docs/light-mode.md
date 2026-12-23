@@ -191,11 +191,15 @@ it clears the light gate of 50. It does not combine with
   the full route; clamps, defaults and flags returning
   different values on different paths do not fold and pass.
   A constant tuple-keyed lookup table is refused the same
-  way, different values per case included (above). Not
-  caught, by design: a scalar-key dispatch table
+  way, different values per case included (above), built
+  incrementally, `**`-unpacked, spelled as `match`/`case`
+  per input, built by a dict comprehension, returned from
+  a nested helper, or reached through `getattr(table,
+  "get")`. Not caught: a scalar-key dispatch table
   (indistinguishable from honest status/label maps),
   imported helpers, config attributes, and other languages
-  — the cases must still vary the expected value.
+  — light is not full proof, and the cases must still vary
+  the expected value.
 - Only the one file-checked file is rewound. Other dirty
   non-test files, and other non-test files in a committed
   fix, are refused, but a fix spread over files that were

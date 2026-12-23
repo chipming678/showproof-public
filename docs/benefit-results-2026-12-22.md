@@ -128,7 +128,7 @@ each turn).
   p=0.039.
 - Paired defects difference B−A: mean +1.62, 95% bootstrap CI
   [+0.62, +2.76] (same resampling).
-- Median token ratio B/A: 6.73. Median wall ratio B/A: 2.16.
+- Paired median token ratio B/A: 6.73 (ratio of medians 5.50). Median wall ratio B/A: 2.16.
 - Cap hits: 0 in either arm. Locked-input mutation: A 6 runs,
   B 13 runs. Turn limit hit: A 1 run, B 13 runs.
 
@@ -230,8 +230,8 @@ they measured task skill, in both arms equally.
   defects 13.75 vs 15.56 of 20 checks. This matches the
   earlier anchor direction (A 14/20 at ~16k tokens, B
   averaging 12.5/20 at up to ~256k) rather than reversing it.
-- **Cost.** B's median tokens were 6.73× A's paired median
-  ratio and wall 2.16×, for fewer correct runs. On lite
+- **Cost.** Paired median token ratio was 6.73× (medians 38,806 vs 7,054),
+  wall ratio 2.16×, for fewer correct runs. On lite
   alone the medians are 147,860 vs 9,365 tokens.
 
 ## Pilot (separate, excluded from primary)
@@ -254,7 +254,7 @@ Scope: these four tasks, these two models, this skill version
 (pinned above), temperature 0.2, and an incomplete campaign
 (74/96 slots; 29 complete pairs). Within that scope, benefit
 is not demonstrated, and the paired CI below 0 plus the
-6.73× median token ratio say the current skill+recipe made
+6.73× paired median token ratio say the current skill+recipe made
 these weak builders worse and much more expensive, not just
 unproven. It does not show that proof receipts are useless
 for a receiver who reads the claim's coverage and non-claims,
