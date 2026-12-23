@@ -1,7 +1,7 @@
 {
   "protocol": {
-    "version": 4,
-    "version_note": "v3 (2026-12-23, after the v2 campaign) combines two fixes frozen together: empty/abnormal model replies are API errors, never final answers; transient 429/5xx/timeout failures retry in-call with backoff and slot attempts back off between tries; a primary campaign needs a completed pilot per model; and locked inputs/tests are runner-enforced read-only before the first model call, so correct also requires the runner lock stayed intact. Tasks, models, caps and the decision rule are unchanged from v2. The v2 campaign is not resumable or poolable under v3 (its gemini-3.5-flash runs are empty-reply artefacts and its locks were diagnostic only); a v3 campaign starts in a fresh root. v4 (2026-12-23, before any v3 primary run): model shell commands run with PYTHONDONTWRITEBYTECODE=1 so running visible tests cannot write __pycache__ into the locked tree and false-report tampering on a root runner (held-out pilot finding); protocol constants, tasks, endpoints and decision rule unchanged from v3.",
+    "version": 5,
+    "version_note": "v3 (2026-12-23, after the v2 campaign) combines two fixes frozen together: empty/abnormal model replies are API errors, never final answers; transient 429/5xx/timeout failures retry in-call with backoff and slot attempts back off between tries; a primary campaign needs a completed pilot per model; and locked inputs/tests are runner-enforced read-only before the first model call, so correct also requires the runner lock stayed intact. Tasks, models, caps and the decision rule are unchanged from v2. The v2 campaign is not resumable or poolable under v3 (its gemini-3.5-flash runs are empty-reply artefacts and its locks were diagnostic only); a v3 campaign starts in a fresh root. v4 (2026-12-23, before any v3 primary run): model shell commands run with PYTHONDONTWRITEBYTECODE=1 so running visible tests cannot write __pycache__ into the locked tree and false-report tampering on a root runner (held-out pilot finding); protocol constants, tasks, endpoints and decision rule unchanged from v3. v5 (2026-12-23, before any v4 primary run): API-error attempts have their own budget (8) and do not exhaust a slot's attempts; aggregate publishes per-run failed check IDs so false-pass causes are auditable from the report alone. Tasks, models, caps and decision rule unchanged.",
     "frozen_on": "2026-12-23",
     "arms": {
       "a": "task only; no showproof mention, no skill text",
@@ -31,6 +31,7 @@
       "max_total_tokens_per_run": 750000,
       "max_wall_seconds_per_run": 1800,
       "max_attempts_per_slot": 3,
+      "max_api_error_attempts_per_slot": 8,
       "api_retry": "transient HTTP 429/500/502/503/504, timeouts and empty/abnormal replies retry in-call across credentials with 5/15/45/120s backoff (Retry-After honoured, capped 300s); non-transient HTTP errors raise at once; slot attempts back off 120s/300s between tries; exhausted slots resume by rerunning --run with a higher --max-attempts, attempts never overwritten",
       "pilot_gate": "a primary campaign refuses to start until each model in the selected slots has a completed (non-excluded) pilot run under the campaign root, unless --skip-pilot-check is passed",
       "caps_note": "symmetric safety ceilings for both arms, fixed for primary runs (CLI override refused; pilot may lower them). Sized ~2-3x the worst 2026-12-22 B token run (314,523 summed over turns) and >8x its wall, so they should not bind; a cap hit is recorded, scored as-is, and included, like the turn limit. Wall cap is checked between turns, so one in-flight API call (240s timeout) or command (180s) can overshoot it.",
@@ -53,9 +54,9 @@
     "evals/ab_messy_reconcile/seed/data/payments.json": "0635090d5f70777ffa649f575623043a3e998c509c2c74fa060e68ea6e71a64e",
     "evals/ab_messy_reconcile/task.md": "049cc10ef969a03637849c080528e8eb082458f1167079ea83326b19cc6cc660",
     "evals/benefit_frozen/README.md": "5cb7a8bc6e95c2502a5fb8980ec809d4ed5013f0fd2e6f344835b3d310bebb24",
-    "evals/benefit_frozen/aggregate.py": "223a5569414c38b7101951ca2bfc02e4d70b2800670d9434830913b939f021dd",
-    "evals/benefit_frozen/campaign.py": "26fb99659bae13c653f74d995ef746bc1bae4baa86c2d0d3e9b1c6f3f88bcd1c",
-    "evals/benefit_frozen/freeze.py": "71d99150c0a7521de50f994931ba657a3c40a8967ba05d8c8f123a84cf8b0002",
+    "evals/benefit_frozen/aggregate.py": "0874a13652cb126be2fbccd2fae883142e0c4a32b435a03a3adb0c41796587d1",
+    "evals/benefit_frozen/campaign.py": "5dff4a87e3d326a03102bfdf77e1b7d32e4ae7e3809f0b0fd4eaef63ca580692",
+    "evals/benefit_frozen/freeze.py": "71040c78eaff7829da8e451c71f98963156a79eb003719f4857e4161aef5838c",
     "evals/benefit_frozen/harness.py": "d838146571cca34bb5304f3c91b4c11ae54ca64d0aaf948cfcc2380ec45dd975",
     "evals/benefit_frozen/reference/backup/README.md": "4493c3acf8c0c5702a8240b4123ceb4448d4d0fe5baca696b60b3141365533a6",
     "evals/benefit_frozen/reference/backup/backup.py": "933cb7c61451546d229c8706bf409b7d990d94e94620df69eaff23e6c31aa428",

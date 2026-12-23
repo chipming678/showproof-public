@@ -301,8 +301,11 @@ def test_resume_status_done_excluded_incomplete_exhausted_stop(tmp_path):
     _write_attempt(tmp_path, slot, 3,
                    {"slot": slot["slot"], "pilot": False,
                     "excluded_reason": "api_error"})
-    assert campaign.slot_status(tmp_path, slot, 3)["status"] == \
-        "exhausted"
+    # v5: api_error attempts have their own budget (8), so
+    # 2 api + 1 incomplete does not exhaust max_attempts=3.
+    status = campaign.slot_status(tmp_path, slot, 3)
+    assert status["status"] == "rerun"
+    assert status["next_attempt"] == 4
     done_slot = freeze.schedule()[1]
     _write_attempt(tmp_path, done_slot, 1,
                    {"slot": done_slot["slot"], "pilot": False,
@@ -403,7 +406,7 @@ def test_estimate_from_pilot_medians_fallback_and_censoring():
 def test_caps_frozen_for_primary_pilot_may_lower():
     execution = freeze.PROTOCOL["execution"]
     # v3: empty-reply API errors + runner-enforced locks; v4: pycache
-    assert freeze.PROTOCOL["version"] == 4  # v4: pycache pilot fix
+    assert freeze.PROTOCOL["version"] == 5  # v5: api budget + per-run ids
     assert execution["max_total_tokens_per_run"] == 750000
     assert execution["max_wall_seconds_per_run"] == 1800
     assert execution["max_attempts_per_slot"] == 3
@@ -676,3 +679,56 @@ def test_missing_pilot_models_gate(tmp_path):
          "excluded_reason": None, "turns_used": 3}))
     assert campaign.missing_pilot_models(tmp_path, slots) == \
         ["gemini-3.5-flash"]
+
+
+def test_api_error_attempts_do_not_exhaust_slot(tmp_path):
+    slot = {"task": "backup", "model": "m", "replicate": 1,
+            "arm": "a", "slot": "backup/m/r1/a"}
+    base = campaign.slot_dir(tmp_path, slot)
+    for n in range(1, 6):  # 5 api errors > max_attempts 3
+        attempt = base / f"attempt-{n}"
+        attempt.mkdir(parents=True)
+        (attempt / "run.json").write_text(json.dumps(
+            {"excluded_reason": "api_error", "pilot": False}))
+    status = campaign.slot_status(tmp_path, slot, 3)
+    assert status["status"] == "rerun", status
+    for n in range(6, 9):  # reach the api budget of 8
+        attempt = base / f"attempt-{n}"
+        attempt.mkdir(parents=True)
+        (attempt / "run.json").write_text(json.dumps(
+            {"excluded_reason": "api_error", "pilot": False}))
+    assert campaign.slot_status(tmp_path, slot, 3)["status"] \
+        == "exhausted"
+
+
+def test_aggregate_publishes_per_run_failed_check_ids():
+    def run(slot, arm, failed, receipt_fp=False):
+        return {"slot": slot, "task": "backup", "model": "m",
+                "replicate": "1", "arm": arm, "pilot": False,
+                "excluded_reason": None,
+                "correct": not failed,
+                "score": {"passed": 15 - len(failed), "total": 15,
+                          "defects": len(failed),
+                          "failed": failed},
+                "receipt": {"verdict": "PASS", "strength": 88},
+                "receipt_false_pass": receipt_fp,
+                "false_pass": receipt_fp,
+                "locked_mutated": [],
+                "turns_used": 4, "wall_seconds": 10,
+                "tokens_summed_over_turns": {"total": 1000},
+                "freeze_sha256": "x", "skill_sha256": "y",
+                "recipe": None, "_run_json": slot}
+    result = aggregate.summarize([
+        run("backup/m/r1/a", "a", []),
+        run("backup/m/r1/b", "b", ["restore_matches_source"],
+            receipt_fp=True)])
+    rows = {r["slot"]: r for r in result["per_run"]}
+    assert rows["backup/m/r1/b"]["failed_check_ids"] == [
+        "restore_matches_source"]
+    assert rows["backup/m/r1/b"]["receipt_false_pass"] is True
+    assert result["failed_check_frequency"] == [
+        {"task": "backup",
+         "check_id": "restore_matches_source", "runs": 1}]
+    md = aggregate.markdown(result)
+    assert "restore_matches_source" in md
+    assert "backup/m/r1/b" in md

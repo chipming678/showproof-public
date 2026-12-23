@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 4,
+    "version": 5,
     "version_note": "v3 (2026-12-23, after the v2 campaign) "
                     "combines two fixes frozen together: "
                     "empty/abnormal model replies are API "
@@ -54,7 +54,14 @@ PROTOCOL = {
                     "tampering on a root runner (held-out "
                     "pilot finding); protocol constants, "
                     "tasks, endpoints and decision rule "
-                    "unchanged from v3.",
+                    "unchanged from v3. v5 (2026-12-23, "
+                    "before any v4 primary run): API-error "
+                    "attempts have their own budget (8) and do "
+                    "not exhaust a slot's attempts; aggregate "
+                    "publishes per-run failed check IDs so "
+                    "false-pass causes are auditable from the "
+                    "report alone. Tasks, models, caps and "
+                    "decision rule unchanged.",
     "frozen_on": "2026-12-23",
     "arms": {
         "a": "task only; no showproof mention, no skill text",
@@ -114,6 +121,7 @@ PROTOCOL = {
         "max_total_tokens_per_run": 750000,
         "max_wall_seconds_per_run": 1800,
         "max_attempts_per_slot": 3,
+        "max_api_error_attempts_per_slot": 8,
         "api_retry": "transient HTTP 429/500/502/503/504, "
                      "timeouts and empty/abnormal replies "
                      "retry in-call across credentials with "

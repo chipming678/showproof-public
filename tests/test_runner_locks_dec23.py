@@ -529,7 +529,7 @@ def test_benefit_guard_and_aggregate_lock_counts():
     assert summary["runner_lock_failed_runs"] == 1
     freeze = _load("benefit_freeze_lock_test",
                    "evals/benefit_frozen/freeze.py")
-    assert freeze.PROTOCOL["version"] == 4
+    assert freeze.PROTOCOL["version"] == 5
     frozen = {rel for rel, _ in freeze.frozen_files()}
     assert "evals/runner_lock.py" in frozen
 
