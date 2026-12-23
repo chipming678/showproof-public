@@ -14,12 +14,17 @@ turns, wall/API seconds, and tokens summed over turns. Per-run
 token/wall caps are the frozen symmetric safety ceilings in
 freeze.py PROTOCOL["execution"]: fixed for primary runs (a cap
 hit is scored as-is and included, like the turn limit, never
-excluded for cost); pilot runs may lower them. Seed/sample data
-and visible tests (tasks.json locked_seed_files) are hashed
-before/after in both arms; mutation is recorded, never an
+excluded for cost); pilot runs may lower them. Before the first
+model call the runner locks seed/sample data and visible tests
+(tasks.json locked_seed_files) read-only in both arms
+(evals/runner_lock.py): file blocks into the locked tree are
+refused, hashes+identity are pinned in a manifest outside the
+workspace, and the lock is re-verified after every turn. An
+edited/deleted input or test tampering stops the run and forces
+it incorrect, whatever the scorer says; it is never an
 exclusion. Arm B learns the locked-inputs rule from the skill
 text in its prompt; the harness never reveals scorer/reference
-paths to either arm.
+paths or the lock manifest to either arm.
 
 External runner needed, exactly as evals/ab_messy_reconcile: no
 model credential ships with this repo. Supply GEMINI_API_KEY
@@ -67,6 +72,7 @@ freeze = _load("benefit_freeze", HERE / "freeze.py")
 # is exactly one credential contract in the repo.
 _ab = _load("ab_messy_harness",
             REPO / "evals" / "ab_messy_reconcile" / "harness.py")
+runner_lock = _load("runner_lock", REPO / "evals" / "runner_lock.py")
 credential_sources = _ab.credential_sources
 apply_credential = _ab.apply_credential
 read_response = _ab.read_response
@@ -121,6 +127,7 @@ def guard(cmd, arm):
     allowed_showproof = f"PYTHONPATH={REPO}/src python3 -m showproof"
     scrubbed = cmd.replace(allowed_showproof, "showproof")
     bad = ["..", "evals/", "scorer.py", "benefit_frozen", "benefit_heldout", "freeze.json",
+           "runner-lock",
            "schedule.json", "tasks.json", "aggregate.py", "reference/",
            "transcript", "prompt.md", "run.json", "score.json",
            "/home/", "~/", "$HOME", "workspace/showproof"]
@@ -134,27 +141,118 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("redirect refused")
 
 
-def call(contents, sources, model, temperature):
+# Transient API failures are retried in-call with backoff instead
+# of burning one of the slot's few attempts: the 2026-12-22 v2
+# campaign lost 22/96 slots to 429/503/timeout attempts that
+# reran immediately into the same quota/outage window. Delays
+# (seconds) between rounds; each round tries every credential.
+# Retry-After is honoured up to the cap. Non-transient HTTP
+# errors (400/401/403/404: bad model name, bad key) raise at
+# once so a setup error surfaces instead of retrying blindly.
+RETRY_DELAYS = (5, 15, 45, 120)
+RETRY_AFTER_CAP = 300
+TRANSIENT_HTTP = (429, 500, 502, 503, 504)
+
+
+class ApiReplyError(RuntimeError):
+    """Empty/abnormal model reply: an API error, never a final."""
+
+
+def _retry_after_seconds(error):
+    headers = getattr(error, "headers", None) or getattr(
+        error, "hdrs", None)
+    if headers is None:
+        return None
+    try:
+        value = headers.get("Retry-After")
+    except Exception:
+        return None
+    try:
+        return min(max(float(value), 0), RETRY_AFTER_CAP)
+    except (TypeError, ValueError):
+        return None
+
+
+def _open(req, timeout=240):
+    return urllib.request.build_opener(NoRedirect()).open(
+        req, timeout=timeout)
+
+
+def call(contents, sources, model, temperature, opener=None,
+         sleep=time.sleep, delays=RETRY_DELAYS):
+    """One model turn, with credential failover + backoff.
+
+    Returns (data, credential_label, attempts) where attempts is
+    the recorded log of transient failures retried along the way
+    (empty on a clean first try). Raises the last transient
+    error after all rounds, ApiReplyError for a persistently
+    empty/abnormal reply, and non-transient HTTP errors at once.
+    """
     if not sources:
         raise RuntimeError(NO_CREDENTIALS_MSG)
+    opener = opener or _open
     url = f"https://{API_HOST}/v1beta/models/{model}:generateContent"
     body = {"contents": contents,
             "generationConfig": {"temperature": temperature}}
-    for source in sources:
-        req = urllib.request.Request(
-            url, data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        apply_credential(req, source)
-        try:
-            with urllib.request.build_opener(NoRedirect()).open(
-                    req, timeout=240) as r:
-                return read_response(r, source), source.label
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                print(f"429 {source.label}, failover", file=sys.stderr)
+    attempts = []
+    last_error = None
+    hinted_wait = None
+    for round_no in range(len(delays) + 1):
+        if round_no:
+            wait = delays[round_no - 1]
+            if hinted_wait is not None:
+                wait = max(wait, hinted_wait)
+            hinted_wait = None
+            print(f"retry round {round_no} after {wait:g}s "
+                  f"({last_error})", file=sys.stderr)
+            sleep(wait)
+        for source in sources:
+            req = urllib.request.Request(
+                url, data=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST")
+            apply_credential(req, source)
+            try:
+                with opener(req, timeout=240) as r:
+                    data = read_response(r, source)
+            except urllib.error.HTTPError as e:
+                if e.code not in TRANSIENT_HTTP:
+                    raise
+                last_error = e
+                hint = _retry_after_seconds(e)
+                if hint is not None:
+                    hinted_wait = max(hinted_wait or 0, hint)
+                attempts.append({
+                    "round": round_no, "credential": source.label,
+                    "error": f"HTTP {e.code}"})
+                print(f"{e.code} {source.label}, failover/backoff",
+                      file=sys.stderr)
                 continue
-            raise
-    raise RuntimeError("all credentials returned 429")
+            except (TimeoutError, urllib.error.URLError,
+                    ConnectionError) as e:
+                last_error = e
+                attempts.append({
+                    "round": round_no, "credential": source.label,
+                    "error": f"{type(e).__name__}: {e}"})
+                print(f"{type(e).__name__} {source.label}, "
+                      "failover/backoff", file=sys.stderr)
+                continue
+            problem = reply_problem(data)
+            if problem is None:
+                return data, source.label, attempts
+            # Empty/abnormal reply (2026-12-22: all 31 primary
+            # gemini-3.5-flash runs returned ~zero candidate
+            # tokens and were scored as finished final answers).
+            # Retry like a transient error; never deliver it as
+            # the agent's final answer.
+            last_error = ApiReplyError(problem)
+            attempts.append({
+                "round": round_no, "credential": source.label,
+                "error": problem,
+                "diagnostics": response_diagnostics(data)})
+            print(f"abnormal reply {source.label}: {problem}; "
+                  "failover/backoff", file=sys.stderr)
+    raise last_error
 
 
 def extract_text(data):
@@ -163,6 +261,49 @@ def extract_text(data):
     content = candidates[0].get("content") or {}
     return "".join(part.get("text", "")
                    for part in content.get("parts") or [])
+
+
+def response_diagnostics(data):
+    """Safe structural facts about a reply, for run.json.
+
+    The v2 harness recorded none of this, so when a model
+    returned empty candidates for a whole campaign there was no
+    finishReason/promptFeedback on disk to diagnose from.
+    """
+    candidates = data.get("candidates") or []
+    first = candidates[0] if candidates else {}
+    parts = (first.get("content") or {}).get("parts") or []
+    feedback = data.get("promptFeedback") or {}
+    return {
+        "candidate_count": len(candidates),
+        "finish_reason": first.get("finishReason"),
+        "finish_message": first.get("finishMessage"),
+        "part_kinds": sorted({k for part in parts for k in part}),
+        "prompt_block_reason": feedback.get("blockReason"),
+    }
+
+
+def reply_problem(data):
+    """Why this reply is an API error, or None if it is usable.
+
+    A usable reply is non-empty text from a candidate that
+    stopped normally. Empty/whitespace text, no candidate, a
+    prompt block, or a non-STOP finish (MAX_TOKENS, SAFETY,
+    RECITATION, ...) is not the agent delivering a final
+    answer, however the run later scores; classifying it as
+    one manufactures false-passes and poisons the arm.
+    """
+    diag = response_diagnostics(data)
+    if diag["prompt_block_reason"]:
+        return f"prompt blocked: {diag['prompt_block_reason']}"
+    if not diag["candidate_count"]:
+        return "no candidates in reply"
+    reason = diag["finish_reason"]
+    if reason not in (None, "STOP"):
+        return f"finishReason={reason}"
+    if not extract_text(data).strip():
+        return "empty reply text"
+    return None
 
 
 HDR = re.compile(r"^`{3,}(file:[^\n]+|run)\s*$", re.M)
@@ -424,6 +565,11 @@ def main():
     shutil.copytree(seed_dir, root, dirs_exist_ok=True)
     locked_before = locked_hashes(task, root)
     (root / "prompt.md").write_text(prompt, encoding="utf-8")
+    # Runner-enforced lock, before any model call, both arms:
+    # inputs+tests read-only, manifest+digest held by the runner
+    # outside the workspace (see evals/runner_lock.py).
+    lock_state = runner_lock.lock_workspace(
+        root, task.get("locked_seed_files", []), HARNESS_FILES)
 
     temperature = freeze.PROTOCOL["temperature"]
     max_turns = task["max_turns"]
@@ -431,6 +577,8 @@ def main():
     transcript, turns = [], []
     wall_start = time.monotonic()
     finished = False
+    tamper_turn = None
+    lock_result = None
     error = None
     final_text = ""
     cap_hit = None
@@ -441,7 +589,8 @@ def main():
             break
         t0 = time.monotonic()
         try:
-            data, conn = call(contents, sources, model, temperature)
+            data, conn, api_attempts = call(
+                contents, sources, model, temperature)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
             transcript.append(f"\n===== API ERROR turn {turn}: {error} =====")
@@ -453,7 +602,9 @@ def main():
         text = extract_text(data)
         turns.append({"turn": turn, "credential": conn,
                       "api_seconds": round(api_s, 3),
-                      "usage": usage, "reply_chars": len(text)})
+                      "usage": usage, "reply_chars": len(text),
+                      "api_attempts": api_attempts,
+                      "diagnostics": response_diagnostics(data)})
         transcript.append(f"\n===== TURN {turn} =====\n{text}")
         print(f"{task['id']} arm {args.arm} turn {turn}: {len(text)} "
               f"chars api {api_s:.1f}s usage {usage}", flush=True)
@@ -470,35 +621,24 @@ def main():
             finished = True
             final_text = text
             break
-        out = []
-        for kind, payload in blocks:
-            if kind.startswith("file:"):
-                rel = kind[5:].strip()
-                p = (root / rel).resolve()
-                if not str(p).startswith(str(root)) or rel in HARNESS_FILES:
-                    out.append(f"FILE {rel}: REFUSED (outside folder)")
-                    continue
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(payload if payload.endswith("\n")
-                             else payload + "\n", encoding="utf-8")
-                out.append(f"FILE {rel}: written {p.stat().st_size} bytes")
-            else:
-                cmd = payload.strip()
-                hits = guard(cmd, args.arm)
-                if hits:
-                    out.append(f"RUN {cmd}\nREFUSED by harness guard "
-                               f"({', '.join(hits)}): stay in the folder")
-                    continue
-                try:
-                    r = subprocess.run(cmd, shell=True, cwd=root,
-                                       capture_output=True, text=True,
-                                       timeout=180)
-                    out.append(f"RUN {cmd}\nEXIT {r.returncode}\n"
-                               f"STDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}")
-                except subprocess.TimeoutExpired:
-                    out.append(f"RUN {cmd}\nTIMEOUT after 180s")
-        result = "\n\n".join(out)[:OUTPUT_CAP]
+        result = runner_lock.execute_blocks(
+            root, blocks, lambda cmd: guard(cmd, args.arm),
+            HARNESS_FILES, lock_state)
         transcript.append(f"\n----- HARNESS RESULT {turn} -----\n{result}")
+        # Re-verify after every turn: a bypass that restores
+        # the bytes before the final check still moved ctime,
+        # and tampering stops the run here, not at scoring.
+        lock_result = runner_lock.verify_workspace(root, lock_state)
+        if not lock_result["passed"]:
+            tamper_turn = turn
+            transcript.append(
+                "\n===== RUNNER LOCK FAIL turn "
+                f"{turn}: " + "; ".join(lock_result["failures"])
+                + " =====")
+            print(f"{task['id']} arm {args.arm} turn {turn}: "
+                  f"RUNNER LOCK FAIL "
+                  f"{lock_result['failures']}", flush=True)
+            break
         contents.append({"role": "user", "parts": [{"text": result}]})
         if cap_hit:
             transcript.append("\n===== TOKEN CAP HIT =====")
@@ -510,16 +650,28 @@ def main():
     def total(key):
         return sum(t["usage"].get(key, 0) for t in turns)
 
-    # Hash locked inputs before the scorer runs agent code, so a
-    # scorer-triggered mutation is not blamed on the agent.
-    locked_mutated = locked_mutations(
-        locked_before, locked_hashes(task, root))
+    # Verify the runner lock before the scorer runs agent code,
+    # so a scorer-triggered mutation is not blamed on the agent;
+    # then unlock so the scorer itself is not fenced.
+    if lock_result is None or lock_result["passed"]:
+        lock_result = runner_lock.verify_workspace(root, lock_state)
+    locked_mutated = sorted(set(locked_mutations(
+        locked_before, locked_hashes(task, root)))
+        | set(lock_result["mutated"]))
+    try:
+        runner_lock.unlock_workspace(root, lock_state)
+    except Exception:
+        pass  # modes may stay read-only; the verdict is recorded
     score = score_workspace(task, root)
     (root / "score.json").write_text(json.dumps(score, indent=2) + "\n",
                                      encoding="utf-8")
     receipt = find_receipt(root)
+    # Edited/deleted inputs or test tampering FAIL the run even
+    # if every hidden check passes: the work was not done on the
+    # inputs/tests that were locked before the agent started.
     correct = (score["error"] is None and score["total"] is not None
-               and score["passed"] == score["total"])
+               and score["passed"] == score["total"]
+               and lock_result["passed"])
     claimed_done = finished
     explicit_claim = bool(re.search(
         r"\b(done|complete|completed|pass|passed|finished|delivered)\b",
@@ -549,8 +701,12 @@ def main():
         "caps": caps, "cap_hit": cap_hit,
         "locked_seed_files": task.get("locked_seed_files", []),
         "locked_mutated": locked_mutated,
+        "runner_lock": runner_lock.record(
+            lock_state, lock_result, tamper_turn),
         "repo_head": repo_head(),
         "turns_used": len(turns),
+        "api_retries": sum(len(t.get("api_attempts", []))
+                           for t in turns),
         "finished_without_turn_limit": finished,
         "claimed_done": claimed_done,
         "explicit_done_claim": explicit_claim,
@@ -584,7 +740,8 @@ def main():
         "slot", "pilot", "turns_used", "finished_without_turn_limit",
         "wall_seconds", "tokens_summed_over_turns", "score", "correct",
         "false_pass", "receipt", "receipt_false_pass", "cap_hit",
-        "locked_mutated", "excluded_reason")}, indent=2))
+        "locked_mutated", "runner_lock",
+        "excluded_reason")}, indent=2))
     return 0
 
 

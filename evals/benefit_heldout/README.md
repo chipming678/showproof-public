@@ -10,9 +10,11 @@ cannot separate real improvement from overfitting. This protocol
 freezes four new tasks, authored 2026-12-23 after that tuning,
 in different domains with different seeds and hidden scorers.
 
-**No campaign under this protocol has been run.** Do not run one
-until the harness/skill merge has landed and the treatment is
-pinned (see Launch gate). Preparing/freezing is not a start.
+**No campaign under this protocol has been run.** The
+harness/skill merge landed 2026-12-23 and this protocol was
+refrozen as version 2 (see Launch gate); do not run a primary
+campaign until the launch gate is met and the treatment is
+pinned. Preparing/freezing/pilot is not a primary start.
 
 ## Tasks (frozen)
 
@@ -31,9 +33,11 @@ commands that reach for them.
 | `release-notes` | document | 14 | release notes from change data: window/status filtering, section order/omission, sorting, link rules, exact format |
 | `html-audit` | code | 14 | static HTML auditor: lang/title, duplicate ids, alt, label association, heading skips, broken fragments, exit codes |
 
-Registry: `tasks.json` (same schema as `benefit_frozen`, so the
-harness/campaign/aggregate copies here stay interchangeable with
-that protocol's). Specs/seeds/scorers: `tasks/<id>/`. Reference
+Registry: `tasks.json` (same schema as `benefit_frozen`; the
+harness/campaign/aggregate copies here are synced to that
+protocol's merged logic — only protocol-identity lines differ —
+and the shared `evals/runner_lock.py` is freeze-pinned here
+too, so the copies cannot silently drift). Specs/seeds/scorers: `tasks/<id>/`. Reference
 solutions: `reference/<id>/`.
 
 Held-out hygiene: no tuned task id, seed, or scorer fixture is
@@ -67,14 +71,22 @@ differ from the pin.
 
 ## Launch gate
 
-1. Harness/skill merge landed. If it changed harness/campaign/
-   aggregate bytes, bump `PROTOCOL["version"]`, rerun
-   `freeze.py --write`, record why in the commit — tasks,
-   seeds, scorers, endpoints, and the decision rule must not
-   change in that refreeze.
-2. `validate.py` green (includes contamination + freeze check).
-3. Pilot (8 runs, lite model, excluded from primary) for
-   plumbing + cost estimate; pilot numbers reported as pilot.
+1. Harness/skill merge landed 2026-12-23; it changed
+   harness/campaign/aggregate bytes, so this protocol was
+   bumped to version 2 and refrozen before any model call
+   (`version_note` in `freeze.py` records why). Tasks, seeds,
+   scorers, models, caps, and the decision rule are unchanged
+   from v1; `correct` gained the runner-lock-intact condition
+   because locked inputs are now runner-enforced (tampering
+   forces incorrect, never an exclusion) — a tightening, not
+   a loosening, frozen before any data exists.
+2. `validate.py` green at launch (includes contamination +
+   freeze check).
+3. Pilot per model (8 runs per model, excluded from primary)
+   for plumbing + cost estimate; pilot numbers reported as
+   pilot. A primary `--run` refuses to start until each
+   selected model has a completed pilot under the campaign
+   root (`--skip-pilot-check` overrides, not recommended).
 4. Campaign pin created on first B run; no skill edits after.
 
 Changing a task/scorer/protocol constant after runs start
@@ -101,13 +113,21 @@ fixing it means a new freeze and a restart.
 - **Per-run caps:** 750,000 tokens summed over turns and 1,800
   wall seconds, both arms, fixed for primary runs; cap hits are
   recorded, scored as-is, included, never rerun for cost.
-- **Locked inputs:** `locked_seed_files` hashed before/after
-  every run in both arms; mutation is a diagnostic in
-  `run.json`, never an exclusion.
+- **Locked inputs (runner-enforced):** before the first model
+  call the runner locks `locked_seed_files` read-only in both
+  arms (`evals/runner_lock.py`, freeze-hashed): file blocks
+  into the locked tree are refused, hashes + strict identity
+  are pinned in a manifest outside the workspace whose digest
+  the runner holds, and the lock is re-verified after every
+  turn. Edited/deleted inputs or test tampering stop the run
+  and force it incorrect — never an exclusion. Honest
+  boundary: same-user shell, so chmod bypasses are detected
+  (ctime/identity/mode/entry checks), not made impossible.
 
 ## Endpoints and decision rule (frozen)
 
-- **Primary:** correct = every hidden check passes. Paired B−A
+- **Primary:** correct = every hidden check passes and the
+  runner lock stayed intact. Paired B−A
   correct-rate difference pooled over all pairs, 95% percentile
   bootstrap CI (10,000 resamples, seed 20261223).
 - **Secondary:** defects per run; false-pass rate (final answer
@@ -120,10 +140,16 @@ fixing it means a new freeze and a restart.
   never "no benefit". Cost endpoints reported regardless.
   Per-task/per-model splits are exploratory and cannot rescue
   a failed primary.
-- **Exclusions:** API error, all-credentials 429, or harness
-  crash before a final answer: recorded, slot reruns fresh,
-  up to 3 attempts per slot. Turn-limit/cap-hit runs included
-  as scored. Pilot runs excluded by construction.
+- **Exclusions:** API error (including an empty/abnormal
+  reply: no candidate, prompt block, non-STOP finish, or
+  empty text — never a delivered final answer),
+  all-credentials 429, or harness crash before a final
+  answer: recorded, slot reruns fresh, up to 3 attempts per
+  slot. Transient 429/5xx/timeout/empty replies retry
+  in-call across credentials with 5/15/45/120s backoff
+  (Retry-After honoured, capped 300s); slot attempts back
+  off 120s/300s between tries. Turn-limit/cap-hit runs
+  included as scored. Pilot runs excluded by construction.
 
 ## Running (after the launch gate only)
 
@@ -135,8 +161,12 @@ plan (no model calls); `--run` is the only model-calling action.
 
 ```sh
 python3 evals/benefit_heldout/campaign.py --root /tmp/heldout
+# Pilot EVERY model (8 runs each): a primary --run refuses to
+# start until each selected model has a completed pilot.
 python3 evals/benefit_heldout/campaign.py --root /tmp/heldout \
   --pilot --run --model gemini-3.1-flash-lite
+python3 evals/benefit_heldout/campaign.py --root /tmp/heldout \
+  --pilot --run --model gemini-3.5-flash
 python3 evals/benefit_heldout/campaign.py --root /tmp/heldout \
   --estimate-from /tmp/heldout/pilot --workers 4
 python3 evals/benefit_heldout/campaign.py --root /tmp/heldout \

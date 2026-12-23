@@ -53,7 +53,7 @@ def test_freeze_manifest_matches_tree_and_pins_template():
 
 def test_protocol_is_held_out_with_launch_gate():
     protocol = freeze.PROTOCOL
-    assert protocol["version"] == 1
+    assert protocol["version"] == 2  # v2: post-merge refreeze
     assert protocol["frozen_on"] == "2026-12-23"
     assert "overfitting" in protocol["held_out_rationale"]
     assert "DO NOT RUN" in protocol["launch_gate"]
@@ -65,6 +65,17 @@ def test_protocol_is_held_out_with_launch_gate():
     for needle in ("false-pass", "receipt false-pass", "tokens",
                    "wall seconds"):
         assert needle in secondary
+    # v2 tightened, never loosened: lock-intact correct,
+    # empty replies excluded, pilot gate before primary.
+    assert "runner lock stayed intact" in \
+        protocol["primary_endpoint"]
+    assert "empty/abnormal" in protocol["exclusions"]
+    execution = protocol["execution"]
+    assert "pilot" in execution["pilot_gate"]
+    assert "runner-enforced" in protocol["version_note"] or \
+        "runner_lock" in execution["locked_inputs"]
+    assert execution["max_total_tokens_per_run"] == 750000
+    assert execution["max_attempts_per_slot"] == 3
     readme = (EVAL / "README.md").read_text()
     assert "No campaign under this protocol has been run" in readme
 
@@ -193,6 +204,33 @@ def test_aggregate_decision_cost_and_pilot_exclusion():
     assert "benefit demonstrated" in result["decision"]
     empty = aggregate.summarize([])
     assert "no data" in empty["decision"]
+
+
+def test_harness_copies_deduped_from_benefit_frozen():
+    """Heldout harness/campaign/aggregate = merged frozen logic.
+
+    Only protocol-identity lines may differ (name, example
+    task, guard list, bootstrap seed); any other drift means
+    one copy got a fix the other missed (the v1 copies lacked
+    empty-reply handling, retry/backoff, pilot gate, locks).
+    """
+    frozen = ROOT / "evals" / "benefit_frozen"
+    identity = ("benefit-heldout", "Benefit-heldout",
+                "benefit_heldout", "cron-next", "20261223")
+    for name in ("harness.py", "campaign.py", "aggregate.py"):
+        held = (EVAL / name).read_text().splitlines()
+        base = (frozen / name).read_text().splitlines()
+        assert len(held) == len(base), name
+        for held_line, base_line in zip(held, base):
+            if held_line != base_line:
+                assert any(token in held_line
+                           for token in identity), \
+                    (name, held_line, base_line)
+    # The merged behaviours are actually present, not just synced.
+    assert hasattr(harness, "reply_problem")
+    assert hasattr(harness, "runner_lock")
+    manifest = json.loads((EVAL / "freeze.json").read_text())
+    assert "evals/runner_lock.py" in manifest["files"]
 
 
 def test_publish_template_placeholders_not_results():

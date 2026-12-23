@@ -49,7 +49,8 @@ failures and not replaced. Write "none" only if 96/96.>`
 
 ## Primary endpoint
 
-Correct = every hidden check passes. Paired by
+Correct = every hidden check passes and the runner lock
+stayed intact. Paired by
 (task, model, replicate). False-pass = the agent delivered a
 final answer while not correct. Receipt false-pass (arm B
 only) = receipt PASS at strength ≥ 80 while not correct.
@@ -69,8 +70,9 @@ each turn).
 - Paired defects difference B−A: mean `<…>`, 95% bootstrap CI
   [`<low>`, `<high>`].
 - Median token ratio B/A: `<…>`. Median wall ratio B/A: `<…>`.
-- Cap hits: A `<…>`, B `<…>`. Locked-input mutation: A `<…>`
-  runs, B `<…>` runs. Turn limit hit: A `<…>`, B `<…>`.
+- Cap hits: A `<…>`, B `<…>`. Runner-lock failures /
+  locked-input mutation: A `<…>` runs, B `<…>` runs.
+  Turn limit hit: A `<…>`, B `<…>`.
 
 **Decision (frozen rule):** benefit is claimed only if the
 paired correct-rate CI lies entirely above 0; otherwise the

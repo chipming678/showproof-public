@@ -28,7 +28,20 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 1,
+    "version": 2,
+    "version_note": "v2 (2026-12-23, before any model call): "
+        "refreeze after the harness/skill merge landed, as the "
+        "v1 launch gate required. The harness/campaign/aggregate "
+        "copies here are synced to the merged benefit_frozen "
+        "logic (only protocol-identity lines differ): "
+        "empty/abnormal replies are API errors with in-call "
+        "retry/backoff, a primary campaign needs a completed "
+        "pilot per model, and locked inputs/tests are "
+        "runner-enforced read-only before the first model call, "
+        "so correct also requires the runner lock stayed intact "
+        "(tampering forces incorrect, never an exclusion). "
+        "Tasks, seeds, scorers, models, caps and the decision "
+        "rule are unchanged from v1; no v1 runs exist to pool.",
     "frozen_on": "2026-12-23",
     "held_out_rationale": "The 2026-12-22 campaign tasks "
         "(messy-reconcile, backup, code-fix, document in "
@@ -46,15 +59,15 @@ PROTOCOL = {
         "any tuning against these tasks before the campaign "
         "invalidates the held-out claim and requires a new "
         "task set, not a refreeze.",
-    "launch_gate": "DO NOT RUN the campaign from this freeze "
-        "until the harness/skill merge has landed and the "
-        "treatment is pinned (--campaign-pin). Preparing and "
-        "freezing tasks/scoring is not a campaign start. If "
-        "the merge changes harness/campaign/aggregate bytes "
-        "before any model call, bump version, refreeze, and "
-        "record why; tasks, seeds, scorers, endpoints, and "
-        "the decision rule must not change in that refreeze. "
-        "Pilot runs are plumbing only and never pooled.",
+    "launch_gate": "DO NOT RUN the primary campaign until "
+        "validate.py is green at launch, a pilot per model has "
+        "completed under the campaign root (the campaign "
+        "refuses a primary --run without one), and the "
+        "treatment is pinned (--campaign-pin on first B run; "
+        "no skill edits after). The harness/skill merge landed "
+        "2026-12-23 and this v2 refreeze records it; preparing, "
+        "freezing and pilot runs are not a primary start, and "
+        "pilot runs are plumbing only and never pooled.",
     "arms": {
         "a": "task only; no showproof mention, no skill text",
         "b": "task + skills/showproof/SKILL.md (locked-inputs rule: "
@@ -77,7 +90,8 @@ PROTOCOL = {
     "order": "paired by (task, model, replicate); AB/BA order "
              "counterbalanced 3/3 inside every (task, model) cell "
              "by the frozen schedule",
-    "primary_endpoint": "correct = every hidden check passes; "
+    "primary_endpoint": "correct = every hidden check passes AND "
+                        "the runner lock stayed intact; "
                         "paired B-minus-A correct-rate difference "
                         "pooled over tasks/models/replicates",
     "secondary_endpoints": [
@@ -98,7 +112,10 @@ PROTOCOL = {
                      "benefit'). Cost endpoints are reported "
                      "regardless of the correctness outcome. "
                      "Per-task/per-model splits are exploratory.",
-    "exclusions": "API error / all-credentials 429 / harness crash "
+    "exclusions": "API error (including an empty/abnormal "
+                  "reply: no candidate, prompt block, "
+                  "non-STOP finish, or empty text) / "
+                  "all-credentials 429 / harness crash "
                   "before a final answer: slot excluded, recorded, "
                   "rerun fresh (max attempts per slot in execution). "
                   "Turn-limit and per-run cap-hit runs are included "
@@ -111,6 +128,22 @@ PROTOCOL = {
         "max_total_tokens_per_run": 750000,
         "max_wall_seconds_per_run": 1800,
         "max_attempts_per_slot": 3,
+        "api_retry": "transient HTTP 429/500/502/503/504, "
+                     "timeouts and empty/abnormal replies "
+                     "retry in-call across credentials with "
+                     "5/15/45/120s backoff (Retry-After "
+                     "honoured, capped 300s); non-transient "
+                     "HTTP errors raise at once; slot "
+                     "attempts back off 120s/300s between "
+                     "tries; exhausted slots resume by "
+                     "rerunning --run with a higher "
+                     "--max-attempts, attempts never "
+                     "overwritten",
+        "pilot_gate": "a primary campaign refuses to start "
+                      "until each model in the selected "
+                      "slots has a completed (non-excluded) "
+                      "pilot run under the campaign root, "
+                      "unless --skip-pilot-check is passed",
         "caps_note": "symmetric safety ceilings for both arms, "
                      "fixed for primary runs (CLI override refused; "
                      "pilot may lower them), unchanged from the "
@@ -134,13 +167,25 @@ PROTOCOL = {
                     "per task/model/arm medians with pooled "
                     "fallbacks extrapolate tokens/wall to the "
                     "remaining schedule",
-        "locked_inputs": "tasks.json locked_seed_files are hashed "
-                         "before/after every run in both arms; "
-                         "mutation/deletion is recorded in "
-                         "run.json as a diagnostic, never an "
-                         "exclusion. The B prompt carries the rule "
-                         "via the skill text only; the harness "
-                         "never reveals scorer/reference paths.",
+        "locked_inputs": "before the first model call the runner "
+                         "locks tasks.json locked_seed_files "
+                         "read-only in both arms (evals/"
+                         "runner_lock.py): file blocks into the "
+                         "locked tree are refused, hashes+strict "
+                         "identity are pinned in a manifest "
+                         "outside the workspace whose digest the "
+                         "runner holds, and the lock is "
+                         "re-verified after every turn. Edited/"
+                         "deleted inputs or test tampering "
+                         "(writable-again files/dirs, entries "
+                         "added to a locked directory, root "
+                         "conftest/sitecustomize/.pth/showproof "
+                         "plants) stop the run and force it "
+                         "incorrect, never an exclusion. The B "
+                         "prompt carries the rule via the skill "
+                         "text only; the harness never reveals "
+                         "scorer/reference paths or the lock "
+                         "manifest to either arm.",
     },
     "scoring": "deterministic hidden checks only, no LLM judge; "
                "scorers validated 100% on reference/, near-zero "
@@ -185,6 +230,11 @@ def frozen_files():
              ("tasks.json", "freeze.py", "harness.py", "aggregate.py",
               "campaign.py", "schedule.json", "README.md",
               "validate.py", "results-template.md")]
+    # Shared runner code the harness loads: pin its bytes too,
+    # exactly as benefit_frozen does, so the copies cannot drift.
+    paths.append(REPO / "evals" / "runner_lock.py")
+    paths.append(REPO / "evals" / "ab_messy_reconcile"
+                 / "harness.py")
     for task in registry()["tasks"]:
         for key in ("task", "scorer"):
             paths.append((HERE / task[key]).resolve())

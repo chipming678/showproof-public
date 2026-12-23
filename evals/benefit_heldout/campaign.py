@@ -46,6 +46,7 @@ import statistics
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -63,6 +64,16 @@ freeze = _load("benefit_freeze_campaign", "freeze.py")
 aggregate = _load("benefit_aggregate_campaign", "aggregate.py")
 
 STOP_REASONS = ("scorer_error_stop_campaign",)
+
+# Slot-level backoff between attempts (seconds, indexed by the
+# attempt about to start minus 2). In-call retry in harness.py
+# already waits out short quota/outage windows; this stops a
+# slot from burning its remaining attempts immediately after
+# that, as happened to 22/96 slots in the 2026-12-22 v2
+# campaign. Exhausted slots stay resumable: rerun --run with a
+# higher --max-attempts after the quota window resets; old
+# attempts are never overwritten.
+SLOT_RETRY_DELAYS = (120, 300)
 
 
 def filter_slots(slots, tasks=None, models=None, arms=None):
@@ -287,7 +298,8 @@ def harness_command(root, slot, attempt, pilot=False,
 
 
 def run_slot(root, slot, max_attempts, pilot=False, stop=None,
-             runner=subprocess.run, **kwargs):
+             runner=subprocess.run, sleep=time.sleep,
+             retry_delays=SLOT_RETRY_DELAYS, **kwargs):
     """Run one slot to done/exhausted/stop, resuming from disk."""
     while True:
         if stop is not None and stop.is_set():
@@ -298,6 +310,14 @@ def run_slot(root, slot, max_attempts, pilot=False, stop=None,
             if status["status"] == "stop" and stop is not None:
                 stop.set()
             return status
+        if status["attempts"] and retry_delays:
+            delay = retry_delays[min(status["attempts"] - 1,
+                                     len(retry_delays) - 1)]
+            if delay:
+                print(f"{slot['slot']}: backing off {delay:g}s "
+                      f"before attempt-{status['next_attempt']}",
+                      flush=True)
+                sleep(delay)
         attempt = (slot_dir(root, slot, pilot)
                    / f"attempt-{status['next_attempt']}")
         attempt.parent.mkdir(parents=True, exist_ok=True)
@@ -338,6 +358,28 @@ def run_slot(root, slot, max_attempts, pilot=False, stop=None,
             }, indent=2) + "\n", encoding="utf-8")
         print(f"{slot['slot']} attempt-{status['next_attempt']}: "
               f"rc={returncode}", flush=True)
+
+
+def missing_pilot_models(root, slots):
+    """Models in slots with no completed pilot run under root.
+
+    The 2026-12-22 v2 campaign piloted only the lite model;
+    gemini-3.5-flash then returned empty replies for all 31
+    completed primary runs, discovered only in aggregate. A
+    primary campaign must first show each model can produce a
+    usable reply in this harness.
+    """
+    wanted = sorted({s["model"] for s in slots})
+    pilot_root = Path(root) / "pilot"
+    done = set()
+    if pilot_root.is_dir():
+        for path in pilot_root.rglob("run.json"):
+            run = read_run(path.parent)
+            if (run and run.get("pilot")
+                    and not run.get("excluded_reason")
+                    and run.get("turns_used", 0) >= 1):
+                done.add(run.get("model"))
+    return [m for m in wanted if m not in done]
 
 
 def run_campaign(root, slots, max_attempts, workers=1, pilot=False,
@@ -405,6 +447,11 @@ def main():
                     help="pilot dir (or run dirs) to estimate from")
     ap.add_argument("--aggregate", action="store_true",
                     help="write aggregate.md/json under --root")
+    ap.add_argument("--skip-pilot-check", action="store_true",
+                    help="run primary slots without a completed "
+                         "pilot per model (not recommended: an "
+                         "unpiloted model can fail empty for a "
+                         "whole campaign)")
     ap.add_argument("--run", action="store_true",
                     help="actually run slots (default: plan only)")
     args = ap.parse_args()
@@ -447,6 +494,14 @@ def main():
         return 0
     if freeze.check() != 0:
         raise SystemExit("freeze mismatch: refusing to run; see above")
+    if not args.pilot and not args.skip_pilot_check:
+        missing = missing_pilot_models(args.root, slots)
+        if missing:
+            raise SystemExit(
+                "refusing primary run: no completed pilot for "
+                + ", ".join(missing)
+                + "; pilot each model first (--pilot --run "
+                  "--model MODEL) or pass --skip-pilot-check")
     outcome = run_campaign(
         args.root, slots, max_attempts, workers=args.workers,
         pilot=args.pilot,
