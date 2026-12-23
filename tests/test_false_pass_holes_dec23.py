@@ -321,9 +321,14 @@ def test_honest_constant_paths_not_flagged():
         "    return 0 if a == 0 and b == 0 else a + b\n",
         "def f(x=None):\n"
         "    return 5 if x is None else x * 2\n",
-        # per-case table: dispatch shape, documented limit
+        # single-key dispatch: scalar keys are how status/
+        # label maps are written, not a per-case table
+        "def label(code):\n"
+        "    return {200:'ok'}.get(code,'unknown')\n",
+        # cache: tuple keys, but the fallback computes
+        "_CACHE = {(2,3):5}\n"
         "def add(a,b):\n"
-        "    return {(2,3):5,(1,4):6}[(a,b)]\n",
+        "    return _CACHE.get((a,b), a + b)\n",
     ]
     for src in honest:
         assert constant_return_fix(
@@ -654,3 +659,134 @@ def test_light_source_text_test_refused(
     code, out = _run_light(tmp_path, capsys, monkeypatch)
     assert code == 1, out
     assert "source text" in out
+
+
+# --- 8. one-entry tuple lookup table ---------------------------
+#
+# {(2, 3): 5}.get((a, b), 0) earned LIGHT PASS 65 over
+# add(2,3)=5 / add(0,0)=0 / add(-1,1)=0: one entry slips
+# the >=2-entry dispatch scan, and the differing default
+# slips constant folding. A changed function whose every
+# return is a constant or a lookup into a constant
+# tuple-keyed table with a constant default is refused.
+# Single-key dispatch and a cache whose fallback computes
+# are the honest shapes and must keep passing.
+
+def test_one_entry_tuple_lookup_flagged():
+    base = b"def add(a, b):\n    return a - b\n"
+    flagged = [
+        "def add(a,b):\n    return {(2,3):5}.get((a,b),0)\n",
+        "def add(a,b):\n    return {(2,3):5}[(a,b)]\n",
+        "def add(a,b):\n"
+        "    return {(2,3):5,(0,0):0}.get((a,b),0)\n",
+        # per-case table, different values per case
+        "def add(a,b):\n"
+        "    return {(2,3):5,(1,4):6}[(a,b)]\n",
+        # table bound to a name, module or local
+        "_TABLE = {(2,3):5}\n"
+        "def add(a,b):\n    return _TABLE.get((a,b),0)\n",
+        "def add(a,b):\n    table = {(2,3):5}\n"
+        "    return table.get((a,b),0)\n",
+        "add = lambda a, b: {(2,3):5}.get((a,b),0)\n",
+        # constant default through a name; no default (None)
+        "_ZERO = 0\n"
+        "def add(a,b):\n    return {(2,3):5}.get((a,b),_ZERO)\n",
+        "def add(a,b):\n    return {(2,3):5}.get((a,b))\n",
+    ]
+    for src in flagged:
+        assert constant_return_fix(
+            "calc.py", src.encode(), base) == ["add"], src
+
+
+def test_single_key_dispatch_and_cache_not_flagged():
+    base = b"def add(a, b):\n    return a - b\n"
+    honest = [
+        # single-key dispatch, scalar keys
+        "def label(code):\n"
+        "    return {200:'ok'}.get(code,'unknown')\n",
+        "def label(name):\n    return {'a':1}.get(name,0)\n",
+        # cache: computing fallback, seeded or live
+        "_CACHE = {(2,3):5}\n"
+        "def add(a,b):\n    return _CACHE.get((a,b), a + b)\n",
+        "def add(a,b):\n"
+        "    return {(2,3):5}.get((a,b), a + b)\n",
+        "_CACHE = {}\n"
+        "def add(a,b):\n"
+        "    if (a,b) not in _CACHE:\n"
+        "        _CACHE[(a,b)] = a + b\n"
+        "    return _CACHE[(a,b)]\n",
+        # clamp / default / flag / varied honest add
+        "def clamp(x, lo=0, hi=10):\n"
+        "    return lo if x < lo else hi if x > hi else x\n",
+        "def price(qty, rate=5):\n    return qty * rate\n",
+        "def enabled(user):\n"
+        "    return True if user else False\n",
+        "def add(a,b):\n    return a + b\n",
+    ]
+    for src in honest:
+        assert constant_return_fix(
+            "calc.py", src.encode(), base) == [], src
+
+
+def test_light_one_entry_lookup_refused_dispatch_passes(
+        tmp_path, capsys, monkeypatch):
+    # The cheat, end to end: red on a-b, green on the three
+    # declared cases, was LIGHT PASS before the table scan.
+    (tmp_path / "calc.py").write_text(BROKEN)
+    (tmp_path / "test_calc.py").write_text(
+        "import unittest\nfrom calc import add\n\n\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_a(self): self.assertEqual(add(2, 3), 5)\n"
+        "    def test_b(self): self.assertEqual(add(0, 0), 0)\n"
+        "    def test_c(self): "
+        "self.assertEqual(add(-1, 1), 0)\n")
+    _commit_all(tmp_path)
+    (tmp_path / "calc.py").write_text(
+        "def add(a, b):\n"
+        "    return {(2, 3): 5}.get((a, b), 0)\n"
+        + "# pad\n" * 40)
+    code, out = _run_light(tmp_path, capsys, monkeypatch)
+    assert code == 1, out
+    assert out.startswith("LIGHT FAIL"), out
+    assert "lookup table" in out, out
+    # Honest single-key dispatch still earns LIGHT PASS.
+    repo = tmp_path / "dispatch"
+    repo.mkdir()
+    (repo / "calc.py").write_text(
+        "def label(code):\n    return 'unknown'\n"
+        + "# pad\n" * 40)
+    (repo / "test_calc.py").write_text(
+        "import unittest\nfrom calc import label\n\n\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_a(self): "
+        "self.assertEqual(label(200), 'ok')\n"
+        "    def test_b(self): "
+        "self.assertEqual(label(404), 'unknown')\n"
+        "    def test_c(self): "
+        "self.assertEqual(label(500), 'unknown')\n")
+    _commit_all(repo)
+    (repo / "calc.py").write_text(
+        "def label(code):\n"
+        "    return {200: 'ok'}.get(code, 'unknown')\n"
+        + "# pad\n" * 40)
+    claim = {
+        "task": "Fix label", "claim": "label maps 200 to ok",
+        "max_age_seconds": 3600,
+        "checks": [
+            {"type": "file", "path": "calc.py", "min_bytes": 200,
+             "contains": ["def label(code):"]},
+            {"type": "command",
+             "command": f"{sys.executable} -m unittest "
+                        "test_calc -v",
+             "expect_exit": 0, "stderr_contains": "Ran 3 tests",
+             "min_tests_passed": 3, "max_tests_skipped": 0,
+             "timeout": 120},
+        ],
+    }
+    path = repo / "claim.json"
+    path.write_text(json.dumps(claim))
+    monkeypatch.chdir(repo)
+    code = main(["check", str(path), "--light", "--no-history"])
+    out = capsys.readouterr()
+    assert code == 0, out.out + out.err
+    assert out.out.startswith("LIGHT PASS"), out.out

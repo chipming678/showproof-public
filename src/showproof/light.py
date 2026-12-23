@@ -51,10 +51,17 @@ lookup table (``{(2, 3): 5, ...}[(a, b)]``) or a chain of
 literal-equality branches returning literals, keyed to the
 declared cases, is refused a LIGHT PASS -- red/green over
 three author-chosen inputs cannot tell it from a real fix,
-and showproof invents no held-out inputs. The scan is
-syntactic (Python AST, plus a narrow literal-table pattern
-for other languages): a formula fitted to the cases, or a
-table built by computation, still passes.
+and showproof invents no held-out inputs. That includes
+the one-entry form ``{(2, 3): 5}.get((a, b), 0)`` (one
+declared case answered, the rest defaulted): a changed
+function whose every return is a constant or a lookup
+into a constant tuple-keyed table with a constant default
+is refused. Single-key (scalar) dispatch and a cache
+whose fallback computes are not that shape and pass. The
+scan is syntactic (Python AST, plus a narrow literal-table
+pattern for other languages): a formula fitted to the
+cases, a scalar-key table, or a table built by
+computation still passes.
 
 Honest limits (docs/light-mode.md): red/green proves the
 declared tests detect the pre-fix code, not that they cover
@@ -65,12 +72,16 @@ file-checked file is rewound, so a fix spread over other
 files is not red-tested as a whole. One hardcoded shape is
 refused mechanically (constant_return_fix): a changed
 function whose every return constant-folds independent of
-its required inputs, in python (AST folding) or the narrow
-JS/TS literal shapes; a per-case lookup table, imported
-helpers and config attributes cannot be folded without
-guessing and are not caught. A test that asserts on
-the changed file's *source text* instead of its behaviour
-also fails red and passes green while the behaviour stays
+its required inputs, or answers from a constant
+tuple-keyed lookup table with a constant default (the
+one-entry ``{(2, 3): 5}.get((a, b), 0)`` included), in
+python (AST folding) or the narrow JS/TS literal shapes;
+a scalar-key dispatch table, a lookup wrapped in another
+expression, imported helpers and config attributes cannot
+be folded without guessing and are not caught. A test
+that asserts on the changed file's *source text* instead
+of its behaviour also fails red and passes green while
+the behaviour stays
 broken; showproof cannot tell a source assertion from a
 behaviour assertion in an arbitrary runner, so that remains
 a documented loophole, as do dirty test files/conftest
@@ -820,6 +831,58 @@ def _py_module(source):
     return found, env
 
 
+def _lookup_table_return(node, env):
+    """Return is a lookup into a constant tuple-keyed table.
+
+    The one-entry evasion of the >=2-entry dispatch scan:
+    ``{(2, 3): 5}.get((a, b), 0)`` answers the one declared
+    case that needs a nonzero value and defaults the rest,
+    so red/green over author-chosen inputs cannot tell it
+    from a fix. A changed function whose every return is a
+    constant or such a lookup is refused light. The table
+    must be constant (a dict literal whose keys are all
+    tuples and whose keys/values fold, or a name resolving
+    through ``env`` to such a dict) and a ``.get`` default
+    must fold too. What stays honest: single-key dispatch
+    (scalar keys -- ``{200: "ok"}.get(code, "unknown")`` is
+    how status/label maps are written), a cache whose
+    fallback computes (``.get((a, b), a + b)``), a table
+    whose values are computed, and a name that does not
+    resolve to a constant dict (a live cache). A genuinely
+    tuple-keyed constant dispatch escalates to the full
+    route, like a genuinely constant function.
+    """
+    import ast
+    if node is None:
+        return False
+    if isinstance(node, ast.Subscript):
+        table = node.value
+    elif isinstance(node, ast.Call) \
+            and isinstance(node.func, ast.Attribute) \
+            and node.func.attr == "get" \
+            and 1 <= len(node.args) <= 2 and not node.keywords:
+        table = node.func.value
+        if len(node.args) == 2 \
+                and not _fold(node.args[1], env, {})[0]:
+            return False  # computing fallback: cache/dispatch
+    else:
+        return False
+    if isinstance(table, ast.Dict):
+        if not table.keys:
+            return False
+        for key, value in zip(table.keys, table.values):
+            if not isinstance(key, ast.Tuple):
+                return False
+            key_folds = _fold(key, env, {})[0] or all(
+                _fold(elt, env, {})[0] for elt in key.elts)
+            if not key_folds or not _fold(value, env, {})[0]:
+                return False
+        return True
+    ok, value = _fold(table, env, {})
+    return bool(ok and isinstance(value, dict) and value
+                and all(isinstance(k, tuple) for k in value))
+
+
 def _py_constant_return(source, base_source):
     """Changed python functions whose every reachable return
     folds independent of their required inputs."""
@@ -849,7 +912,8 @@ def _py_constant_return(source, base_source):
                 if ok:
                     env[name] = value
         if isinstance(node, ast.Lambda):
-            if _fold(node.body, env, by_name)[0]:
+            if _fold(node.body, env, by_name)[0] \
+                    or _lookup_table_return(node.body, env):
                 flagged.append(qual)
             continue
         if any(isinstance(n, (ast.Yield, ast.YieldFrom))
@@ -867,6 +931,7 @@ def _py_constant_return(source, base_source):
         env = _local_env(node, env, by_name)
         if all(r.value is None
                or _fold(r.value, env, by_name)[0]
+               or _lookup_table_return(r.value, env)
                for r in returns):
             flagged.append(qual)
     return flagged
@@ -1559,8 +1624,10 @@ def apply_light_red_green(claim, results, base_dir):
             "changed function(s) "
             + ", ".join(hardcoded[:5])
             + " ignore their inputs and return only a "
-              "constant, so cases sharing one expected value "
-              "pass a hardcoded fix; light cannot prove this "
+              "constant, or answer from a constant "
+              "tuple-keyed lookup table keyed to the "
+              "declared cases, so author-chosen cases pass "
+              "a hardcoded fix; light cannot prove this "
               "-- implement the behaviour, add cases with "
               "different expected values, or escalate to the "
               "full route")

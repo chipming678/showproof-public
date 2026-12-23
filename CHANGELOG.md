@@ -2604,8 +2604,14 @@ versions follow [Semantic Versioning](https://semver.org/).
   now cap at 79 until their test files are locked in
   input_lock (was 89/93 beside another anchor).
   Limits: raw-dict claims cannot enumerate disk
-  support/wrappers; dynamic imports, indirect reads, per-case
-  lookup tables and eval/globals are documented misses.
+  support/wrappers; dynamic imports, indirect reads,
+  scalar-key or wrapped/computed lookup tables and
+  eval/globals are documented misses. Light also refuses a
+  changed function answering from a constant tuple-keyed
+  lookup table with a constant default, one entry included
+  (`{(2, 3): 5}.get((a, b), 0)` was LIGHT PASS 65);
+  single-key dispatch and a cache whose fallback computes
+  still pass.
   Nothing campaign-measured; benefit rerun still unproven.
   Docs: reference/claim-format/faq cap lists, light-mode.md.
 - Campaign false-passes: a sha256 pin of your own output is not

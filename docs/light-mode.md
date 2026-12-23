@@ -156,9 +156,21 @@ it clears the light gate of 50. It does not combine with
   literal-equality branches returning literals, keyed to the
   declared cases, is refused a LIGHT PASS (anti-hardcode
   scan, Python AST plus a narrow literal-table pattern for
-  other languages). The scan is syntactic: a formula fitted
-  to the cases, or a table built by computation, still
-  passes — showproof invents no held-out inputs.
+  other languages). The one-entry form is refused too: a
+  changed function whose every return is a constant or a
+  lookup into a constant tuple-keyed table with a constant
+  default (`{(2, 3): 5}.get((a, b), 0)` — one declared case
+  answered, the rest defaulted) cannot earn a LIGHT PASS.
+  Single-key (scalar) dispatch (`{200: "ok"}.get(code,
+  "unknown")`) and a cache whose fallback computes
+  (`.get((a, b), a + b)`) are not that shape and pass; a
+  genuinely tuple-keyed constant dispatch escalates to the
+  full route. The scan is syntactic: a formula fitted to
+  the cases, a scalar-key table, a lookup wrapped in
+  another expression or bound through a local first, or a
+  table built by computation still passes — showproof
+  invents no held-out inputs, and a LIGHT PASS is not
+  full proof.
 - Red/green proves the declared tests detect the *pre-fix*
   code, not that they cover the input space. Extra cases are
   author-declared, not hidden inputs showproof invents: three
@@ -178,8 +190,10 @@ it clears the light gate of 50. It does not combine with
   of the same. A genuinely constant function escalates to
   the full route; clamps, defaults and flags returning
   different values on different paths do not fold and pass.
-  Not caught, by design: a lookup table with different
-  values per case (indistinguishable from a dispatch table),
+  A constant tuple-keyed lookup table is refused the same
+  way, different values per case included (above). Not
+  caught, by design: a scalar-key dispatch table
+  (indistinguishable from honest status/label maps),
   imported helpers, config attributes, and other languages
   — the cases must still vary the expected value.
 - Only the one file-checked file is rewound. Other dirty

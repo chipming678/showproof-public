@@ -440,7 +440,9 @@ and trivial pins cap weak. Light mode refuses instead of capping
 (see [Light mode](light-mode.md)): constant-return fixes
 (constant folding — `5 + 0*a`, same-value lookup, helpers,
 untouched default parameters escalate, indistinguishable from
-the evasion), dirty tracked test support, and tests asserting on
+the evasion — and constant tuple-keyed lookup tables, one
+entry included; single-key dispatch and computing-fallback
+caches pass), dirty tracked test support, and tests asserting on
 the changed file's source text without importing it; honest new
 fixtures and dirty test files still pass.
 

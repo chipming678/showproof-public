@@ -104,7 +104,11 @@ with the changed file rewound to its pre-fix git version
 workspace identity rechecked, hashes in the receipt. No git
 base, new/untracked/unchanged/symlinked/hardlinked file,
 other dirty non-test file, or a test that passes pre-fix
-(never failed) = LIGHT FAIL, escalate. Loopholes: extra
+(never failed) = LIGHT FAIL, escalate. A changed function
+returning only constants or answers from a constant
+tuple-keyed lookup table (`{(2, 3): 5}.get((a, b), 0)`)
+is refused too — implement the behaviour, never key it
+to the declared cases. Loopholes: extra
 cases are author-declared, not hidden inputs — cases chosen
 to pass broken code still pass; only the file-checked file
 is rewound (multi-file history unseen); a test asserting on
