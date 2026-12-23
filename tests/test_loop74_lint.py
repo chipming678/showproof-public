@@ -262,11 +262,15 @@ def test_honest_anchors_stay_lint_clean():
                     "manifest_sha256": "b" * 64,
                     "inputs": ["tests/test_api.py"]})
     assert lint_claim(api) == [], lint_claim(api)
-    junk_path = os.path.join(
-        ROOT, "examples", "junks", "junk-01-bouncing-ball",
-        "claim.json")
-    if os.path.isfile(junk_path):
-        assert lint_claim(load_claim(junk_path)) == []
+    # Tracked video example stays lint-clean. (The old fixture
+    # here was the gitignored junk-01 claim: generic video/audio
+    # bounds plus a self sha pin, no check mentioning the
+    # bouncing ball/bells/nest it claimed -- exactly the
+    # false-pass shape the coverage cap now warns on, and CI
+    # never saw the file to catch the stale assumption.)
+    video_path = os.path.join(
+        ROOT, "examples", "02-video-task.claim.json")
+    assert lint_claim(load_claim(video_path)) == []
     # Honest rm of one file is not a dangerous command (same
     # code-template-shaped anchor, strength 93, rm prefix added).
     rm = _claim([
