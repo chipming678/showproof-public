@@ -198,7 +198,7 @@ def test_license_form_current_and_shipped():
 def test_version_surfaces_precommit_and_plugin():
     version = re.search(r'^version = "([^"]+)"',
                         _read("pyproject.toml"), re.M).group(1)
-    assert f"rev: v{version}" in _read(".pre-commit-hooks.yaml")
+    assert "rev: main" in _read(".pre-commit-hooks.yaml")  # no release tag yet
     plugin = json.loads(_read(".claude-plugin/plugin.json"))
     assert plugin["version"] == version
     assert f'__version__ = "{version}"' in _read(

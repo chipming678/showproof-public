@@ -106,7 +106,7 @@ def test_gitleaks_allowlist_scoped_to_fixtures():
     if not os.path.exists(os.path.join(ROOT, ".gitleaks.toml")):
         return  # not shipped in the sdist; nothing to pin there
     config = open(os.path.join(ROOT, ".gitleaks.toml")).read()
-    assert "^tests/" in config and "^research/" in config
+    assert "^tests/" in config and "^research/" not in config
     # No blanket allowlist of source or the whole repo.
     assert "src/" not in config
     assert "useDefault = true" in config

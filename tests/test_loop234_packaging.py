@@ -296,8 +296,8 @@ def test_version_and_owner_placeholders_pinned():
         "src/showproof/__init__.py")
     assert f'"version":"{version}"' in _read(
         ".claude-plugin/plugin.json")
-    assert f"rev: v{version}" in _read(".pre-commit-hooks.yaml")
-    assert f"rev: v{version}" in _read("docs/integrations.md")
+    assert "rev: main" in _read(".pre-commit-hooks.yaml")
+    assert "rev: main" in _read("docs/integrations.md")
     changelog = _read("CHANGELOG.md")
     assert changelog.index("## [Unreleased]") < \
         changelog.index(f"## [{version}]")

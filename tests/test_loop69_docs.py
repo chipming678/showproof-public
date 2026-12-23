@@ -237,10 +237,10 @@ def test_version_mentions_consistent():
     # uses: examples must exist in either state (not vacuous).
     refs = re.findall(
         r"(?:chipming678/showproof-public|chipming678/showproof-public)"
-        r"@v([0-9.]+)", integrations)
+        r"@(main|[0-9.]+)", integrations)
     assert refs, "no showproof uses: example in integrations"
     for ref in refs:
-        assert ref == __version__, ref
-    assert f"rev: v{__version__}" in integrations
+        assert ref in ("main", __version__), ref  # no release tag yet
+    assert "rev: main" in integrations
     pyproject = _read("pyproject.toml")
     assert f'version = "{__version__}"' in pyproject
