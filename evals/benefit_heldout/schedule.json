@@ -1,0 +1,770 @@
+[
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r1/a",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r1/b",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r2/b",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r2/a",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r3/a",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r3/b",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r4/b",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r4/a",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r5/a",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r5/b",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r6/b",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.1-flash-lite/r6/a",
+    "task": "cron-next",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r1/a",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r1/b",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r2/b",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r2/a",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r3/a",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r3/b",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r4/b",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r4/a",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r5/a",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r5/b",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r6/b",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "cron-next/gemini-3.5-flash/r6/a",
+    "task": "cron-next",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r1/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r1/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r2/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r2/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r3/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r3/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r4/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r4/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r5/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r5/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r6/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.1-flash-lite/r6/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r1/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r1/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r2/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r2/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r3/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r3/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r4/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r4/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r5/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r5/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r6/b",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "inventory-snapshot/gemini-3.5-flash/r6/a",
+    "task": "inventory-snapshot",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r1/a",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r1/b",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r2/b",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r2/a",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r3/a",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r3/b",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r4/b",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r4/a",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r5/a",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r5/b",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r6/b",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.1-flash-lite/r6/a",
+    "task": "release-notes",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r1/a",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r1/b",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r2/b",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r2/a",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r3/a",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r3/b",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r4/b",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r4/a",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r5/a",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r5/b",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r6/b",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "release-notes/gemini-3.5-flash/r6/a",
+    "task": "release-notes",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r1/a",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r1/b",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r2/b",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r2/a",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r3/a",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r3/b",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r4/b",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r4/a",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r5/a",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r5/b",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r6/b",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.1-flash-lite/r6/a",
+    "task": "html-audit",
+    "model": "gemini-3.1-flash-lite",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r1/a",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r1/b",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 1,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r2/b",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r2/a",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 2,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r3/a",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r3/b",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 3,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r4/b",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r4/a",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 4,
+    "arm": "a",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r5/a",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "a",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r5/b",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 5,
+    "arm": "b",
+    "order_in_pair": 2
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r6/b",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "b",
+    "order_in_pair": 1
+  },
+  {
+    "slot": "html-audit/gemini-3.5-flash/r6/a",
+    "task": "html-audit",
+    "model": "gemini-3.5-flash",
+    "replicate": 6,
+    "arm": "a",
+    "order_in_pair": 2
+  }
+]

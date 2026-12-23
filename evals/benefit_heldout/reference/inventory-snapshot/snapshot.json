@@ -1,0 +1,50 @@
+{
+  "skus": [
+    {
+      "sku": "SKU-100",
+      "name": "Widget",
+      "on_hand": 17,
+      "reorder": false,
+      "received": 20,
+      "shipped": 4,
+      "damaged": 0,
+      "returned": 1,
+      "shortfall": 0
+    },
+    {
+      "sku": "SKU-200",
+      "name": "Gadget",
+      "on_hand": 0,
+      "reorder": true,
+      "received": 6,
+      "shipped": 4,
+      "damaged": 2,
+      "returned": 0,
+      "shortfall": 6
+    },
+    {
+      "sku": "SKU-300",
+      "name": "Sprocket",
+      "on_hand": 12,
+      "reorder": false,
+      "received": 12,
+      "shipped": 0,
+      "damaged": 0,
+      "returned": 0,
+      "shortfall": 0
+    }
+  ],
+  "totals": {
+    "on_hand": 29,
+    "received": 38,
+    "shipped": 8,
+    "damaged": 2,
+    "returned": 1,
+    "shortfall": 6
+  },
+  "ignored": {
+    "duplicate_events": 1,
+    "unknown_events": 1,
+    "invalid_events": 2
+  }
+}

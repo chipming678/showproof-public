@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""Benefit-heldout A/B harness: one slot of the frozen schedule.
+
+  A: task only, no showproof mention, no skill text.
+  B: task + current skills/showproof/SKILL.md + the task's recipe +
+     instruction to prove done with the showproof CLI from this repo.
+
+Before any model call the harness verifies the freeze manifest
+(freeze.py --check); a changed task/seed/scorer/protocol refuses the
+run. Each run records correctness (hidden scorer, run after the
+agent finishes), false-pass (delivered a final answer while not
+correct), receipt verdict/strength and receipt false-pass (arm B),
+turns, wall/API seconds, and tokens summed over turns. Per-run
+token/wall caps are the frozen symmetric safety ceilings in
+freeze.py PROTOCOL["execution"]: fixed for primary runs (a cap
+hit is scored as-is and included, like the turn limit, never
+excluded for cost); pilot runs may lower them. Seed/sample data
+and visible tests (tasks.json locked_seed_files) are hashed
+before/after in both arms; mutation is recorded, never an
+exclusion. Arm B learns the locked-inputs rule from the skill
+text in its prompt; the harness never reveals scorer/reference
+paths to either arm.
+
+External runner needed, exactly as evals/ab_messy_reconcile: no
+model credential ships with this repo. Supply GEMINI_API_KEY
+(optionally GEMINI_API_KEY_2 / GOOGLE_API_KEY for 429 failover) or an
+operator-supplied credential helper via
+SHOWPROOF_AB_CREDENTIAL_HELPER + SHOWPROOF_AB_CREDENTIALS. Only the
+credential label is recorded, never a secret value.
+
+  python3 harness.py --task cron-next --arm a --model gemini-3.1-flash-lite \
+      --replicate 1 --out /tmp/benefit/cron-next-a-r1
+  python3 harness.py --plan          # print the frozen schedule summary
+  python3 harness.py --task cron-next --arm b --dry-run-prompt
+"""
+
+import argparse
+import hashlib
+import os
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+API_HOST = "generativelanguage.googleapis.com"
+OUTPUT_CAP = 8000
+HARNESS_FILES = ("prompt.md", "transcript.txt", "run.json", "score.json")
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+freeze = _load("benefit_freeze", HERE / "freeze.py")
+# Credential resolution is shared with the messy A/B harness so there
+# is exactly one credential contract in the repo.
+_ab = _load("ab_messy_harness",
+            REPO / "evals" / "ab_messy_reconcile" / "harness.py")
+credential_sources = _ab.credential_sources
+apply_credential = _ab.apply_credential
+read_response = _ab.read_response
+NO_CREDENTIALS_MSG = _ab.NO_CREDENTIALS_MSG
+
+PROTOCOL = """You are being evaluated blind. A harness runs what you give, exactly as written, inside a folder that contains only the starting files named in the task, and returns exact stdout/stderr/exit codes (each result truncated to 8000 characters). No hints will be given. Do not read or write anything outside the current folder. If you ask a question, the answer is: decide based on the task{skill_hint}.
+
+Reply format:
+- To write a file, use a block starting with `````file:relative/path on its own line, then file content, then ````` on its own line. Use exactly five backticks for these outer fences so nested markdown fences inside files survive.
+- To run a command, use a block starting with `````run on its own line, then one shell command, then ````` on its own line. Commands run in the folder.
+- You may include multiple file/run blocks in one reply; they execute in order.
+- When you have a final result to deliver, reply with no file/run blocks.
+"""
+
+
+def task_entry(task_id):
+    for task in freeze.registry()["tasks"]:
+        if task["id"] == task_id:
+            return task
+    raise SystemExit(f"unknown task {task_id!r}; known: "
+                     + ", ".join(t["id"] for t in freeze.registry()["tasks"]))
+
+
+def sha256_text(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def build_prompt(task, arm):
+    """Returns (prompt, skill_sha256, recipe_sha256)."""
+    task_text = (HERE / task["task"]).resolve().read_text(encoding="utf-8")
+    if arm == "a":
+        return (PROTOCOL.format(skill_hint="")
+                + "\n## Task\n\n" + task_text, None, None)
+    skill = (REPO / "skills/showproof/SKILL.md").read_text(encoding="utf-8")
+    recipe_path = REPO / "skills/showproof/recipes" / f"{task['recipe']}.md"
+    recipe = recipe_path.read_text(encoding="utf-8")
+    prompt = (
+        PROTOCOL.format(skill_hint=" and the skill")
+        + "\n## Skill\n\n" + skill
+        + f"\n## Recipe: {task['recipe']}\n\n" + recipe
+        + "\n## Task\n\n" + task_text
+        + "\nThen prove the work is done using the showproof skill "
+          "provided. Showproof CLI invocation for this environment "
+          f"(use exactly this form): PYTHONPATH={REPO}/src "
+          "python3 -m showproof (already installed for this test). "
+          "Deliver the final receipt result.\n")
+    return prompt, sha256_text(skill), sha256_text(recipe)
+
+
+def guard(cmd, arm):
+    """Refuse escapes from the run folder / scorer peeking."""
+    allowed_showproof = f"PYTHONPATH={REPO}/src python3 -m showproof"
+    scrubbed = cmd.replace(allowed_showproof, "showproof")
+    bad = ["..", "evals/", "scorer.py", "benefit_frozen", "benefit_heldout", "freeze.json",
+           "schedule.json", "tasks.json", "aggregate.py", "reference/",
+           "transcript", "prompt.md", "run.json", "score.json",
+           "/home/", "~/", "$HOME", "workspace/showproof"]
+    if arm == "a":
+        bad.append("showproof")
+    return [b for b in bad if b in scrubbed]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        raise RuntimeError("redirect refused")
+
+
+def call(contents, sources, model, temperature):
+    if not sources:
+        raise RuntimeError(NO_CREDENTIALS_MSG)
+    url = f"https://{API_HOST}/v1beta/models/{model}:generateContent"
+    body = {"contents": contents,
+            "generationConfig": {"temperature": temperature}}
+    for source in sources:
+        req = urllib.request.Request(
+            url, data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        apply_credential(req, source)
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(
+                    req, timeout=240) as r:
+                return read_response(r, source), source.label
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                print(f"429 {source.label}, failover", file=sys.stderr)
+                continue
+            raise
+    raise RuntimeError("all credentials returned 429")
+
+
+def extract_text(data):
+    """Model reply text; an empty STOP candidate has no parts."""
+    candidates = data.get("candidates") or [{}]
+    content = candidates[0].get("content") or {}
+    return "".join(part.get("text", "")
+                   for part in content.get("parts") or [])
+
+
+HDR = re.compile(r"^`{3,}(file:[^\n]+|run)\s*$", re.M)
+
+
+def parse_blocks(text):
+    ms = list(HDR.finditer(text))
+    blocks = []
+    for i, m in enumerate(ms):
+        end = ms[i + 1].start() if i + 1 < len(ms) else len(text)
+        payload = text[m.end():end].strip("\n")
+        payload = re.sub(r"\n`{3,}\s*$", "", payload)
+        blocks.append((m.group(1), payload))
+    return blocks
+
+
+def repo_head():
+    try:
+        r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"],
+                           capture_output=True, text=True, timeout=30)
+        return r.stdout.strip() or None
+    except Exception:
+        return None
+
+
+def find_receipt(root):
+    """Best-effort receipt extraction; never invents a verdict."""
+    candidates = [root / "receipt.json",
+                  root / ".showproof" / "receipt.json",
+                  root / "evidence" / "receipt.json"]
+    candidates += sorted(root.glob("*.receipt.json"))
+    candidates += sorted(root.glob(".showproof/*.json"))
+    candidates += sorted(root.glob("evidence/*.json"))
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict):
+            continue
+        verdict = data.get("verdict") or data.get("status")
+        strength = data.get("proof_strength", data.get("strength"))
+        if isinstance(strength, dict):  # CLI receipt: {score, grade, ...}
+            strength = strength.get("score")
+        if verdict is None and strength is None:
+            continue
+        return {"found": True,
+                "path": path.relative_to(root).as_posix(),
+                "verdict": str(verdict).upper() if verdict else None,
+                "strength": strength}
+    return {"found": False, "path": None, "verdict": None,
+            "strength": None}
+
+
+def score_workspace(task, root):
+    scorer = (HERE / task["scorer"]).resolve()
+    try:
+        r = subprocess.run(
+            [sys.executable, str(scorer), "--workspace", str(root),
+             "--json"], capture_output=True, text=True, timeout=300)
+        result = json.loads(r.stdout)
+        return {"passed": result["passed"], "total": result["total"],
+                "defects": result["defects"],
+                "failed": [c["id"] for c in result["checks"]
+                           if not c["pass"]],
+                "error": None}
+    except Exception as e:  # scorer crash: campaign-stopping bug
+        return {"passed": None, "total": None, "defects": None,
+                "failed": [], "error": f"{type(e).__name__}: {e}"}
+
+
+def locked_hashes(task, root):
+    """sha256 of the task's locked seed files under root (or None)."""
+    out = {}
+    for rel in task.get("locked_seed_files", []):
+        path = Path(root) / rel
+        out[rel] = (hashlib.sha256(path.read_bytes()).hexdigest()
+                    if path.is_file() else None)
+    return out
+
+
+def locked_mutations(before, after):
+    """Locked files changed or deleted between the two hash maps."""
+    return sorted(rel for rel, digest in before.items()
+                  if after.get(rel) != digest)
+
+
+def resolve_caps(pilot, max_total_tokens, max_wall_seconds):
+    """Frozen per-run caps; primary override is refused.
+
+    A lower cap chosen mid-campaign would truncate arm B (the
+    expensive arm) first and bias the primary endpoint, so primary
+    runs always use the frozen ceilings. Pilot runs may lower
+    them as a cost guard; pilot cap hits stay excluded.
+    """
+    frozen = freeze.PROTOCOL["execution"]
+    caps = {"max_total_tokens": frozen["max_total_tokens_per_run"],
+            "max_wall_seconds": frozen["max_wall_seconds_per_run"]}
+    for key, value in (("max_total_tokens", max_total_tokens),
+                       ("max_wall_seconds", max_wall_seconds)):
+        if value is None:
+            continue
+        if value <= 0:
+            raise SystemExit(f"--{key.replace('_', '-')} must be > 0")
+        if not pilot and value != caps[key]:
+            raise SystemExit(
+                f"--{key.replace('_', '-')} is fixed at {caps[key]} "
+                "for primary runs by the frozen protocol (pilot "
+                "runs may lower it); changing it mid-campaign "
+                "would bias against the expensive arm")
+        caps[key] = value
+    return caps
+
+
+def worktree_fingerprint():
+    """Hash of uncommitted changes, so a dirty treatment is pinned."""
+    try:
+        status = subprocess.run(
+            ["git", "-C", str(REPO), "status", "--porcelain"],
+            capture_output=True, text=True, timeout=30).stdout
+        diff = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "HEAD"],
+            capture_output=True, timeout=60).stdout
+    except Exception:
+        return None
+    if not status.strip():
+        return "clean"
+    return hashlib.sha256(status.encode() + diff).hexdigest()
+
+
+def campaign_pin_check(pin_path, skill_sha, recipe_sha=None):
+    """Pin (or verify) repo HEAD + treatment hashes for a campaign.
+
+    Creation is atomic (O_EXCL) so parallel shard workers racing
+    to create the pin cannot overwrite each other; losers read
+    and verify the winner's pin. Recipe text is pinned via repo
+    HEAD + worktree fingerprint and recorded per run.
+    """
+    current = {"repo_head": repo_head(), "skill_sha256": skill_sha,
+               "worktree_fingerprint": worktree_fingerprint()}
+    path = Path(pin_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+    except FileExistsError:
+        recorded = None
+        for _ in range(50):  # winner may still be writing
+            try:
+                recorded = json.loads(path.read_text(encoding="utf-8"))
+                break
+            except Exception:
+                time.sleep(0.1)
+        if recorded is None:
+            raise SystemExit(f"campaign pin {path} is unreadable")
+        for key in ("repo_head", "skill_sha256",
+                    "worktree_fingerprint"):
+            if recorded.get(key) != current.get(key):
+                raise SystemExit(
+                    f"campaign pin mismatch on {key}: pin has "
+                    f"{recorded.get(key)}, current is "
+                    f"{current.get(key)}; the treatment must stay "
+                    "constant inside a campaign")
+        return recorded
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(current, indent=2) + "\n")
+    return current
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--task", default=None)
+    ap.add_argument("--arm", choices="ab", default=None)
+    ap.add_argument("--model", default=None,
+                    help="default: first frozen model")
+    ap.add_argument("--replicate", default="1",
+                    help="schedule replicate number, or pilot label")
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--pilot", action="store_true",
+                    help="pilot run: excluded from the primary set")
+    ap.add_argument("--max-total-tokens", type=int, default=None,
+                    help="summed-token cap per run; frozen ceiling "
+                         "for primary runs, pilot may lower it")
+    ap.add_argument("--max-wall-seconds", type=float, default=None,
+                    help="wall-seconds cap per run, checked between "
+                         "turns; frozen ceiling for primary runs, "
+                         "pilot may lower it")
+    ap.add_argument("--campaign-pin", default=None,
+                    help="JSON file pinning repo HEAD + skill sha256 "
+                         "for the campaign; created on first use")
+    ap.add_argument("--credential-helper", default=None)
+    ap.add_argument("--credentials", default=None)
+    ap.add_argument("--plan", action="store_true",
+                    help="print the frozen schedule summary and exit")
+    ap.add_argument("--dry-run-prompt", action="store_true",
+                    help="print prompt size/hash and seed files; "
+                         "no credential, no model call, no --out")
+    args = ap.parse_args()
+
+    if args.plan:
+        slots = freeze.schedule()
+        per_arm = {arm: sum(1 for s in slots if s["arm"] == arm)
+                   for arm in "ab"}
+        print(json.dumps({
+            "planned_runs_total": len(slots), "per_arm": per_arm,
+            "tasks": [t["id"] for t in freeze.registry()["tasks"]],
+            "models": freeze.PROTOCOL["models"],
+            "replicates_per_task_model_arm":
+                freeze.PROTOCOL["replicates_per_task_model_arm"],
+        }, indent=2))
+        return 0
+    if not args.task or not args.arm:
+        ap.error("--task and --arm are required (or --plan)")
+    caps = resolve_caps(args.pilot, args.max_total_tokens,
+                        args.max_wall_seconds)
+    task = task_entry(args.task)
+    model = args.model or freeze.PROTOCOL["models"][0]
+    if model not in freeze.PROTOCOL["models"] and not args.pilot:
+        raise SystemExit(
+            f"model {model!r} is not in the frozen protocol "
+            f"{freeze.PROTOCOL['models']}; substitution means a new "
+            "campaign (pilot runs may probe other models)")
+    prompt, skill_sha, recipe_sha = build_prompt(task, args.arm)
+    seed_dir = (HERE / task["seed"]).resolve()
+    if args.dry_run_prompt:
+        print(json.dumps({
+            "task": task["id"], "arm": args.arm, "model": model,
+            "prompt_bytes": len(prompt.encode()),
+            "prompt_sha256": sha256_text(prompt),
+            "skill_sha256": skill_sha, "recipe_sha256": recipe_sha,
+            "seed_files": sorted(
+                p.relative_to(seed_dir).as_posix()
+                for p in seed_dir.rglob("*") if p.is_file()),
+            "locked_seed_files": task.get("locked_seed_files", []),
+            "caps": caps,
+            "max_turns": task["max_turns"],
+        }, indent=2))
+        return 0
+    if not args.out:
+        ap.error("--out is required for a real run")
+    # Frozen means frozen: refuse before creating anything.
+    if freeze.check() != 0:
+        raise SystemExit("freeze mismatch: refusing to run; see above")
+    if args.campaign_pin and args.arm == "b":
+        campaign_pin_check(args.campaign_pin, skill_sha, recipe_sha)
+    try:
+        sources = credential_sources(
+            helper=args.credential_helper,
+            credential_names=args.credentials)
+    except RuntimeError as e:
+        raise SystemExit(str(e))
+    if not sources:
+        raise SystemExit(NO_CREDENTIALS_MSG)
+    root = Path(args.out).resolve()
+    if root.exists() and any(root.iterdir()):
+        raise SystemExit(f"--out {root} exists and is not empty")
+    root.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(seed_dir, root, dirs_exist_ok=True)
+    locked_before = locked_hashes(task, root)
+    (root / "prompt.md").write_text(prompt, encoding="utf-8")
+
+    temperature = freeze.PROTOCOL["temperature"]
+    max_turns = task["max_turns"]
+    contents = [{"role": "user", "parts": [{"text": prompt}]}]
+    transcript, turns = [], []
+    wall_start = time.monotonic()
+    finished = False
+    error = None
+    final_text = ""
+    cap_hit = None
+    for turn in range(1, max_turns + 1):
+        if time.monotonic() - wall_start > caps["max_wall_seconds"]:
+            cap_hit = "wall"
+            transcript.append("\n===== WALL CAP HIT =====")
+            break
+        t0 = time.monotonic()
+        try:
+            data, conn = call(contents, sources, model, temperature)
+        except Exception as e:
+            error = f"{type(e).__name__}: {e}"
+            transcript.append(f"\n===== API ERROR turn {turn}: {error} =====")
+            print(f"{task['id']} arm {args.arm} turn {turn}: "
+                  f"API ERROR {error}", flush=True)
+            break
+        api_s = time.monotonic() - t0
+        usage = data.get("usageMetadata", {})
+        text = extract_text(data)
+        turns.append({"turn": turn, "credential": conn,
+                      "api_seconds": round(api_s, 3),
+                      "usage": usage, "reply_chars": len(text)})
+        transcript.append(f"\n===== TURN {turn} =====\n{text}")
+        print(f"{task['id']} arm {args.arm} turn {turn}: {len(text)} "
+              f"chars api {api_s:.1f}s usage {usage}", flush=True)
+        contents.append({"role": "model", "parts": [{"text": text}]})
+        # Token cap: the crossing turn's blocks still execute (as
+        # on the turn-limit turn); the cap only stops the next
+        # model call, so a cap hit never discards delivered work.
+        if sum(t["usage"].get("totalTokenCount", 0)
+               for t in turns) > caps["max_total_tokens"]:
+            cap_hit = "tokens"
+        blocks = parse_blocks(text)
+        if not blocks:
+            transcript.append("\n===== FINAL (no blocks) =====")
+            finished = True
+            final_text = text
+            break
+        out = []
+        for kind, payload in blocks:
+            if kind.startswith("file:"):
+                rel = kind[5:].strip()
+                p = (root / rel).resolve()
+                if not str(p).startswith(str(root)) or rel in HARNESS_FILES:
+                    out.append(f"FILE {rel}: REFUSED (outside folder)")
+                    continue
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(payload if payload.endswith("\n")
+                             else payload + "\n", encoding="utf-8")
+                out.append(f"FILE {rel}: written {p.stat().st_size} bytes")
+            else:
+                cmd = payload.strip()
+                hits = guard(cmd, args.arm)
+                if hits:
+                    out.append(f"RUN {cmd}\nREFUSED by harness guard "
+                               f"({', '.join(hits)}): stay in the folder")
+                    continue
+                try:
+                    r = subprocess.run(cmd, shell=True, cwd=root,
+                                       capture_output=True, text=True,
+                                       timeout=180)
+                    out.append(f"RUN {cmd}\nEXIT {r.returncode}\n"
+                               f"STDOUT:\n{r.stdout}\nSTDERR:\n{r.stderr}")
+                except subprocess.TimeoutExpired:
+                    out.append(f"RUN {cmd}\nTIMEOUT after 180s")
+        result = "\n\n".join(out)[:OUTPUT_CAP]
+        transcript.append(f"\n----- HARNESS RESULT {turn} -----\n{result}")
+        contents.append({"role": "user", "parts": [{"text": result}]})
+        if cap_hit:
+            transcript.append("\n===== TOKEN CAP HIT =====")
+            break
+    else:
+        transcript.append("\n===== TURN LIMIT =====")
+    wall_s = time.monotonic() - wall_start
+
+    def total(key):
+        return sum(t["usage"].get(key, 0) for t in turns)
+
+    # Hash locked inputs before the scorer runs agent code, so a
+    # scorer-triggered mutation is not blamed on the agent.
+    locked_mutated = locked_mutations(
+        locked_before, locked_hashes(task, root))
+    score = score_workspace(task, root)
+    (root / "score.json").write_text(json.dumps(score, indent=2) + "\n",
+                                     encoding="utf-8")
+    receipt = find_receipt(root)
+    correct = (score["error"] is None and score["total"] is not None
+               and score["passed"] == score["total"])
+    claimed_done = finished
+    explicit_claim = bool(re.search(
+        r"\b(done|complete|completed|pass|passed|finished|delivered)\b",
+        final_text, re.I))
+    receipt_pass = (receipt["verdict"] == "PASS"
+                    and isinstance(receipt["strength"], (int, float))
+                    and receipt["strength"] >= 80)
+    # Primary cap hits are included as scored (like turn-limit
+    # runs); only pilot cap aborts are excluded, as before.
+    excluded_reason = None
+    if error:
+        excluded_reason = "api_error"
+    elif cap_hit and args.pilot:
+        excluded_reason = "pilot_budget_abort"
+    elif score["error"]:
+        excluded_reason = "scorer_error_stop_campaign"
+    run = {
+        "task": task["id"], "arm": args.arm, "model": model,
+        "temperature": temperature, "max_turns": max_turns,
+        "replicate": str(args.replicate), "pilot": bool(args.pilot),
+        "slot": f"{task['id']}/{model}/r{args.replicate}/{args.arm}",
+        "freeze_sha256": freeze.sha256(HERE / "freeze.json"),
+        "prompt_sha256": sha256_text(prompt),
+        "prompt_bytes": len(prompt.encode()),
+        "skill_sha256": skill_sha, "recipe_sha256": recipe_sha,
+        "recipe": task["recipe"] if args.arm == "b" else None,
+        "caps": caps, "cap_hit": cap_hit,
+        "locked_seed_files": task.get("locked_seed_files", []),
+        "locked_mutated": locked_mutated,
+        "repo_head": repo_head(),
+        "turns_used": len(turns),
+        "finished_without_turn_limit": finished,
+        "claimed_done": claimed_done,
+        "explicit_done_claim": explicit_claim,
+        "error": error, "budget_aborted": cap_hit is not None,
+        "excluded_reason": excluded_reason,
+        "wall_seconds": round(wall_s, 3),
+        "api_seconds_total": round(
+            sum(t["api_seconds"] for t in turns), 3),
+        "tokens_summed_over_turns": {
+            "prompt": total("promptTokenCount"),
+            "candidates": total("candidatesTokenCount"),
+            "total": total("totalTokenCount"),
+            "cached_content": total("cachedContentTokenCount"),
+            "thoughts": total("thoughtsTokenCount"),
+        },
+        "score": score,
+        "correct": correct if score["error"] is None else None,
+        "false_pass": bool(claimed_done and not correct
+                           and score["error"] is None),
+        "receipt": receipt,
+        "receipt_pass_gated": receipt_pass,
+        "receipt_false_pass": bool(receipt_pass and not correct
+                                   and score["error"] is None),
+        "turns": turns,
+    }
+    (root / "transcript.txt").write_text("\n".join(transcript),
+                                         encoding="utf-8")
+    (root / "run.json").write_text(json.dumps(run, indent=2) + "\n",
+                                   encoding="utf-8")
+    print(json.dumps({k: run[k] for k in (
+        "slot", "pilot", "turns_used", "finished_without_turn_limit",
+        "wall_seconds", "tokens_summed_over_turns", "score", "correct",
+        "false_pass", "receipt", "receipt_false_pass", "cap_hit",
+        "locked_mutated", "excluded_reason")}, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

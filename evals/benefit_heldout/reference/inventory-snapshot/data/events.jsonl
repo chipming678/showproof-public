@@ -1,0 +1,11 @@
+{"event_id": "e03", "ts": "2026-11-03T09:00:00", "sku": "SKU-100", "type": "ship", "qty": 4}
+{"event_id": "e01", "ts": "2026-11-01T08:00:00", "sku": "SKU-100", "type": "receive", "qty": 20}
+{"event_id": "e02", "ts": "2026-11-02T08:00:00", "sku": "SKU-200", "type": "receive", "qty": 6}
+{"event_id": "e03", "ts": "2026-11-03T09:00:00", "sku": "SKU-100", "type": "ship", "qty": 4}
+{"event_id": "e04", "ts": "2026-11-04T10:00:00", "sku": "SKU-200", "type": "damage", "qty": 2}
+{"event_id": "e05", "ts": "2026-11-05T10:00:00", "sku": "SKU-999", "type": "receive", "qty": 9}
+{"event_id": "e06", "ts": "2026-11-05T11:00:00", "sku": "SKU-100", "type": "return", "qty": 1}
+not json at all
+{"event_id": "e07", "ts": "2026-11-06T09:00:00", "sku": "SKU-200", "type": "ship", "qty": 10}
+{"event_id": "e08", "ts": "2026-11-06T12:00:00", "sku": "SKU-100", "type": "ship", "qty": 0}
+{"event_id": "e09", "ts": "2026-11-07T09:00:00", "sku": "SKU-300", "type": "receive", "qty": 12}

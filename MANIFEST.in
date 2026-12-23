@@ -8,7 +8,7 @@ recursive-include skills *
 recursive-include examples *.json *.yaml *.yml *.md *.py *.html *.srt *.sh *.txt *.csv *.jsonl *.png *.jpg *.mp4 *.svg
 recursive-include .claude-plugin *.json
 recursive-include docs *.md
-recursive-include evals *.py *.md *.json *.csv *.txt
+recursive-include evals *.py *.md *.json *.csv *.txt *.jsonl *.html
 # README.md ships in the sdist and its first lines embed
 # assets/banner.png + assets/icon.png; without them the
 # extracted sdist's README opens with two broken images.
