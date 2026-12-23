@@ -65,6 +65,11 @@ def project(tmp_path):
     (proj / "intervals.py").write_text("def f():\n    return 1\n")
     outside = tmp_path / "outside"
     outside.mkdir()
+    # Normalize modes: a setgid tmp parent (shared workspace)
+    # would otherwise make exact mode-restore assertions test
+    # the kernel's setgid-stripping on chmod, not the lock.
+    for d in (proj, proj / "data", proj / "tests", outside):
+        os.chmod(d, 0o755)
     yield proj, outside
     # Restore modes so tmp cleanup works for non-root runners.
     for dirpath, dirnames, filenames in os.walk(tmp_path):
@@ -261,6 +266,27 @@ def test_unlock_restores_modes_and_reports_tamper(project):
                            environ={})
     assert not result["passed"]
     assert _mode(proj / "data" / "orders.csv") & 0o200
+
+
+def test_lock_warns_when_chmod_strips_special_bits(tmp_path):
+    # A setgid project dir (shared workspace) whose group is not
+    # the caller's: the kernel strips setgid on the lock chmod
+    # and --unlock cannot restore it. The lock must say so.
+    proj = tmp_path / "proj"
+    (proj / "data").mkdir(parents=True)
+    (proj / "data" / "orders.csv").write_text(SEED)
+    if not _mode(proj / "data") & 0o2000:
+        pytest.skip("tmp parent is not setgid here")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    locked = lock_inputs(
+        ["data/orders.csv"], base_dir=str(proj),
+        manifest_path=str(outside / "lock.json"), read_only=True)
+    stripped = not _mode(proj / "data") & 0o2000
+    warned = any("special mode bits" in w
+                 for w in locked["warnings"])
+    assert warned == stripped
+    assert _verify(proj, locked)["passed"]
 
 
 def test_failed_lock_leaves_modes_untouched(project):
@@ -523,9 +549,12 @@ def test_benefit_harness_tamper_stops_and_fails_run(tmp_path,
 
     def fake_call(contents, sources, model, temperature):
         calls.append(1)
-        return ({"candidates": [{"content": {"parts": [
-            {"text": replies[len(calls) - 1]}]}}],
-            "usageMetadata": {"totalTokenCount": 10}}, "fake")
+        return ({"candidates": [{
+            "content": {"parts": [
+                {"text": replies[len(calls) - 1]}]},
+            "finishReason": "STOP"}],
+            "usageMetadata": {"totalTokenCount": 10}},
+            "fake", [])
 
     monkeypatch.setattr(harness, "call", fake_call)
     out = tmp_path / "run"

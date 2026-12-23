@@ -499,16 +499,31 @@ def _apply_read_only(base_dir: str, rels) -> dict:
         # Files first, then directories deepest first, so a
         # read-only parent never blocks chmodding its children
         # on platforms that check directory write for chmod.
-        targets = [(os.path.join(base_dir, *rel.split("/")),
+        targets = [(rel, os.path.join(base_dir, *rel.split("/")),
                     state["file_modes"][rel]) for rel in rels]
         targets += [
-            (os.path.join(base_dir, *d["path"].split("/")),
+            (d["path"],
+             os.path.join(base_dir, *d["path"].split("/")),
              d["mode"])
             for d in sorted(state["locked_dirs"],
                             key=lambda d: -d["path"].count("/"))]
-        for path, original in targets:
-            os.chmod(path, original & ~0o222)
+        for rel, path, original in targets:
+            intended = original & ~0o222
+            os.chmod(path, intended)
             changed.append((path, original))
+            actual = stat.S_IMODE(os.lstat(path).st_mode)
+            if actual & 0o7000 != intended & 0o7000:
+                # The kernel strips setuid/setgid on chmod when
+                # the file's group is not one of the caller's
+                # (shared setgid project dirs): the lock still
+                # holds, but --unlock cannot restore bits the
+                # kernel would not let us set. Say so now, not
+                # after the group inheritance is gone.
+                state["warnings"].append(
+                    f"{rel}: chmod could not preserve special "
+                    f"mode bits ({intended:04o} -> {actual:04o}); "
+                    f"--unlock will restore permissions but not "
+                    f"the stripped setuid/setgid/sticky bits")
     except BaseException:
         for path, original in reversed(changed):
             try:

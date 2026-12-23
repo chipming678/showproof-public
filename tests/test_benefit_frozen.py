@@ -427,11 +427,15 @@ def test_locked_inputs_in_b_prompt_via_skill_not_scorer_peek(tmp_path):
         prompt_a, _, _ = harness.build_prompt(task, "a")
         prompt_b, _, _ = harness.build_prompt(task, "b")
         # B carries the rule via the skill text; A never sees it.
-        assert "Locked inputs (seed, visible tests)" in prompt_b
-        assert "never overwrite/edit/delete" in prompt_b
-        assert "never invented" in prompt_b
-        assert "Only a named deliverable is editable" in prompt_b
-        assert "Locked inputs" not in prompt_a
+        # (skill-cut wording: same rule, plainer sentences)
+        flat_b = " ".join(prompt_b.split())
+        assert "Lock the inputs" in flat_b
+        assert "Inputs a command reads are read-only" in flat_b
+        assert "never edit, delete, or create seed files" in flat_b
+        assert "Pin inputs and test files" in flat_b
+        assert "never invent them" in flat_b
+        assert "Only a named deliverable is editable" in flat_b
+        assert "Lock the inputs" not in prompt_a
         # Neither prompt reveals scorer/reference paths.
         for prompt in (prompt_a, prompt_b):
             assert "scorer.py" not in prompt
