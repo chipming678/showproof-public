@@ -134,27 +134,118 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("redirect refused")
 
 
-def call(contents, sources, model, temperature):
+# Transient API failures are retried in-call with backoff instead
+# of burning one of the slot's few attempts: the 2026-12-22 v2
+# campaign lost 22/96 slots to 429/503/timeout attempts that
+# reran immediately into the same quota/outage window. Delays
+# (seconds) between rounds; each round tries every credential.
+# Retry-After is honoured up to the cap. Non-transient HTTP
+# errors (400/401/403/404: bad model name, bad key) raise at
+# once so a setup error surfaces instead of retrying blindly.
+RETRY_DELAYS = (5, 15, 45, 120)
+RETRY_AFTER_CAP = 300
+TRANSIENT_HTTP = (429, 500, 502, 503, 504)
+
+
+class ApiReplyError(RuntimeError):
+    """Empty/abnormal model reply: an API error, never a final."""
+
+
+def _retry_after_seconds(error):
+    headers = getattr(error, "headers", None) or getattr(
+        error, "hdrs", None)
+    if headers is None:
+        return None
+    try:
+        value = headers.get("Retry-After")
+    except Exception:
+        return None
+    try:
+        return min(max(float(value), 0), RETRY_AFTER_CAP)
+    except (TypeError, ValueError):
+        return None
+
+
+def _open(req, timeout=240):
+    return urllib.request.build_opener(NoRedirect()).open(
+        req, timeout=timeout)
+
+
+def call(contents, sources, model, temperature, opener=None,
+         sleep=time.sleep, delays=RETRY_DELAYS):
+    """One model turn, with credential failover + backoff.
+
+    Returns (data, credential_label, attempts) where attempts is
+    the recorded log of transient failures retried along the way
+    (empty on a clean first try). Raises the last transient
+    error after all rounds, ApiReplyError for a persistently
+    empty/abnormal reply, and non-transient HTTP errors at once.
+    """
     if not sources:
         raise RuntimeError(NO_CREDENTIALS_MSG)
+    opener = opener or _open
     url = f"https://{API_HOST}/v1beta/models/{model}:generateContent"
     body = {"contents": contents,
             "generationConfig": {"temperature": temperature}}
-    for source in sources:
-        req = urllib.request.Request(
-            url, data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        apply_credential(req, source)
-        try:
-            with urllib.request.build_opener(NoRedirect()).open(
-                    req, timeout=240) as r:
-                return read_response(r, source), source.label
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                print(f"429 {source.label}, failover", file=sys.stderr)
+    attempts = []
+    last_error = None
+    hinted_wait = None
+    for round_no in range(len(delays) + 1):
+        if round_no:
+            wait = delays[round_no - 1]
+            if hinted_wait is not None:
+                wait = max(wait, hinted_wait)
+            hinted_wait = None
+            print(f"retry round {round_no} after {wait:g}s "
+                  f"({last_error})", file=sys.stderr)
+            sleep(wait)
+        for source in sources:
+            req = urllib.request.Request(
+                url, data=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST")
+            apply_credential(req, source)
+            try:
+                with opener(req, timeout=240) as r:
+                    data = read_response(r, source)
+            except urllib.error.HTTPError as e:
+                if e.code not in TRANSIENT_HTTP:
+                    raise
+                last_error = e
+                hint = _retry_after_seconds(e)
+                if hint is not None:
+                    hinted_wait = max(hinted_wait or 0, hint)
+                attempts.append({
+                    "round": round_no, "credential": source.label,
+                    "error": f"HTTP {e.code}"})
+                print(f"{e.code} {source.label}, failover/backoff",
+                      file=sys.stderr)
                 continue
-            raise
-    raise RuntimeError("all credentials returned 429")
+            except (TimeoutError, urllib.error.URLError,
+                    ConnectionError) as e:
+                last_error = e
+                attempts.append({
+                    "round": round_no, "credential": source.label,
+                    "error": f"{type(e).__name__}: {e}"})
+                print(f"{type(e).__name__} {source.label}, "
+                      "failover/backoff", file=sys.stderr)
+                continue
+            problem = reply_problem(data)
+            if problem is None:
+                return data, source.label, attempts
+            # Empty/abnormal reply (2026-12-22: all 31 primary
+            # gemini-3.5-flash runs returned ~zero candidate
+            # tokens and were scored as finished final answers).
+            # Retry like a transient error; never deliver it as
+            # the agent's final answer.
+            last_error = ApiReplyError(problem)
+            attempts.append({
+                "round": round_no, "credential": source.label,
+                "error": problem,
+                "diagnostics": response_diagnostics(data)})
+            print(f"abnormal reply {source.label}: {problem}; "
+                  "failover/backoff", file=sys.stderr)
+    raise last_error
 
 
 def extract_text(data):
@@ -163,6 +254,49 @@ def extract_text(data):
     content = candidates[0].get("content") or {}
     return "".join(part.get("text", "")
                    for part in content.get("parts") or [])
+
+
+def response_diagnostics(data):
+    """Safe structural facts about a reply, for run.json.
+
+    The v2 harness recorded none of this, so when a model
+    returned empty candidates for a whole campaign there was no
+    finishReason/promptFeedback on disk to diagnose from.
+    """
+    candidates = data.get("candidates") or []
+    first = candidates[0] if candidates else {}
+    parts = (first.get("content") or {}).get("parts") or []
+    feedback = data.get("promptFeedback") or {}
+    return {
+        "candidate_count": len(candidates),
+        "finish_reason": first.get("finishReason"),
+        "finish_message": first.get("finishMessage"),
+        "part_kinds": sorted({k for part in parts for k in part}),
+        "prompt_block_reason": feedback.get("blockReason"),
+    }
+
+
+def reply_problem(data):
+    """Why this reply is an API error, or None if it is usable.
+
+    A usable reply is non-empty text from a candidate that
+    stopped normally. Empty/whitespace text, no candidate, a
+    prompt block, or a non-STOP finish (MAX_TOKENS, SAFETY,
+    RECITATION, ...) is not the agent delivering a final
+    answer, however the run later scores; classifying it as
+    one manufactures false-passes and poisons the arm.
+    """
+    diag = response_diagnostics(data)
+    if diag["prompt_block_reason"]:
+        return f"prompt blocked: {diag['prompt_block_reason']}"
+    if not diag["candidate_count"]:
+        return "no candidates in reply"
+    reason = diag["finish_reason"]
+    if reason not in (None, "STOP"):
+        return f"finishReason={reason}"
+    if not extract_text(data).strip():
+        return "empty reply text"
+    return None
 
 
 HDR = re.compile(r"^`{3,}(file:[^\n]+|run)\s*$", re.M)
@@ -441,7 +575,8 @@ def main():
             break
         t0 = time.monotonic()
         try:
-            data, conn = call(contents, sources, model, temperature)
+            data, conn, api_attempts = call(
+                contents, sources, model, temperature)
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
             transcript.append(f"\n===== API ERROR turn {turn}: {error} =====")
@@ -453,7 +588,9 @@ def main():
         text = extract_text(data)
         turns.append({"turn": turn, "credential": conn,
                       "api_seconds": round(api_s, 3),
-                      "usage": usage, "reply_chars": len(text)})
+                      "usage": usage, "reply_chars": len(text),
+                      "api_attempts": api_attempts,
+                      "diagnostics": response_diagnostics(data)})
         transcript.append(f"\n===== TURN {turn} =====\n{text}")
         print(f"{task['id']} arm {args.arm} turn {turn}: {len(text)} "
               f"chars api {api_s:.1f}s usage {usage}", flush=True)
@@ -551,6 +688,8 @@ def main():
         "locked_mutated": locked_mutated,
         "repo_head": repo_head(),
         "turns_used": len(turns),
+        "api_retries": sum(len(t.get("api_attempts", []))
+                           for t in turns),
         "finished_without_turn_limit": finished,
         "claimed_done": claimed_done,
         "explicit_done_claim": explicit_claim,

@@ -271,6 +271,14 @@ cap/stateful/git traps, not impossibility.
 
 ## Benefit-frozen campaign (2026-12-22) — benefit not demonstrated
 
+> **Correction (2026-12-23):** all 31 completed
+> `gemini-3.5-flash` runs in this campaign returned empty
+> one-turn replies that the harness scored as final answers
+> (0 correct both arms; 10 of 29 pairs empty-vs-empty). The
+> pooled numbers below are not a two-model comparison; see
+> the correction in
+> [benefit-results-2026-12-22.md](benefit-results-2026-12-22.md).
+
 The pre-registered follow-up to the runs above: 4 frozen tasks
 (messy-reconcile, backup, code-fix, document) × 2 models
 (`gemini-3.1-flash-lite`, `gemini-3.5-flash`) × 6 replicates ×

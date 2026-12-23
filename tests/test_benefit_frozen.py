@@ -331,10 +331,12 @@ def test_run_slot_resumes_excluded_then_done_and_refusal_stops(tmp_path):
              "excluded_reason": excluded}))
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    result = campaign.run_slot(tmp_path, slot, 3, runner=fake_runner)
+    result = campaign.run_slot(tmp_path, slot, 3, runner=fake_runner,
+                      sleep=lambda s: None)
     assert result["status"] == "done" and len(calls) == 2
     # Resume: done slot makes no further model calls.
-    result = campaign.run_slot(tmp_path, slot, 3, runner=fake_runner)
+    result = campaign.run_slot(tmp_path, slot, 3, runner=fake_runner,
+                      sleep=lambda s: None)
     assert result["status"] == "done" and len(calls) == 2
     # Harness refusal (freeze mismatch) stops, no attempt consumed
     # as a rerunnable exclusion.
@@ -345,7 +347,8 @@ def test_run_slot_resumes_excluded_then_done_and_refusal_stops(tmp_path):
             cmd, 1, "", "freeze mismatch: refusing to run")
 
     result = campaign.run_slot(tmp_path, other, 3,
-                               runner=refusing_runner)
+                               runner=refusing_runner,
+                               sleep=lambda s: None)
     assert result["status"] == "stop"
     # Harness crash without run.json: excluded marker, rerun fresh.
     third = freeze.schedule()[2]
@@ -363,7 +366,8 @@ def test_run_slot_resumes_excluded_then_done_and_refusal_stops(tmp_path):
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     result = campaign.run_slot(tmp_path, third, 3,
-                               runner=crash_then_done)
+                               runner=crash_then_done,
+                               sleep=lambda s: None)
     assert result["status"] == "done" and len(crash_calls) == 2
     marker = json.loads((campaign.slot_dir(tmp_path, third)
                          / "attempt-1" / "run.json").read_text())
@@ -398,7 +402,7 @@ def test_estimate_from_pilot_medians_fallback_and_censoring():
 
 def test_caps_frozen_for_primary_pilot_may_lower():
     execution = freeze.PROTOCOL["execution"]
-    assert freeze.PROTOCOL["version"] == 2
+    assert freeze.PROTOCOL["version"] == 3
     assert execution["max_total_tokens_per_run"] == 750000
     assert execution["max_wall_seconds_per_run"] == 1800
     assert execution["max_attempts_per_slot"] == 3
@@ -486,3 +490,184 @@ def test_campaign_pin_atomic_create_and_mismatch_refused(tmp_path):
         assert "campaign pin mismatch" in str(e)
     else:
         raise AssertionError("pin mismatch accepted")
+
+
+# --- freeze v3: empty-reply / retry regressions (2026-12-23) ---
+# v2 campaign: all 31 completed gemini-3.5-flash primary runs
+# returned empty replies scored as finished final answers, and
+# 22/96 slots exhausted 3 attempts on 429/503/timeout with no
+# backoff. These tests pin the fixes.
+
+def test_reply_problem_classifies_empty_and_abnormal():
+    empty_stop = {"candidates": [{"content": {"role": "model"},
+                                  "finishReason": "STOP"}]}
+    assert harness.reply_problem(empty_stop) == "empty reply text"
+    assert harness.reply_problem({"candidates": []}) == \
+        "no candidates in reply"
+    assert "prompt blocked" in harness.reply_problem(
+        {"promptFeedback": {"blockReason": "SAFETY"},
+         "candidates": []})
+    truncated = {"candidates": [{
+        "content": {"parts": [{"text": "partial"}]},
+        "finishReason": "MAX_TOKENS"}]}
+    assert harness.reply_problem(truncated) == \
+        "finishReason=MAX_TOKENS"
+    ok = {"candidates": [{"content": {"parts": [{"text": "done"}]},
+                          "finishReason": "STOP"}]}
+    assert harness.reply_problem(ok) is None
+    diag = harness.response_diagnostics(empty_stop)
+    assert diag["finish_reason"] == "STOP"
+    assert diag["candidate_count"] == 1
+
+
+class _FakeSource:
+    kind = "api_key"
+    module = None
+
+    def __init__(self, label):
+        self.label = label
+        self.value = "test-key"
+
+
+class _FakeResponse:
+    def __init__(self, payload):
+        self._body = json.dumps(payload).encode()
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _ok_payload(text="done"):
+    return {"candidates": [{"content": {"parts": [{"text": text}]},
+                            "finishReason": "STOP"}],
+            "usageMetadata": {"totalTokenCount": 1}}
+
+
+def _http_error(code, retry_after=None):
+    import email.message
+    import urllib.error
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = str(retry_after)
+    return urllib.error.HTTPError(
+        "https://example.invalid", code, "err", headers, None)
+
+
+def test_call_retries_transient_and_empty_with_backoff():
+    import urllib.error  # noqa: F401  (parity with harness)
+    outcomes = [_http_error(503),
+                _FakeResponse({"candidates": [{
+                    "content": {"role": "model"},
+                    "finishReason": "STOP"}]}),
+                _FakeResponse(_ok_payload())]
+    sleeps = []
+
+    def opener(req, timeout=None):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    data, label, attempts = harness.call(
+        [], [_FakeSource("env:A")], "gemini-3.5-flash", 0.2,
+        opener=opener, sleep=sleeps.append, delays=(5, 15, 45))
+    assert harness.extract_text(data) == "done"
+    assert label == "env:A"
+    assert [a["error"] for a in attempts] == [
+        "HTTP 503", "empty reply text"]
+    assert attempts[1]["diagnostics"]["finish_reason"] == "STOP"
+    assert sleeps == [5, 15]
+
+
+def test_call_429_failover_then_backoff_honours_retry_after():
+    outcomes = [_http_error(429, retry_after=90),
+                _http_error(429),
+                _FakeResponse(_ok_payload())]
+    sleeps = []
+
+    def opener(req, timeout=None):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    data, label, attempts = harness.call(
+        [], [_FakeSource("env:A"), _FakeSource("env:B")],
+        "gemini-3.5-flash", 0.2, opener=opener,
+        sleep=sleeps.append, delays=(5, 15))
+    assert label == "env:A"  # second round starts over
+    assert len(attempts) == 2
+    assert sleeps == [90]  # Retry-After beats the 5s floor
+
+
+def test_call_nontransient_and_persistent_empty_raise():
+    def opener_404(req, timeout=None):
+        raise _http_error(404)
+
+    try:
+        harness.call([], [_FakeSource("env:A")], "no-such-model",
+                     0.2, opener=opener_404,
+                     sleep=lambda s: (_ for _ in ()).throw(
+                         AssertionError("slept on 404")),
+                     delays=(5, 15))
+    except Exception as e:
+        assert getattr(e, "code", None) == 404
+    else:
+        raise AssertionError("404 accepted")
+
+    def opener_empty(req, timeout=None):
+        return _FakeResponse({"candidates": [{
+            "content": {"role": "model"}, "finishReason": "STOP"}]})
+
+    try:
+        harness.call([], [_FakeSource("env:A")],
+                     "gemini-3.5-flash", 0.2, opener=opener_empty,
+                     sleep=lambda s: None, delays=(0, 0))
+    except harness.ApiReplyError as e:
+        assert "empty reply" in str(e)
+    else:
+        raise AssertionError("persistent empty reply accepted")
+
+
+def test_run_slot_backs_off_between_attempts(tmp_path):
+    slot = freeze.schedule()[0]
+    calls, sleeps = [], []
+
+    def fake_runner(cmd, **kwargs):
+        calls.append(cmd)
+        out = Path(cmd[cmd.index("--out") + 1])
+        out.mkdir(parents=True, exist_ok=True)
+        excluded = "api_error" if len(calls) < 3 else None
+        (out / "run.json").write_text(json.dumps(
+            {"slot": slot["slot"], "pilot": False,
+             "excluded_reason": excluded}))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    result = campaign.run_slot(tmp_path, slot, 3,
+                               runner=fake_runner,
+                               sleep=sleeps.append)
+    assert result["status"] == "done" and len(calls) == 3
+    assert sleeps == list(campaign.SLOT_RETRY_DELAYS)
+
+
+def test_missing_pilot_models_gate(tmp_path):
+    slots = freeze.schedule()
+    assert campaign.missing_pilot_models(tmp_path, slots) == \
+        freeze.PROTOCOL["models"]
+    lite = [s for s in slots
+            if s["model"] == "gemini-3.1-flash-lite"][0]
+    attempt = (campaign.slot_dir(tmp_path, {**lite,
+                                           "replicate": "pilot"},
+                                 pilot=True) / "attempt-1")
+    attempt.mkdir(parents=True)
+    (attempt / "run.json").write_text(json.dumps(
+        {"model": lite["model"], "pilot": True,
+         "excluded_reason": None, "turns_used": 3}))
+    assert campaign.missing_pilot_models(tmp_path, slots) == \
+        ["gemini-3.5-flash"]

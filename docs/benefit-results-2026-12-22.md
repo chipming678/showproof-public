@@ -11,6 +11,24 @@ the treatment was pinned for the campaign (repo HEAD
 `c260796d6e07c2181d586b7cf483f3d82c54e80c`, skill sha256
 `d00463f42664b2295276d08c95b11cea82f2d680b793a0d916030b33aea351c1`).
 
+> **Correction (2026-12-23): the `gemini-3.5-flash` half of
+> this campaign is a harness artefact, not a model result.**
+> All 31 completed primary `gemini-3.5-flash` runs (15 A, 16 B)
+> stopped after exactly one turn: 30 replies were empty (zero
+> candidate tokens) and one was a 23-character malformed block,
+> so every run scored the untouched seed workspace, 0 correct
+> in both arms, and 10 of the 29 analysed pairs are
+> empty-vs-empty. The v2 harness treated an empty reply as a
+> delivered final answer instead of an API error, recorded no
+> finishReason to diagnose from, and the model was never
+> piloted (pilot was lite-only). Do not quote the pooled
+> numbers below as a two-model comparison. The lite-only pairs
+> (exploratory, not the frozen endpoint) were A 9/19 correct
+> vs B 2/19. Freeze v3 fixes the classification, adds
+> retry/backoff, and requires a pilot per model; the 22
+> missing slots (17 of them `gemini-3.5-flash`) exhausted
+> their 3 attempts on 429/503/timeout with no backoff.
+
 **Outcome: benefit not demonstrated.** Arm B was correct less
 often than arm A in the completed pairs, used far more tokens,
 and produced 7 receipts that passed at strength ≥ 80 on work the

@@ -10,8 +10,13 @@ reruns kept changing the treatment between measurements. This
 protocol exists so the next claim, in either direction, rests on
 tasks, scoring, and analysis that were frozen **before** the runs.
 
-No campaign under this protocol has been run yet. Pilot runs (see
-below) are plumbing checks and are never part of the result.
+Freeze v2 ran on 2026-12-22 (74/96 slots; see
+`docs/benefit-results-2026-12-22.md`, including its correction:
+all 31 completed `gemini-3.5-flash` primary runs returned empty
+replies that the v2 harness scored as final answers). Freeze v3
+fixes that class of failure (below); a v3 campaign starts in a
+fresh root and never resumes or pools v2 runs. Pilot runs are
+plumbing checks and are never part of the result.
 
 ## Tasks (frozen)
 
@@ -103,8 +108,25 @@ are unchanged from version 1.
 - **Exclusions:** API error, all-credentials 429, or harness crash
   before a final answer excludes the attempt; it is recorded and
   the slot reruns fresh into a new attempt dir, up to 3 attempts
-  per slot. Turn-limit and cap-hit runs are included as scored.
-  Pilot runs are excluded from the primary set by construction.
+  per slot. An empty/abnormal reply (no candidate, prompt block,
+  non-STOP finish such as MAX_TOKENS/SAFETY, or empty text) is an
+  API error, never a delivered final answer — in the v2 campaign
+  exactly that misclassification scored 31 empty
+  `gemini-3.5-flash` replies as finished runs. Turn-limit and
+  cap-hit runs are included as scored. Pilot runs are excluded
+  from the primary set by construction.
+- **Retry/backoff (v3):** transient HTTP 429/500/502/503/504,
+  timeouts, and empty/abnormal replies retry inside the call,
+  across credentials, with 5/15/45/120s backoff (Retry-After
+  honoured, capped at 300s); retries and per-turn reply
+  diagnostics (finishReason, part kinds, prompt block) are
+  recorded in `run.json`. Non-transient HTTP errors (bad model
+  name/key) raise immediately. Slot attempts back off 120s/300s
+  between tries so a slot cannot burn its 3 attempts inside one
+  quota/outage window (v2 lost 22/96 slots that way); an
+  exhausted slot resumes by rerunning `--run` with a higher
+  `--max-attempts` after the window resets, never overwriting
+  old attempts.
 - **Per-run caps (frozen, symmetric):** 750,000 tokens summed over
   turns and 1,800 wall seconds, both arms, fixed for primary runs
   (a CLI override is refused — a mid-campaign budget cut would
@@ -148,9 +170,14 @@ under `--root`: `campaign-pin.json`,
 python3 evals/benefit_frozen/campaign.py --root /tmp/benefit
 python3 evals/benefit_frozen/campaign.py --root /tmp/benefit --shard 0/4
 
-# Pilot: 8 runs (4 tasks x 2 arms, lite), excluded from primary
+# Pilot: 8 runs per model (4 tasks x 2 arms), excluded from
+# primary. Pilot EVERY model: a primary --run refuses to start
+# until each selected model has a completed pilot under --root
+# (--skip-pilot-check overrides, not recommended).
 python3 evals/benefit_frozen/campaign.py --root /tmp/benefit \
   --pilot --run --model gemini-3.1-flash-lite
+python3 evals/benefit_frozen/campaign.py --root /tmp/benefit \
+  --pilot --run --model gemini-3.5-flash
 
 # Estimate tokens/time for the remaining schedule from the pilot
 python3 evals/benefit_frozen/campaign.py --root /tmp/benefit \

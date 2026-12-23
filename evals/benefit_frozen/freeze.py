@@ -28,7 +28,20 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 PROTOCOL = {
-    "version": 2,
+    "version": 3,
+    "version_note": "v3 (2026-12-23, after the v2 campaign): "
+                    "empty/abnormal model replies are API "
+                    "errors, never final answers; transient "
+                    "429/5xx/timeout failures retry in-call "
+                    "with backoff and slot attempts back off "
+                    "between tries; a primary campaign needs "
+                    "a completed pilot per model. Tasks, "
+                    "models, endpoints and the decision rule "
+                    "are unchanged from v2. The v2 campaign "
+                    "is not resumable under v3 (its "
+                    "gemini-3.5-flash runs are empty-reply "
+                    "artefacts); a v3 campaign starts in a "
+                    "fresh root.",
     "frozen_on": "2026-12-22",
     "arms": {
         "a": "task only; no showproof mention, no skill text",
@@ -71,7 +84,10 @@ PROTOCOL = {
                      "benefit'). Cost endpoints are reported "
                      "regardless of the correctness outcome. "
                      "Per-task/per-model splits are exploratory.",
-    "exclusions": "API error / all-credentials 429 / harness crash "
+    "exclusions": "API error (including an empty/abnormal "
+                  "reply: no candidate, prompt block, "
+                  "non-STOP finish, or empty text) / "
+                  "all-credentials 429 / harness crash "
                   "before a final answer: slot excluded, recorded, "
                   "rerun fresh (max attempts per slot in execution). "
                   "Turn-limit and per-run cap-hit runs are included "
@@ -84,6 +100,22 @@ PROTOCOL = {
         "max_total_tokens_per_run": 750000,
         "max_wall_seconds_per_run": 1800,
         "max_attempts_per_slot": 3,
+        "api_retry": "transient HTTP 429/500/502/503/504, "
+                     "timeouts and empty/abnormal replies "
+                     "retry in-call across credentials with "
+                     "5/15/45/120s backoff (Retry-After "
+                     "honoured, capped 300s); non-transient "
+                     "HTTP errors raise at once; slot "
+                     "attempts back off 120s/300s between "
+                     "tries; exhausted slots resume by "
+                     "rerunning --run with a higher "
+                     "--max-attempts, attempts never "
+                     "overwritten",
+        "pilot_gate": "a primary campaign refuses to start "
+                      "until each model in the selected "
+                      "slots has a completed (non-excluded) "
+                      "pilot run under the campaign root, "
+                      "unless --skip-pilot-check is passed",
         "caps_note": "symmetric safety ceilings for both arms, "
                      "fixed for primary runs (CLI override refused; "
                      "pilot may lower them). Sized ~2-3x the worst "
