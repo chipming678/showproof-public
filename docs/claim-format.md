@@ -2835,6 +2835,15 @@ and public URLs are still fetched — see SECURITY.md.
   bundle yourself.
 - One claim per task. Keep checks fast and local where possible.
 - Never weaken a check to make it pass. Fix the work, or report FAIL.
+- Pin the test files a runner runs (`input_lock` inputs or a
+  `sha256` check per file, support files included), or strength
+  caps at 79 beside any anchor. Wrappers are judged by their
+  contents, not their names; `mvn package` and `gradle build`
+  present tests by lifecycle.
+- Prove code by behaviour, not by its text: file-`contains`/grep
+  assertions on code with no test-run/entry/URL/screenshot check
+  beside them cap at 79. Version/licence/generated-marker
+  needles and docs/config checks are exempt.
 
 ## Editor autocomplete: `$schema`
 

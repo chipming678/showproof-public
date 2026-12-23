@@ -327,7 +327,7 @@ def test_skill_recipe_fence_safe_root_reread_within_budgets():
     code_path = os.path.join(
         ROOT, "skills/showproof/recipes/code.md")
     assert os.path.getsize(core_path) == 4639
-    assert os.path.getsize(code_path) == 8170
+    assert os.path.getsize(code_path) == 8253
     core = flat("skills/showproof/SKILL.md")
     assert "exact named path" in core
     assert "Deliverable at exact task path/root" in flat("skills/showproof/recipes/code.md")

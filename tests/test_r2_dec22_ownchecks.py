@@ -215,11 +215,12 @@ def test_every_template_anchors():
     for name in TEMPLATE_NAMES:
         anchor = independent_anchor(get_template(name))
         if name in ("code", "api"):
-            # Round 13: their runner anchors only once the
-            # test files are pinned (template check names say
-            # so); unfilled/unpinned it is own-checks.
+            # Pin slot alone is not provenance: runner does
+            # not anchor until tests are locked/committed;
+            # external-source anchor still present.
             assert "runner-provenance" not in anchor["kinds"], (
                 name, anchor)
+            assert anchor["has_anchor"], (name, anchor)
             continue
         assert anchor["has_anchor"], (name, anchor)
         assert not anchor["own_tests"], name
@@ -588,6 +589,13 @@ def test_seed_pinned_and_consistent_clears_gap():
                        "sample/orders.json"]}]},
     ]
     assert provided_input_gap(claim) == []
+    # The suite's test files must also be pinned: an unpinned
+    # runner caps at 79 beside any anchor (visible tests can
+    # be deleted unseen), seed gap or not.
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "c" * 64,
+        "inputs": ["tests/test_orders.py"]}
     assert proof_strength(claim)["score"] > 79
     assert not any(m.startswith("provided-input")
                    for m in _lint_messages(claim))
@@ -768,8 +776,13 @@ def test_rerun_shape_each_leg_alone_still_caps():
     gaps = provided_input_gap(claim)
     assert len(gaps) == 1 and "payments.json" in gaps[0] \
         and "orders.csv" not in gaps[0], gaps
-    # Both legs: clears and uncaps.
+    # Both legs: clears and uncaps (test files pinned too:
+    # an unpinned runner caps at 79 beside any anchor).
     claim["checks"].append(sha_checks[1])
+    claim["input_lock"] = {
+        "manifest_env": "SHOWPROOF_INPUT_LOCK",
+        "manifest_sha256": "c" * 64,
+        "inputs": ["tests/test_reconcile.py"]}
     assert provided_input_gap(claim) == []
     assert proof_strength(claim)["score"] > 79
     assert not any(m.startswith("provided-input")

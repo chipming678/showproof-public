@@ -377,7 +377,7 @@ def test_anchors_unchanged():
         data = json.loads(open(os.path.join(
             ROOT, "examples", "demo", f"{name}.claim.json")).read())
         assert proof_strength(data)["score"] == 98, name
-    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+    anchors = {"code": 79, "video": 100, "web": 98, "api": 79,
                "document": 85, "data": 89}
     for name, anchor in anchors.items():
         blob = re.sub(r"REPLACE_ME[A-Z_]*",

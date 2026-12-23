@@ -29,6 +29,7 @@ lint/interrogate on real sample files:
 
 Run: pytest tests/test_hunt_dec19_r2.py
 """
+import hashlib
 import json
 import os
 import re
@@ -300,6 +301,10 @@ def test_filled_code_template_interrogates_clean(tmp_path):
     for check in filled["checks"]:
         if check["type"] == "git":
             check["contains_commit"] = sha
+        if check.get("sha256"):
+            check["sha256"] = hashlib.sha256(
+                (tmp_path / "tests" / "test_module.py")
+                .read_bytes()).hexdigest()
     report = interrogate_claim(_write_claim(tmp_path, filled))
     assert report["baseline"]["verdict"] == "PASS", report
     # R3 slots warn honestly (inline requirements cap 89,

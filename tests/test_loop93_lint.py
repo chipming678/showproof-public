@@ -451,7 +451,7 @@ def test_honest_anchors_exact():
     # attribution assert below proves removing it returns 89).
     # Other anchors unchanged; raw templates still cap at 49
     # (pinned in test_loop103_init), so no gaming cap moved.
-    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+    exact = {"code": 79, "video": 100, "web": 98, "api": 79,
              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         blob = re.sub(r"REPLACE_ME[A-Z_]*",
@@ -463,4 +463,11 @@ def test_honest_anchors_exact():
             stripped = json.loads(blob)
             for check in stripped["checks"]:
                 check.pop("changed_files_max", None)
+            # Lock the filled test file so the unpinned-runner
+            # cap does not mask the attribution score.
+            stripped["input_lock"] = {
+                "manifest_env": "SHOWPROOF_INPUT_LOCK",
+                "manifest_sha256": "b" * 64,
+                "inputs": ["a realistic filled value here"
+                           "/tests/test_module.py"]}
             assert proof_strength(stripped)["score"] == 89

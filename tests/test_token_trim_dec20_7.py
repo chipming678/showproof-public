@@ -41,10 +41,11 @@ def test_templates_shrank_strength_and_lint_unchanged():
     for name in TEMPLATE_NAMES:
         template = get_template(name)
         size = len((json.dumps(template, indent=2) + "\n").encode())
-        if name in ("code", "document", "data"):
+        if name in ("code", "document", "data", "api"):
             # Dec 22 r3-12: sequence slots (input_lock +
             # requirements 1:1 + consistent_values) deliberately
-            # grow these three past the pre-trim size.
+            # grow these past the pre-trim size; Dec 23 api
+            # grows for its pinned test-file check.
             assert size > TEMPLATE_BYTES_BEFORE[name], name
         else:
             assert size < TEMPLATE_BYTES_BEFORE[name], name
@@ -62,7 +63,7 @@ def test_templates_shrank_strength_and_lint_unchanged():
         for check in template["checks"]:
             if "OPT-IN" in check["name"]:
                 assert "DELETE" in check["name"], (name, check)
-    assert total == 16908  # sequence slots + pinned-test name, measured
+    assert total == 17319  # sequence slots + pinned-test name, measured
 
 
 def test_templates_keep_distinctive_needle_guidance():

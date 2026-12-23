@@ -15,6 +15,9 @@ from showproof.report import compact_summary, compact_verdict, summarize
 from showproof.strength import next_best_check, proof_strength, strength_line
 
 STRONG = {"task": "Rendered explainer short", "max_age_seconds": 3600,
+          "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                         "manifest_sha256": "b" * 64,
+                         "inputs": ["tests/test_render.py"]},
           "checks": [
               {"type": "video", "path": "out.mp4", "min_duration": 45,
                "min_width": 1080, "min_height": 1920, "has_audio": True},
@@ -22,6 +25,9 @@ STRONG = {"task": "Rendered explainer short", "max_age_seconds": 3600,
                "min_width": 1080, "min_height": 1920},
               {"type": "file", "path": "captions.srt", "min_bytes": 2000,
                "contains": "This jellyfish never dies"},
+              {"type": "file", "path": "tests/test_render.py",
+               "min_bytes": 200, "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",
+               "contains": "assert"},
               {"type": "command", "command": "python3 -m pytest -q",
                "stdout_contains": "24 passed in"}]}
 WEAK = {"task": "Rendered the video",

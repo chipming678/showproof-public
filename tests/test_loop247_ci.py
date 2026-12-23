@@ -520,7 +520,7 @@ def test_honest_anchors_exact():
     if os.path.exists(junk_path):
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
-    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+    exact = {"code": 79, "video": 100, "web": 98, "api": 79,
              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))

@@ -65,7 +65,7 @@ needs_ffmpeg = pytest.mark.skipif(
     not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
     reason="ffmpeg/ffprobe required")
 
-ANCHORS = {"code": 89, "video": 100, "web": 98, "api": 91,
+ANCHORS = {"code": 79, "video": 100, "web": 98, "api": 79,
            "document": 85, "data": 89}
 
 

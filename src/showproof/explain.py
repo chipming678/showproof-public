@@ -39,6 +39,7 @@ from .strength import (VISUAL_WORDS, _ANCHOR_FIX, _COPIED_FIX,
                        deliverable_coverage_message,
                        git_self_pin_gap,
                        independent_anchor, inline_self_carrying,
+                       source_text_gap,
                        provided_input_gap,
                        non_web_url,
                        proof_strength, redact_secrets,
@@ -3766,25 +3767,35 @@ def lint_claim(claim, strength=None) -> list:
                     "self-created sample proves the sample says "
                     "what was written, not that it matches the "
                     "provided data.")
-        if not anchor["has_anchor"]:
-            if anchor.get("unpinned_runner"):
-                _warn(warnings, "warn", "claim",
-                      "test-runner anchor unpinned: "
-                      + ", ".join(
-                          anchor["unpinned_test_files"][:4])
-                      + " not pinned, so green over "
-                        "rewriteable tests is own-checks and "
-                        "strength caps at 79. To fix, "
-                      + _RUNNER_PIN_FIX + ".")
-            else:
-                _warn(warnings, "warn", "claim",
-                      "no independent anchor: every expected "
-                      "value can be copied from the deliverable "
-                      "itself (needles/equals/stdout read off "
-                      "the work), so this proves the checks "
-                      "pass, not that the values are right, "
-                      "and strength caps at 79. To fix, "
-                      + _ANCHOR_FIX + ".")
+        source_gap = source_text_gap(claim, checks)
+        if source_gap:
+            _warn(warnings, "warn", "claim",
+                  "source-text assertions without a behaviour "
+                  "check: " + ", ".join(source_gap[:4])
+                  + " prove the code by its text, not its "
+                    "behaviour, and strength caps at 79. Add "
+                    "a test-run or entry-point check, or drop "
+                    "the source-text check.")
+        if anchor.get("unpinned_runner"):
+            # Caps even beside a real anchor: that route cannot
+            # prove the presented tests were not edited.
+            _warn(warnings, "warn", "claim",
+                  "test-runner anchor unpinned: "
+                  + ", ".join(
+                      anchor["unpinned_test_files"][:4])
+                  + " not pinned, so green over "
+                    "rewriteable tests is own-checks and "
+                    "strength caps at 79. To fix, "
+                  + _RUNNER_PIN_FIX + ".")
+        elif not anchor["has_anchor"]:
+            _warn(warnings, "warn", "claim",
+                  "no independent anchor: every expected "
+                  "value can be copied from the deliverable "
+                  "itself (needles/equals/stdout read off "
+                  "the work), so this proves the checks "
+                  "pass, not that the values are right, "
+                  "and strength caps at 79. To fix, "
+                  + _ANCHOR_FIX + ".")
         elif anchor["own_tests"]:
             _warn(warnings, "warn", "claim",
                   "tests written and claimed in the same task "

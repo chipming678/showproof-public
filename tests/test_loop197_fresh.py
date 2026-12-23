@@ -291,7 +291,7 @@ def test_anchors_unchanged():
         "claim.json")
     if os.path.exists(junk_path):  # local-only scrap, absent in clones
         assert proof_strength(load_claim(junk_path))["score"] == 74
-    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+    exact = {"code": 79, "video": 100, "web": 98, "api": 79,
              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         assert proof_strength(get_template(name))["score"] == 49

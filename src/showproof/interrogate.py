@@ -796,7 +796,7 @@ def interrogate_claim(claim_path, no_commands=False,
                                _RUNNER_PIN_FIX,
                                deliverable_coverage_gap,
                                deliverable_coverage_message,
-                               independent_anchor)
+                               independent_anchor, source_text_gap)
         gaps = deliverable_coverage_gap(claim, claim.checks)
         if gaps:
             risk("deliverable-gap", "claim", "warn",
@@ -819,24 +819,34 @@ def interrogate_claim(claim_path, no_commands=False,
                    "task/claim never says so), tie sample and "
                    "README/report totals to it with "
                    "consistent_values, or recount from the seed")
-        if not anchor["has_anchor"]:
-            if anchor.get("unpinned_runner"):
-                risk("own-checks", "claim", "warn",
-                     "test-runner anchor unpinned: "
-                     + ", ".join(
-                         anchor["unpinned_test_files"][:4])
-                     + " not pinned, so tests rewritten to "
-                       "match a wrong deliverable still pass; "
-                       "strength caps at 79. To fix, "
-                     + _RUNNER_PIN_FIX)
-            else:
-                risk("own-checks", "claim", "warn",
-                     "no independent anchor: every expected "
-                     "value can be copied from the deliverable "
-                     "itself, so a wrong deliverable with "
-                     "matching copied needles/equals/stdout "
-                     "passes; strength caps at 79. To fix, "
-                     + _ANCHOR_FIX)
+        source_gap = source_text_gap(claim, claim.checks)
+        if source_gap:
+            risk("own-checks", "claim", "warn",
+                 "source-text assertions without a behaviour "
+                 "check: " + ", ".join(source_gap[:4])
+                 + " prove the code by its text, not its "
+                   "behaviour; strength caps at 79. Add a "
+                   "test-run or entry-point check, or drop "
+                   "the source-text check")
+        if anchor.get("unpinned_runner"):
+            # Caps even beside a real anchor: that route cannot
+            # prove the presented tests were not edited.
+            risk("own-checks", "claim", "warn",
+                 "test-runner anchor unpinned: "
+                 + ", ".join(
+                     anchor["unpinned_test_files"][:4])
+                 + " not pinned, so tests rewritten to "
+                   "match a wrong deliverable still pass; "
+                   "strength caps at 79. To fix, "
+                 + _RUNNER_PIN_FIX)
+        elif not anchor["has_anchor"]:
+            risk("own-checks", "claim", "warn",
+                 "no independent anchor: every expected "
+                 "value can be copied from the deliverable "
+                 "itself, so a wrong deliverable with "
+                 "matching copied needles/equals/stdout "
+                 "passes; strength caps at 79. To fix, "
+                 + _ANCHOR_FIX)
         elif anchor["own_tests"]:
             risk("own-checks", "claim", "warn",
                  "tests written and claimed in the same task "
@@ -864,6 +874,7 @@ def interrogate_claim(claim_path, no_commands=False,
                 or warning["message"].startswith(
                     ("template route:", "no independent anchor:",
                      "test-runner anchor unpinned:",
+                     "source-text assertions",
                      "tests written and claimed",
                      "deliverable coverage gap:",
                      "git contains_commit self-pin:",

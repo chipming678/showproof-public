@@ -313,7 +313,7 @@ def test_anchors_owner_and_self_proof_stale_note():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+    anchors = {"code": 79, "video": 100, "web": 98, "api": 79,
                "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(parse_claim(template))["score"] == 49

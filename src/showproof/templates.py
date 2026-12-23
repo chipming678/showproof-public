@@ -162,6 +162,7 @@ _TEMPLATES = {
              "not_contains": "TODO"},
             {"type": "file", "name": "tests assert+pin test file",
              "path": "REPLACE_ME/tests/test_module.py", "min_bytes": 200,
+             "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",  # REPLACE_ME: real test-file hash
              "contains": ["REPLACE_ME_TEST_ASSERTION_OR_NAME",
                           "assert"]},
             {"type": "command", "name": "tests pass+ran (min_tests_passed=real "
@@ -320,6 +321,11 @@ _TEMPLATES = {
              "path": "REPLACE_ME/src/api.py", "min_bytes": 500,
              "contains": "REPLACE_ME_ROUTE_OR_HANDLER",
              "not_contains": "TODO"},
+            {"type": "file", "name": "API tests assert+pin test file",
+             "path": "REPLACE_ME/tests/test_api.py", "min_bytes": 200,
+             "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",  # REPLACE_ME: real test-file hash
+             "contains": ["REPLACE_ME_TEST_ASSERTION_OR_NAME",
+                          "assert"]},
             {"type": "command", "name": "API tests pass+ran, pinned: "
              "min_tests_passed=real size, max_tests_skipped 0 "
              "unless claimed",

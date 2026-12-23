@@ -55,7 +55,7 @@ def test_counts_and_strength_anchors():
     assert list(TEMPLATE_NAMES) == ["code", "video", "web", "api",
                                     "document", "data"]
     assert "six templates" in _read("skills/showproof/SKILL.md")
-    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+    anchors = {"code": 79, "video": 100, "web": 98, "api": 79,
                "document": 85, "data": 89}
     for name, anchor in anchors.items():
         filled = json.loads(re.sub(

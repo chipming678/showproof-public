@@ -414,7 +414,7 @@ def test_honest_anchors_exact():
         assert junk["score"] == 74, junk
     # junk-30's 94 is the videofix sfx score (loop217 pins it),
     # not proof strength; nothing here touches video scoring.
-    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+    exact = {"code": 79, "video": 100, "web": 98, "api": 79,
              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))

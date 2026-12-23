@@ -160,6 +160,9 @@ def test_readme_before_after_matches_printed_claim():
              "claim": "Page exists with hero and CTA, tests pass, "
                       "screenshot is not blank",
              "max_age_seconds": 3600,
+             "input_lock": {"manifest_env": "SHOWPROOF_INPUT_LOCK",
+                            "manifest_sha256": "0" * 64,
+                            "inputs": ["tests/test_page.py"]},
              "checks": [
                  {"type": "file", "path": "index.html",
                   "min_bytes": 2000,
@@ -293,7 +296,7 @@ def test_strength_anchors():
         assert proof_strength(load_claim(junk))["score"] == 74
     assert proof_strength(load_claim(os.path.join(
         ROOT, "examples/self-proof/claim.json")))["score"] == 90
-    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+    anchors = {"code": 79, "video": 100, "web": 98, "api": 79,
                "document": 85, "data": 89}
     for name, template in _TEMPLATES.items():
         assert proof_strength(parse_claim(template))["score"] == 49

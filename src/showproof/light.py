@@ -62,7 +62,13 @@ the input space -- three weak cases chosen to pass a broken
 implementation still pass, extra cases are author-declared
 (not hidden inputs showproof invents), and only the one
 file-checked file is rewound, so a fix spread over other
-files is not red-tested as a whole. A test that asserts on
+files is not red-tested as a whole. One hardcoded shape is
+refused mechanically (constant_return_fix): a changed
+function whose every return constant-folds independent of
+its required inputs, in python (AST folding) or the narrow
+JS/TS literal shapes; a per-case lookup table, imported
+helpers and config attributes cannot be folded without
+guessing and are not caught. A test that asserts on
 the changed file's *source text* instead of its behaviour
 also fails red and passes green while the behaviour stays
 broken; showproof cannot tell a source assertion from a
@@ -351,6 +357,619 @@ def _red_problem(red):
                 "pre-fix code; a syntax/import break is not a "
                 "regression case")
     return None
+
+
+# --------------------------------- constant-return (hardcoded) fix
+#
+# Red/green cannot tell a real fix from a hardcoded one when
+# every author case shares one expected value: add(a, b)
+# returning constant 5 is red on a-b and green on 2+3 / 1+4 /
+# 0+5. Pinning the test files does not close that (the weak
+# cases are then pinned, still weak), and capping unpinned
+# light runs would kill the normal flow (regression test
+# written beside the fix) without touching it. The mechanical
+# shape that is detectable: a changed function whose every
+# reachable return constant-folds independent of its required
+# inputs (5 + 0*a, a same-value lookup table, int("5"), a
+# same-file constant helper, an untouched default parameter).
+# That cannot earn a LIGHT PASS -- a genuinely constant
+# function (flag/version/default) escalates to the full
+# route, where a stronger claim can say so. What cannot be
+# folded without guessing (a table with different values per
+# case, imported helpers, eval/globals, config attributes)
+# is documented in docs/light-mode.md, not patched. Clamps,
+# defaults and flags returning different values on different
+# paths do not fold and pass light normally.
+
+_MISS = (False, None)
+
+
+def _ok(value):
+    return (True, value) if len(repr(value)) <= 500 else _MISS
+
+
+def _fold_all(nodes, env, functions, depth):
+    folded = [_fold(n, env, functions, depth + 1) for n in nodes]
+    if all(ok for ok, _ in folded):
+        return True, [value for _, value in folded]
+    return False, None
+
+
+def _truthiness(node, env, functions, depth=0):
+    """True/False when a test's truthiness is input-free
+    (``a or True``, ``a and False``), else None."""
+    import ast
+    ok, value = _fold(node, env, functions, depth)
+    if ok:
+        return bool(value)
+    if isinstance(node, ast.BoolOp):
+        parts = [_truthiness(v, env, functions, depth + 1)
+                 for v in node.values]
+        if isinstance(node.op, ast.Or) and True in parts:
+            return True
+        if isinstance(node.op, ast.And) and False in parts:
+            return False
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        inner = _truthiness(node.operand, env, functions, depth + 1)
+        return None if inner is None else not inner
+    return None
+
+
+def _fold(node, env, functions, depth=0):
+    """(True, value) when an expression's value cannot depend
+    on the function's inputs, else (False, None)."""
+    import ast
+    if node is None or depth > 6:
+        return _MISS
+    try:  # pure literal subtrees, incl. containers/arithmetic
+        return _ok(ast.literal_eval(node))
+    except Exception:
+        pass
+    if isinstance(node, ast.Name):
+        return _ok(env[node.id]) if node.id in env else _MISS
+    if isinstance(node, ast.NamedExpr):
+        return _fold(node.value, env, functions, depth + 1)
+    if isinstance(node, ast.Attribute):
+        key = (f"{node.value.id}.{node.attr}"
+               if isinstance(node.value, ast.Name) else None)
+        return _ok(env[key]) if key in env else _MISS
+    if isinstance(node, ast.IfExp):
+        truth = _truthiness(node.test, env, functions, depth)
+        if truth is not None:
+            return _fold(node.body if truth else node.orelse,
+                         env, functions, depth + 1)
+        ok_b, body = _fold(node.body, env, functions, depth + 1)
+        ok_o, other = _fold(node.orelse, env, functions, depth + 1)
+        if ok_b and ok_o and body == other:
+            return _ok(body)
+        return _MISS
+    if isinstance(node, ast.BoolOp):
+        values = list(node.values)
+        while values:
+            ok, value = _fold(values[0], env, functions, depth + 1)
+            if not ok:
+                return _MISS
+            if isinstance(node.op, ast.And) and not value:
+                return _ok(value)
+            if isinstance(node.op, ast.Or) and value:
+                return _ok(value)
+            values = values[1:]
+            if not values:
+                return _ok(value)
+        return _MISS
+    if isinstance(node, ast.BinOp):
+        ok_l, left = _fold(node.left, env, functions, depth + 1)
+        ok_r, right = _fold(node.right, env, functions, depth + 1)
+        if ok_l and ok_r:
+            import operator
+            ops = {ast.Add: operator.add, ast.Sub: operator.sub,
+                   ast.Mult: operator.mul, ast.Div: operator.truediv,
+                   ast.FloorDiv: operator.floordiv,
+                   ast.Mod: operator.mod, ast.Pow: operator.pow,
+                   ast.BitAnd: operator.and_, ast.BitOr: operator.or_,
+                   ast.BitXor: operator.xor, ast.LShift: operator.lshift,
+                   ast.RShift: operator.rshift}
+            fn = ops.get(type(node.op))
+            if fn is None or (isinstance(node.op, ast.Pow)
+                              and not (isinstance(right, (int, float))
+                                  and abs(right) <= 64)):
+                return _MISS
+            try:
+                return _ok(fn(left, right))
+            except Exception:
+                return _MISS
+        # One unknown side, value still input-free.
+        same = ast.dump(node.left) == ast.dump(node.right)
+        zero = (ok_l and left == 0) or (ok_r and right == 0)
+        if isinstance(node.op, (ast.Mult, ast.BitAnd)) and zero:
+            return _ok(0)
+        if isinstance(node.op, (ast.Sub, ast.BitXor, ast.Mod)) and same:
+            return _ok(0)
+        if isinstance(node.op, (ast.Div, ast.FloorDiv)) and same:
+            return _ok(1)
+        if isinstance(node.op, ast.Mod) and (
+                (ok_l and left == 0) or (ok_r and right == 1)):
+            return _ok(0)
+        if isinstance(node.op, ast.FloorDiv) and ok_l and left == 0:
+            return _ok(0)
+        if isinstance(node.op, ast.Pow) and (
+                (ok_r and right == 0) or (ok_l and left == 1)):
+            return _ok(1)
+        return _MISS
+    if isinstance(node, ast.Subscript):
+        ok, container = _fold(node.value, env, functions, depth + 1)
+        if not ok:
+            return _MISS
+        ok_i, index = _fold(node.slice, env, functions, depth + 1)
+        if ok_i:
+            try:
+                return _ok(container[index])
+            except Exception:
+                return _MISS
+        # Lookup whose every value is one constant: the
+        # result cannot depend on the key.
+        try:
+            values = (list(container.values())
+                      if isinstance(container, dict)
+                      else list(container))
+        except Exception:
+            return _MISS
+        if values and all(v == values[0] for v in values):
+            return _ok(values[0])
+        return _MISS
+    if isinstance(node, ast.Call):
+        return _fold_call(node, env, functions, depth)
+    return _MISS
+
+
+_FOLD_BUILTINS = {"int", "float", "str", "bool", "abs",
+                  "round", "len", "sum", "min", "max",
+                  "sorted", "list", "tuple", "set", "chr",
+                  "ord", "hex", "oct", "bin", "repr"}
+_MUTATING = {"append", "extend", "insert", "remove", "pop",
+             "clear", "sort", "reverse", "update", "add",
+             "discard", "setdefault", "write"}
+
+
+def _fold_call(node, env, functions, depth):
+    import ast
+    # dict.get(unknown_key, same_default) over a same-value
+    # table folds before generic argument folding.
+    if isinstance(node.func, ast.Attribute) \
+            and node.func.attr == "get" and len(node.args) == 2:
+        ok_c, container = _fold(node.func.value, env, functions, depth + 1)
+        ok_d, default = _fold(node.args[1], env, functions, depth + 1)
+        if ok_c and ok_d and isinstance(container, dict) and container:
+            values = list(container.values())
+            if all(v == values[0] == default for v in values):
+                return _ok(values[0])
+    ok, args = _fold_all(node.args, env, functions, depth)
+    kwargs = {}
+    if ok:
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                ok = False
+                break
+            ok_k, value = _fold(keyword.value, env, functions, depth + 1)
+            if not ok_k:
+                ok = False
+                break
+            kwargs[keyword.arg] = value
+    if isinstance(node.func, ast.Name):
+        name = node.func.id
+        callee = functions.get(name) or env.get(name)
+        if isinstance(callee, (ast.FunctionDef, ast.AsyncFunctionDef,
+                               ast.Lambda)) and depth < 3:
+            # Unknown arguments bind as unknown; a helper
+            # returning a constant regardless still folds.
+            raw = [(_fold(a, env, functions, depth + 1))
+                   for a in node.args]
+            bound = {}
+            for (pname, _default), (a_ok, a_value) in zip(
+                    _function_params(callee), raw):
+                if a_ok:
+                    bound[pname] = a_value
+            for keyword in node.keywords:
+                if keyword.arg:
+                    k_ok, k_value = _fold(
+                        keyword.value, env, functions, depth + 1)
+                    if k_ok:
+                        bound[keyword.arg] = k_value
+            return _fold_callee(callee, bound, env, functions, depth)
+        if not ok or name in env:
+            return _MISS
+        if name in _FOLD_BUILTINS:
+            import builtins
+            try:
+                return _ok(getattr(builtins, name)( *args, **kwargs))
+            except Exception:
+                return _MISS
+        if name == "iter" and len(args) == 1:
+            try:
+                return _ok(list(args[0]))
+            except Exception:
+                return _MISS
+        if name == "next" and args:
+            try:
+                return _ok(list(args[0])[0])
+            except Exception:
+                return _ok(args[1]) if len(args) > 1 else _MISS
+        return _MISS
+    if not ok or not isinstance(node.func, ast.Attribute):
+        return _MISS
+    ok_o, obj = _fold(node.func.value, env, functions, depth + 1)
+    method = node.func.attr
+    if not ok_o or method in _MUTATING or method.startswith("_"):
+        return _MISS
+    if not isinstance(obj, (str, bytes, list, tuple, dict, set, int, float)):
+        return _MISS
+    try:
+        return _ok(getattr(obj, method)(*args, **kwargs))
+    except Exception:
+        return _MISS
+
+
+def _function_params(node):
+    """[(name, default_node_or_None)] in call order."""
+    positional = list(node.args.posonlyargs) + list(node.args.args)
+    defaults = [None] * (len(positional)
+                         - len(node.args.defaults)) \
+        + list(node.args.defaults)
+    params = list(zip([a.arg for a in positional], defaults))
+    if node.args.vararg:
+        params.append((node.args.vararg.arg, None))
+    params.extend(zip([a.arg for a in node.args.kwonlyargs],
+                      node.args.kw_defaults))
+    if node.args.kwarg:
+        params.append((node.args.kwarg.arg, None))
+    return params
+
+
+def _own_scope_nodes(node):
+    """Nodes in a function's own scope (not nested defs)."""
+    import ast
+    stack = list(ast.iter_child_nodes(node))
+    while stack:
+        child = stack.pop()
+        yield child
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                              ast.ClassDef, ast.Lambda)):
+            continue
+        stack.extend(ast.iter_child_nodes(child))
+
+
+def _reachable_returns(node):
+    """Return nodes that can execute: dead code after an
+    unconditional return, and the untaken branch of a
+    constant-test if/while, do not count -- otherwise
+    ``return 5; return a + b`` evades by decoration."""
+    import ast
+    returns = []
+
+    def block(statements):
+        for stmt in statements:
+            if isinstance(stmt, ast.Return):
+                returns.append(stmt)
+                return  # rest of this block is dead
+            if isinstance(stmt, ast.Raise):
+                return
+            if isinstance(stmt, ast.If):
+                truth = _truthiness(stmt.test, {}, {})
+                if truth is not False:
+                    block(stmt.body)
+                if truth is not True:
+                    block(stmt.orelse)
+                continue
+            if isinstance(stmt, ast.While):
+                if _truthiness(stmt.test, {}, {}) is not False:
+                    block(stmt.body)
+                block(stmt.orelse)
+                continue
+            for child in ast.iter_child_nodes(stmt):
+                if isinstance(child, ast.stmt) and not isinstance(
+                        child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                ast.ClassDef)):
+                    block([child])
+                elif isinstance(child, ast.ExceptHandler):
+                    block(child.body)
+
+    block(node.body)
+    return returns
+
+
+def _local_env(node, env, functions):
+    """env plus names bound once to a folded constant (or a
+    local lambda) in the function's own scope; reassigned,
+    loop and with names are unknown unless every iterated
+    value is the same constant."""
+    import ast
+    result = dict(env)
+    unknown = set()
+
+    def bind(name, value):
+        if name in unknown:
+            return
+        if name in result and result[name] != value:
+            unknown.add(name)
+            result.pop(name, None)
+        else:
+            result[name] = value
+
+    def unbind(target):
+        for sub in ast.walk(target):
+            if isinstance(sub, ast.Name) and isinstance( sub.ctx, ast.Store):
+                unknown.add(sub.id)
+                result.pop(sub.id, None)
+
+    for child in _own_scope_nodes(node):
+        if isinstance(child, (ast.Assign, ast.AnnAssign)) \
+                and getattr(child, "value", None) is not None:
+            targets = (child.targets if isinstance(
+                child, ast.Assign) else [child.target])
+            if isinstance(child.value, ast.Lambda) and len(
+                    targets) == 1 and isinstance( targets[0], ast.Name):
+                bind(targets[0].id, child.value)
+                continue
+            ok, value = _fold(child.value, result, functions)
+            for target in targets:
+                if ok and isinstance(target, ast.Name):
+                    bind(target.id, value)
+                elif ok and isinstance( target, (ast.Tuple, ast.List)) \
+                        and isinstance(value, (tuple, list)) \
+                        and len(target.elts) == len(value):
+                    for elt, item in zip(target.elts, value):
+                        if isinstance(elt, ast.Name):
+                            bind(elt.id, item)
+                        else:
+                            unbind(elt)
+                else:
+                    unbind(target)
+        elif isinstance(child, (ast.For, ast.AsyncFor)):
+            ok, iterable = _fold(child.iter, result, functions)
+            bound = False
+            if ok and isinstance(child.target, ast.Name):
+                try:
+                    items = list(iterable)
+                except Exception:
+                    items = []
+                if items and all(i == items[0] for i in items):
+                    bind(child.target.id, items[0])
+                    bound = True
+            if not bound:
+                unbind(child.target)
+        elif isinstance(child, ast.AugAssign):
+            unbind(child.target)
+        elif isinstance(child, (ast.With, ast.AsyncWith)):
+            for item in child.items:
+                if item.optional_vars is not None:
+                    unbind(item.optional_vars)
+    return result
+
+
+def _fold_callee(callee, bound, env, functions, depth):
+    """Fold a same-file helper/lambda call, or miss."""
+    import ast
+    inner = dict(env)
+    inner.update(bound)
+    for name, default in _function_params(callee):
+        if name not in inner and default is not None:
+            ok, value = _fold(default, env, functions, depth + 1)
+            if ok:
+                inner[name] = value
+    if isinstance(callee, ast.Lambda):
+        return _fold(callee.body, inner, functions, depth + 1)
+    inner = _local_env(callee, inner, functions)
+    returns = _reachable_returns(callee)
+    if not returns:
+        return _MISS
+    folded = [_fold(r.value, inner, functions, depth + 1)
+              if r.value is not None else (True, None)
+              for r in returns]
+    if all(ok for ok, _ in folded) and len(
+            {repr(v) for _, v in folded}) == 1:
+        return folded[0]
+    return _MISS
+
+
+def _py_module(source):
+    """({qualname: (dump, node)}, module_const_env) or None
+    when unparseable. Module lambda assigns and class
+    constants (``C.v``) count."""
+    import ast
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    found = {}
+
+    def visit(node, prefix):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                qual = prefix + child.name
+                found[qual] = (ast.dump(child), child)
+                visit(child, qual + ".")
+            elif isinstance(child, ast.ClassDef):
+                visit(child, prefix + child.name + ".")
+            else:
+                visit(child, prefix)
+
+    visit(tree, "")
+    env = {}
+    for child in tree.body:
+        if isinstance(child, ast.ClassDef):
+            for stmt in child.body:
+                if isinstance(stmt, ast.Assign) and len(
+                        stmt.targets) == 1 and isinstance(
+                        stmt.targets[0], ast.Name):
+                    ok, value = _fold(stmt.value, env, {})
+                    if ok:
+                        env[f"{child.name}."
+                            f"{stmt.targets[0].id}"] = value
+        elif isinstance(child, ast.Assign) and len(
+                child.targets) == 1 and isinstance(
+                child.targets[0], ast.Name):
+            name = child.targets[0].id
+            if isinstance(child.value, ast.Lambda):
+                found[name] = (ast.dump(child.value), child.value)
+                continue
+            ok, value = _fold(child.value, env, {})
+            if ok:
+                env[name] = value
+            else:
+                env.pop(name, None)
+    return found, env
+
+
+def _py_constant_return(source, base_source):
+    """Changed python functions whose every reachable return
+    folds independent of their required inputs."""
+    import ast
+    current = _py_module(source)
+    base = _py_module(base_source)
+    if current is None or base is None:
+        return []
+    functions, module_env = current
+    base_functions, _benv = base
+    by_name = {}
+    for qual, (_dump, node) in functions.items():
+        by_name.setdefault(qual.rsplit(".", 1)[-1], node)
+    flagged = []
+    for qual, (dump, node) in functions.items():
+        if qual in base_functions and base_functions[qual][0] == dump:
+            continue  # unchanged: not this fix
+        params = _function_params(node)
+        if not [name for name, default in params
+                if default is None
+                and name not in ("self", "cls")]:
+            continue  # no-input constant getter is ordinary
+        env = dict(module_env)
+        for name, default in params:
+            if default is not None:
+                ok, value = _fold(default, module_env, by_name)
+                if ok:
+                    env[name] = value
+        if isinstance(node, ast.Lambda):
+            if _fold(node.body, env, by_name)[0]:
+                flagged.append(qual)
+            continue
+        if any(isinstance(n, (ast.Yield, ast.YieldFrom))
+               for n in _own_scope_nodes(node)):
+            continue
+        returns = _reachable_returns(node)
+        # A return that always raises (a / 0) never returns;
+        # the except-branch constant is the real return.
+        returns = [r for r in returns if not ( isinstance(r.value, ast.BinOp)
+            and isinstance(r.value.op, (ast.Div, ast.FloorDiv, ast.Mod))
+            and _fold(r.value.right, module_env, by_name)
+            == (True, 0))]
+        if not returns:
+            continue
+        env = _local_env(node, env, by_name)
+        if all(r.value is None
+               or _fold(r.value, env, by_name)[0]
+               for r in returns):
+            flagged.append(qual)
+    return flagged
+
+
+_JS_LITERAL = ( r"(?:-?\d[\d_]*(?:\.\d+)?|'[^'\\]*'|\"[^\"\\]*\""
+    r"|`[^`$]*`|true|false|null|undefined)")
+_JS_FUNCTION = re.compile( r"function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{"
+    r"([^{}]*)\}")
+_JS_ARROW = re.compile( r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"
+    r"\(([^)]*)\)\s*=>\s*(?:\{([^{}]*)\}|([^;\n]+))")
+
+
+def _js_params(params):
+    """(required_names, {defaulted_name: literal})."""
+    required, defaulted = [], {}
+    for part in params.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        match = re.fullmatch( r"([A-Za-z_$][\w$]*)\s*(?::[^=]+)?"
+            r"(?:=\s*(" + _JS_LITERAL + r"))?", part)
+        if not match:
+            return None, {}
+        if match.group(2) is not None:
+            defaulted[match.group(1)] = match.group(2)
+        else:
+            required.append(match.group(1))
+    return required, defaulted
+
+
+def _js_const_expr(expr, defaulted):
+    """JS return expression that cannot depend on inputs."""
+    expr = expr.strip().rstrip(";").strip()
+    ident = r"[A-Za-z_$][\w$]*"
+    if re.fullmatch(_JS_LITERAL, expr) or expr in defaulted:
+        return True
+    if re.fullmatch(_JS_LITERAL + r"(?:\s*[-+*/%]\s*"
+                    + _JS_LITERAL + r")+", expr):
+        return True
+    if re.fullmatch(r"(?:0\s*\*\s*" + ident + r"|" + ident
+                    + r"\s*\*\s*0)(?:\s*\+\s*" + _JS_LITERAL
+                    + r")?", expr) or re.fullmatch(
+            _JS_LITERAL + r"\s*\+\s*0\s*\*\s*" + ident, expr):
+        return True
+    if re.fullmatch(r"\[\s*" + _JS_LITERAL
+                    + r"\s*\]\s*\[\s*0\s*\]", expr):
+        return True
+    if re.fullmatch(r"(?:Number|parseInt|parseFloat)\(\s*"
+                    + _JS_LITERAL + r"\s*\)", expr):
+        return True
+    ternary = re.fullmatch(r"[^?:;]+\?\s*(" + _JS_LITERAL
+                           + r")\s*:\s*(" + _JS_LITERAL + r")", expr)
+    return bool(ternary
+                and ternary.group(1) == ternary.group(2))
+
+
+def _js_constant_return(source, base_source):
+    """Changed JS/TS functions whose whole body returns a
+    constant expression while taking required parameters.
+    A clamp/flag returning different values does not match."""
+    flagged = []
+    candidates = [(m.group(1), m.group(2), m.group(3), m.group(0))
+                  for m in _JS_FUNCTION.finditer(source)]
+    for match in _JS_ARROW.finditer(source):
+        body = match.group(3)
+        if body is None:
+            body = "return " + (match.group(4) or "")
+        candidates.append((match.group(1), match.group(2),
+                           body, match.group(0)))
+    for name, params, body, whole in candidates:
+        required, defaulted = _js_params(params)
+        if not required or whole in base_source:
+            continue
+        body = body.strip()
+        local = re.fullmatch(
+            r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*("
+            + _JS_LITERAL + r")\s*;\s*return\s+\1\s*;?", body)
+        single = re.fullmatch(r"return\s+(.+?)\s*;?", body, re.DOTALL)
+        if local or (single and _js_const_expr( single.group(1), defaulted)):
+            if name not in flagged:
+                flagged.append(name)
+    return flagged
+
+
+def constant_return_fix(path, current, base_blob):
+    """Names of changed functions in the fix that ignore their
+    inputs and return only constants, or [].
+
+    ``current``/``base_blob`` are bytes (fix / pre-fix). Only
+    python (AST) and the narrow JS/TS literal shape are
+    judged; other languages return [] (documented limit)."""
+    ext = _ext(path)
+    try:
+        source = current.decode("utf-8")
+        base_source = base_blob.decode("utf-8")
+    except (UnicodeDecodeError, AttributeError):
+        return []
+    if ext == ".py":
+        return _py_constant_return(source, base_source)
+    if ext in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"):
+        return _js_constant_return(source, base_source)
+    return []
 
 
 # ------------------------------------------- no-follow file swap
@@ -655,6 +1274,113 @@ def _hardcode_dispatch(data):
     return None
 
 
+_SUPPORT_NAMES = {"conftest", "helper", "helpers", "fixture",
+                  "fixtures", "factory", "factories",
+                  "support", "mocks", "mock", "fakes", "fake"}
+
+
+def _dirty_test_support(root, snapshot):
+    """Dirty test-support files light cannot rewind.
+
+    A modified tracked conftest/helper/fixture can
+    manufacture the green red/green then certifies (tampered
+    expected values, patched behaviour); light has no pin
+    mechanism, so that escalates to the full route where
+    the support file is sha256-pinned and reviewable. An
+    untracked new support file is the honest new-fixture
+    flow and passes unless its contents patch behaviour
+    (monkeypatch/mock/setattr/collection hooks), which is
+    tamper-shaped in a tiny fix. Dirty test files
+    themselves stay allowed: writing the regression case
+    beside the fix is the normal light flow."""
+    flagged = []
+    for path, xy in sorted(snapshot["entries"].items()):
+        parts = path.split("/")
+        stem = parts[-1].lower().rsplit(".", 1)[0]
+        in_test_dir = any(part.lower() in _TEST_DIRS
+                          for part in parts[:-1])
+        is_support = stem in _SUPPORT_NAMES or (
+            in_test_dir and _ext(path) == ".py"
+            and not _TEST_NAME.match(parts[-1]))
+        if not is_support:
+            continue
+        if xy != "??":
+            flagged.append(path)
+            continue
+        try:
+            full = os.path.join(root, path)
+            if os.path.getsize(full) > 262144:
+                flagged.append(path)
+                continue
+            with open(full, encoding="utf-8",
+                      errors="replace") as handle:
+                text = handle.read()
+        except OSError:
+            flagged.append(path)
+            continue
+        if re.search(r"monkeypatch|\bmock\b|unittest\.mock"
+                     r"|setattr\s*\(|collection_modifyitems"
+                     r"|collect_ignore", text):
+            flagged.append(path)
+    return flagged
+
+
+
+def _source_text_tests(root, rel):
+    """Test files asserting on the changed file's text
+    without importing it: red/green then proves the needle
+    appeared, not that behaviour changed (a comment carrying
+    ``return a + b`` passes over broken code). A test that
+    imports the module has behaviour beside the text and
+    passes; reading fixture/output files is not this."""
+    stem = os.path.splitext(os.path.basename(rel))[0]
+    base = os.path.basename(rel)
+    flagged = []
+    roots = [root] + [os.path.join(root, d) for d in
+                      ("tests", "test", "__tests__", "spec")]
+    seen = set()
+    for start in roots:
+        if not os.path.isdir(start):
+            continue
+        for dirpath, dirnames, filenames in os.walk(start):
+            dirnames[:] = [d for d in dirnames
+                           if d not in _ARTIFACT_DIRS
+                           and not os.path.islink(
+                               os.path.join(dirpath, d))]
+            if os.path.relpath(dirpath, root).count(os.sep) > 3:
+                dirnames[:] = []
+                continue
+            for filename in filenames:
+                if not _TEST_NAME.match(filename):
+                    continue
+                full = os.path.join(dirpath, filename)
+                if full in seen:
+                    continue
+                seen.add(full)
+                try:
+                    if os.path.getsize(full) > 262144:
+                        continue
+                    with open(full, encoding="utf-8",
+                              errors="replace") as handle:
+                        text = handle.read()
+                except OSError:
+                    continue
+                reads_changed = (
+                    base in text and re.search(
+                        r"open\s*\(|read_text|readFile|"
+                        r"read_bytes|Path\s*\(", text))
+                imports_changed = re.search(
+                    r"(?:^|\n)\s*(?:from|import)\s+"
+                    + re.escape(stem) + r"\b"
+                    r"|require\([^)]*" + re.escape(stem)
+                    + r"|from\s+['\"][^'\"]*"
+                    + re.escape(stem) + r"['\"]", text)
+                if reads_changed and not imports_changed:
+                    flagged.append(os.path.relpath(
+                        full, root).replace(os.sep, "/"))
+    return flagged
+
+
 def apply_light_red_green(claim, results, base_dir):
     """Verify red/green for a would-be light PASS, in place.
 
@@ -826,6 +1552,19 @@ def apply_light_red_green(claim, results, base_dir):
             "inputs -- implement the behaviour, or escalate to "
             "the full route with extra/property cases")
 
+    hardcoded = constant_return_fix(rel, current, base_blob)
+    if hardcoded:
+        evidence["constant_return_functions"] = hardcoded[:10]
+        return refuse(
+            "changed function(s) "
+            + ", ".join(hardcoded[:5])
+            + " ignore their inputs and return only a "
+              "constant, so cases sharing one expected value "
+              "pass a hardcoded fix; light cannot prove this "
+              "-- implement the behaviour, add cases with "
+              "different expected values, or escalate to the "
+              "full route")
+
     # Workspace identity before red: any other dirty non-test
     # file is a helper/config change red would leave in place
     # (broken helper beside a trivial file-checked change).
@@ -845,6 +1584,27 @@ def apply_light_red_green(claim, results, base_dir):
             "a helper change would stay in place during red "
             "-- commit or stash them, or escalate to the "
             "full route")
+    source_tests = _source_text_tests(root, rel)
+    if source_tests:
+        evidence["source_text_tests"] = source_tests[:10]
+        return refuse(
+            "test file(s) "
+            + ", ".join(source_tests[:5])
+            + " assert on the changed file's source text "
+              "without importing it, so red/green proves the "
+              "needle appeared, not that behaviour changed "
+              "-- call the code in the cases, or escalate to "
+              "the full route")
+    support = _dirty_test_support(root, before)
+    if support:
+        evidence["dirty_test_support"] = support[:10]
+        return refuse(
+            "test-support file(s) dirty beside the fix ("
+            + ", ".join(support[:5])
+            + "); a modified conftest/helper/fixture is not "
+              "rewound for red and can manufacture the green "
+              "-- commit it first, or escalate to the full "
+              "route where it is sha256-pinned")
     if not _snapshot_hashes(root, before):
         return refuse(
             "too many dirty code/test/config files to verify "

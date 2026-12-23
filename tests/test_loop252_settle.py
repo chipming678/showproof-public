@@ -176,7 +176,7 @@ def test_owner_count_and_anchors():
         ROOT, "examples/junks/junk-01-bouncing-ball/claim.json")
     if os.path.exists(junk):
         assert proof_strength(load_claim(junk))["score"] == 74
-    anchors = {"code": 89, "video": 100, "web": 98, "api": 91,
+    anchors = {"code": 79, "video": 100, "web": 98, "api": 79,
                "document": 85, "data": 89}
     assert set(anchors) == set(TEMPLATE_NAMES)
     for name, template in _TEMPLATES.items():

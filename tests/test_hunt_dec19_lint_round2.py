@@ -32,6 +32,7 @@ STRONG = [
      "min_tests_passed": 42, "max_tests_skipped": 0,
      "stdout_contains": "Ran 42 tests in"},
     {"type": "file", "path": "tests/test_app.py", "min_bytes": 400,
+     "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",
      "contains": "assert compute_invoice_total(items, 0.1) == 110"},
     {"type": "git", "path": ".", "clean": True, "branch": "main",
      "contains_commit": "9f2c41ab7e03d5f81a6c2b4907de13f5a8c6b201",

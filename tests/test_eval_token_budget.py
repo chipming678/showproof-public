@@ -127,7 +127,7 @@ def test_token_budget_passes_at_baseline():
     # Dec 22 own-checks merge added the anchor rule to
     # checks.md (+1374, new content): recipes -> 76007;
     # Dec 22 lint-trap: core 8890 -> 8898, recipes -> 75990; costfix core -> 8876;
-    # r3 merge (sequence slots + anchor + costfix): core 8997, recipes 84016
+    # r3 merge (sequence slots + anchor + costfix): core 8997, recipes 84099
     # (warnings-not-a-gate, paid by trims); Dec 22 r3:
     # core -> 8997 (lock-inputs provided-input rule, +117); Dec 22 sweep:
     # document example pins its provided input (+189) so the
@@ -137,8 +137,8 @@ def test_token_budget_passes_at_baseline():
     # commands prove route, receipts carry requirements.
     assert items["core"]["bytes"] == 4639
     assert items["core"]["budget"] == 4639
-    assert items["recipes_total"]["bytes"] == 85407
-    assert items["recipes_total"]["budget"] == 85407
+    assert items["recipes_total"]["bytes"] == 85490
+    assert items["recipes_total"]["budget"] == 85490
     # Saver measures real saver stdout (75), not compact+path.
     assert items["receipt_saver_stdout"]["bytes"] == 75
     assert items["receipt_compact_stdout"]["bytes"] == 135
@@ -151,7 +151,7 @@ def test_token_budget_passes_at_baseline():
     # weak warning stops repeating generic suggestions beside
     # them (5270 -> 4373).
     assert items["lint_templates_total"]["bytes"] == 4368
-    assert items["templates_total"]["bytes"] == 16908
+    assert items["templates_total"]["bytes"] == 17319
     assert items["templates_total"]["bytes"] == sum(
         i["bytes"] for n, i in items.items()
         if n.startswith("template:"))

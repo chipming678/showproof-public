@@ -187,7 +187,7 @@ def test_anchors_unchanged():
     # junk-30's 94 is the videofix sfx score (loop217 pins it),
     # not proof strength; no code changed here, so it cannot
     # drift from this settle.
-    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+    exact = {"code": 79, "video": 100, "web": 98, "api": 79,
              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         assert proof_strength(get_template(name))["score"] == 49

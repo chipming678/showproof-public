@@ -28,6 +28,7 @@ end against a real local server.
 
 Run: pytest tests/test_loop27_templates.py
 """
+import hashlib
 import json
 import os
 import re
@@ -222,7 +223,8 @@ def test_filled_api_template_passes(tmp_path):
         (tmp_path / "tests" / "test_api.py").write_text(
             "import pytest\n\n\n"
             "@pytest.mark.parametrize('n', range(10))\n"
-            "def test_item(n):\n    assert n + 1 > n\n")
+            "def test_item(n):\n    assert n + 1 > n\n"
+            + "# pad\n" * 30)
         filled = _replace(get_template("api"), {
             "localhost:8080": f"127.0.0.1:{port}",
             "REPLACE_ME_ENDPOINT": "items",
@@ -237,7 +239,12 @@ def test_filled_api_template_passes(tmp_path):
             "REPLACE_ME/src/api.py": "src/api.py",
             "REPLACE_ME/response.json": "response.json",
             "REPLACE_ME/tests": "tests",
+            "REPLACE_ME_TEST_ASSERTION_OR_NAME": "test_item",
+            "REPLACE_ME/tests/test_api.py": "tests/test_api.py",
             "REPLACE_ME": "items endpoint",
+            "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499": hashlib.sha256(
+                (tmp_path / "tests" / "test_api.py")
+                .read_bytes()).hexdigest(),
         })
         assert "REPLACE_ME" not in json.dumps(filled)
         # Honestly filled: strong, lint-clean (see loop-3 note on

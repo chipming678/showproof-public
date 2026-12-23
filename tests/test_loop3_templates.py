@@ -16,6 +16,7 @@ end to end on real fixtures, so "strong" does not mean impossible.
 
 Run: pytest tests/test_loop3_templates.py
 """
+import hashlib
 import json
 import os
 import re
@@ -113,7 +114,12 @@ def test_every_template_valid_fresh_named_and_unpinned():
         for check in claim.checks:
             assert check.get("name"), (name, check)
             # A hash pin breaks after any legitimate fix/re-render.
-            assert "sha256" not in check, (name, check)
+            # Dec 23: code/api test checks carry the pin SLOT
+            # (placeholder hash, replaced with the real test
+            # file's hash when filled; unpinned suite caps 79).
+            if "sha256" in check:
+                assert check["sha256"] == "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499", (name, check)
+                assert "tests/" in check["path"], (name, check)
 
 
 def test_filled_templates_are_strong():
@@ -265,6 +271,9 @@ def test_filled_code_template_passes(tmp_path, monkeypatch):
         "REPLACE_ME_BRANCH": "main",
         "REPLACE_ME_COMMIT_SHA": sha,
         "REPLACE_ME": "compute_total feature",
+        "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499": hashlib.sha256(
+            (tmp_path / "tests" / "test_module.py")
+            .read_bytes()).hexdigest(),
     })
     # Env fix, test-only: the template rightly says `python3` for
     # users, but PATH python3 may lack pytest while the interpreter

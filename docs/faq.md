@@ -117,7 +117,19 @@ What showproof does about it:
   measured-spec bundle (video/audio/image/screenshot/data shape).
   Template shape alone is not an anchor — copying a template's slots
   with copied needles is still own-checks; the templates anchor
-  through the recount/runner/measured checks inside them. Tests the
+  through the recount/runner/measured checks inside them. The
+  unpinned-runner cap binds beside any anchor and covers no-count
+  runners, wrappers whose contents run tests (never judged by
+  name), `mvn package`/`gradle build` lifecycle test phases,
+  unpinned conftest/helper/fixture support, and
+  collection-steering config; locking the files in
+  input_lock before the work (a bare sha256 pin is stability,
+  not provenance), or a clean git check pinned to a commit,
+  clears it. Code proved only by
+  source-text assertions with no behaviour check caps at 79 too;
+  version/licence/generated needles are exempt. Light mode
+  refuses constant-return fixes, dirty tracked test support, and
+  source-text tests instead of capping. Tests the
   task asked to write, anchored only by their own runner with no
   acceptance-spec check, cap at 89: green proves the tests pass, not
   that they test the right thing. One exact value repeated as the

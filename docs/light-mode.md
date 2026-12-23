@@ -166,7 +166,22 @@ it clears the light gate of 50. It does not combine with
   only inputs where `a - b == a + b`) still pass if the
   pre-fix version fails one of them. Pick extra/property
   inputs the broken code gets wrong — zero, negative, edge
-  values — or escalate.
+  values — or escalate. One shape of this is refused
+  mechanically: a changed function whose every return
+  constant-folds independent of its required inputs
+  (`add(a, b)` returning `5`, green on 2+3 / 1+4 / 0+5)
+  cannot earn a LIGHT PASS. Python folds literal arithmetic,
+  `5 + 0*a`, `a - a + 5`, `int("5")`, a lookup table whose
+  every value is one constant, local/global constant names,
+  same-file constant helpers, lambda assigns and untouched
+  default parameters; JS/TS folds the narrow literal shapes
+  of the same. A genuinely constant function escalates to
+  the full route; clamps, defaults and flags returning
+  different values on different paths do not fold and pass.
+  Not caught, by design: a lookup table with different
+  values per case (indistinguishable from a dispatch table),
+  imported helpers, config attributes, and other languages
+  — the cases must still vary the expected value.
 - Only the one file-checked file is rewound. Other dirty
   non-test files, and other non-test files in a committed
   fix, are refused, but a fix spread over files that were
@@ -178,15 +193,23 @@ it clears the light gate of 50. It does not combine with
   (e.g. reads `calc.py` and asserts `"return a + b"` is in
   it) instead of calling the code fails red and passes
   green exactly like a behaviour test, while the behaviour
-  stays broken. Showproof cannot tell a source-text
-  assertion from a behaviour assertion in an arbitrary
-  runner, so this is a real remaining loophole: the cases
-  must call the changed code with inputs the broken code
-  gets wrong. The same applies to dirty test files and
-  `conftest`/test helpers, which are allowed beside the fix
+  stays broken. Light now refuses that shape when it can
+  see it: a test file that reads the changed file as text
+  without importing it escalates to the full route. A test
+  that imports the module and also reads its text has
+  behaviour beside the assertion and passes; indirect
+  reads (variable path, helper) are not seen and remain a
+  loophole — the cases must call the changed code with
+  inputs the broken code gets wrong. Dirty test files are allowed beside the fix
   (writing the regression test is the normal flow) and are
-  not rewound — a helper that manufactures the pass is not
-  caught unless it changes during the red/re-green runs.
+  not rewound. Dirty test *support* is refused: a modified
+  tracked `conftest`/helper/fixture, or a new support file
+  that patches behaviour (monkeypatch/mock/setattr/
+  collection hooks), escalates to the full route where the
+  support file is sha256-pinned — light has no pin
+  mechanism, and tampered expected values in a helper
+  manufacture exactly the green red/green certifies. An
+  untracked new fixture without patching passes light.
 - The red run swaps the file in place and restores it
   (hash- and mode-verified, no-follow, inode-checked). A
   crash or kill mid-red can still leave the pre-fix version

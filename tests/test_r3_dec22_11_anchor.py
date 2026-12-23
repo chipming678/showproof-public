@@ -185,10 +185,12 @@ def test_pinning_one_file_does_not_anchor_unpinned_suite_on_disk(
         "runner-provenance"]
 
 
-def test_unpinned_runner_beside_real_anchor_does_not_cap():
-    # The runner is not the anchor here; the recount is. The
-    # unpinned runner earns no anchor but does not drag a
-    # genuinely anchored claim under the gate.
+def test_unpinned_runner_beside_real_anchor_caps_79():
+    # The recount anchors its own facet, but it cannot prove
+    # the visible tests this claim presents were not deleted
+    # or weakened -- the false-pass shape. An unpinned runner
+    # caps at 79 even beside a real anchor; pin the test
+    # files or drop the runner check.
     claim = copy.deepcopy(STRONG)
     claim["checks"].append(
         {"type": "json", "name": "summary", "path": "summary.json",
@@ -202,13 +204,15 @@ def test_unpinned_runner_beside_real_anchor_does_not_cap():
     anchor = independent_anchor(claim)
     assert anchor["kinds"] == ["derived-recount"], anchor
     assert anchor["unpinned_runner"] == ["suite"]
-    assert proof_strength(claim)["score"] > 79
+    result = proof_strength(claim)
+    assert result["score"] == 79, result
+    assert "unpinned" in result["cap"]["reason"]
 
 
 def test_templates_anchor_only_once_test_files_pinned():
-    # Code/api/light templates run a suite: unfilled, the
-    # runner is unpinned and does not anchor (placeholders cap
-    # weak anyway). Locking the template's test file anchors.
+    # Code/api templates carry the pin slot, but a bare sha256
+    # pin is not provenance: unfilled, the runner does not
+    # anchor. Locking the template's test file anchors.
     for name in ("code", "api"):
         anchor = independent_anchor(get_template(name))
         assert "runner-provenance" not in anchor["kinds"], (

@@ -449,12 +449,13 @@ WEAKEST = [
 
 def test_weakest_all15_under_ceiling_named():
     assert len({c["type"] for c in WEAKEST}) == 15
-    assert _score(WEAKEST)["score"] == 90
+    # Dec 23: unpinned runner caps the composite at 79.
+    assert _score(WEAKEST)["score"] == 79
     warnings = lint_claim(Claim(
         task="do the thing", claim="the thing is proven",
         checks=copy.deepcopy(WEAKEST),
         max_age_seconds=3600))
-    assert len(warnings) == 23
+    assert len(warnings) == 25  # +unpinned runner, +under-gate
     joined = " | ".join(w["message"] for w in warnings)
     for phrase in ("only stock or short needles", "filter flag",
                    "PYTEST_ADDOPTS", "clean is false",
@@ -487,9 +488,14 @@ def test_mcp_lint_parity():
     claim_dict = {"task": "do the thing",
                   "max_age_seconds": 3600, "checks": checks}
     payload = mcp._call("showproof_lint", {"claim": claim_dict})
-    direct = lint_claim(Claim(
+    direct_claim = Claim(
         task="do the thing", checks=copy.deepcopy(checks),
-        max_age_seconds=3600))
+        max_age_seconds=3600)
+    # MCP lint enumerates the suite at cwd; give direct the
+    # same claim location so warnings are comparable.
+    direct_claim.source_path = os.path.join(
+        os.getcwd(), "claim.json")
+    direct = lint_claim(direct_claim)
     assert [w["message"] for w in payload["warnings"]] == \
         [w["message"] for w in direct]
     assert payload["proof_strength"]["score"] == \
@@ -510,7 +516,7 @@ def test_honest_anchors_exact():
         junk = proof_strength(load_claim(junk_path))
         assert junk["score"] == 74, junk
     # code filled: consistent_values anchor, requirements cap 89.
-    exact = {"code": 89, "video": 100, "web": 98, "api": 91,
+    exact = {"code": 79, "video": 100, "web": 98, "api": 79,
              "document": 85, "data": 89}
     for name in TEMPLATE_NAMES:
         raw = proof_strength(get_template(name))

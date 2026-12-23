@@ -48,21 +48,21 @@ ROOT = Path(__file__).resolve().parent.parent
 BUDGETS = {
     "core": 4639,  # claude4 skill cut: 7 plain steps, logic in prove/recipes
     "recipe:checks.md": 11462,  # Dec 22 requirements coverage rule
-    "recipe:code.md": 8170,  # Dec 22 r3-12 sequence slots in example
+    "recipe:code.md": 8253,  # Dec 23 pinned test file in example (+83, Mack v12)
     "recipe:commands.md": 4397,  # Dec 22 prove + light routes (measured)
     "recipe:document.md": 12138,  # Dec 22 r3-12 sequence slots (document+data examples)
     "recipe:failure-recovery.md": 10473,
     "recipe:video.md": 8030,
     "recipe:visual.md": 11484,
     "recipe:workflow.md": 19258,  # claude4: +edge cases moved from core
-    "recipes_total": 85407,  # claude4 edge cases; core+recipes net -2967
-    "template:code": 3166,  # +pinned-test check name (anchor)
+    "recipes_total": 85490,  # claude4 edge cases + Mack pinned-test example
+    "template:code": 3250,  # Dec 23 sha256 pin slot on test check
     "template:video": 2328,
     "template:web": 2634,
-    "template:api": 2583,
+    "template:api": 2906,  # Dec 23 pinned test-file check
     "template:document": 2912,
     "template:data": 3289,
-    "templates_total": 16908,
+    "templates_total": 17319,  # Dec 23 pin slots
     # Receipt samples below, ratcheted at measured size. Saver
     # stdout is the real saver rendering (non-claims live in
     # the full receipt it points at) + the receipt-path line.

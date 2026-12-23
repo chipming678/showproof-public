@@ -409,6 +409,41 @@ last-failed, one shard), failure-ignore flags
 page-furniture needles and generic success `equals` pins earn only
 boilerplate credit. `lint` names each of these.
 
+False-pass ceilings cap at 79, below the 80 gate, however strong
+the rest of the claim is; lint/interrogate name the fix. A
+test-presenting command whose test files are not locked
+(`input_lock` inputs locked before the work, a `sha256` pin
+matching the HEAD blob, or a clean git check pinned to a
+commit identifying the tree; a bare sha256 pin in the claim
+is stability, not provenance) caps beside any
+anchor — including runners declaring no test count, wrappers
+whose contents run tests (scripts, make/just/task recipes,
+tox/nox sessions, npm scripts, inspected by content inside the
+claim tree, never by name; lint/typecheck/build wrappers do not
+cap), `mvn package`/`verify`/`install`/`deploy` and
+`gradle build`/`check` (test phase by lifecycle), unpinned
+conftest/helper/fixture/factory support (by name or by import
+from the test tree), root `conftest.py`, and collection-steering
+config (`addopts --ignore`/`--deselect`/`-k`, `collect_ignore`).
+Locking those files clears the cap; locking proves identity
+and reviewability, not honesty. Code proved only by source-text
+assertions (file-`contains`/grep on code) with no behaviour
+check beside it (test run, entry point, URL, screenshot; a data
+recount does not count) also caps at 79 — version, licence/SPDX
+and generated-marker needles and docs/config checks are exempt,
+and source checks beside real behaviour never cap. The other
+79 ceilings: no independent anchor, named deliverable unchecked,
+provided/existing input unpinned, git `contains_commit` self-pin,
+and partial requirements coverage (proportional). Own tests
+without an acceptance spec cap at 89; `REPLACE_ME` placeholders
+and trivial pins cap weak. Light mode refuses instead of capping
+(see [Light mode](light-mode.md)): constant-return fixes
+(constant folding — `5 + 0*a`, same-value lookup, helpers,
+untouched default parameters escalate, indistinguishable from
+the evasion), dirty tracked test support, and tests asserting on
+the changed file's source text without importing it; honest new
+fixtures and dirty test files still pass.
+
 By default the score is advisory. A weak claim that passes still
 exits 0. `--min-strength N` (0-100) turns the score into a gate.
 Below N, the verdict is FAIL with exit code 1, even when every check

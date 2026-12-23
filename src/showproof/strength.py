@@ -5043,6 +5043,304 @@ def _is_test_runner_command(check) -> bool:
     return verdict
 
 
+# Test-only tools: naming one presents a test run, whatever
+# counts/provenance the claim declares beside it.
+_TEST_ONLY_PROGRAMS = {
+    "pytest", "unittest", "jest", "vitest", "rspec", "phpunit",
+    "mocha", "ava", "playwright", "ctest", "busted", "robot",
+    "ginkgo", "trial", "pest"}
+# Build tools whose test subcommand presents tests; their
+# build/lint subcommands must never cap as unpinned runners.
+_TEST_SUBCOMMANDS = {
+    "go": {"test"}, "cargo": {"test"}, "bazel": {"test"},
+    "bazelisk": {"test"}, "dotnet": {"test"},
+    "swift": {"test"}, "mix": {"test"},
+    "mvn": {"test", "package", "verify", "install",
+            "deploy"},
+    "gradle": {"test", "check", "build"},
+    "bun": {"test"}, "deno": {"test"}}
+
+
+def _wrapper_text(claim, check, rel_path):
+    """Bounded text of a wrapper file inside the claim tree,
+    or None. Explicit claim location only (a raw dict has no
+    trustworthy root, so nothing is read); paths escaping
+    the tree, symlinks, and large files are not inspected.
+    Contents are the honest signal: a script that runs
+    pytest presents tests whatever it is named, a script
+    that lints does not, and naming heuristics alone would
+    cap the second and miss the first."""
+    base, explicit, _path = _claim_location(claim)
+    if not explicit or not rel_path:
+        return None
+    cwd = check.get("cwd")
+    root = base
+    if isinstance(cwd, str) and cwd:
+        root = cwd if os.path.isabs(cwd) else os.path.join(
+            base, cwd)
+    full = rel_path if os.path.isabs(rel_path) else os.path.join(
+        root, rel_path)
+    try:
+        real_base = os.path.realpath(base)
+        real = os.path.realpath(full)
+        if os.path.commonpath([real_base, real]) != real_base:
+            return None
+        if os.path.islink(full) or not os.path.isfile(full):
+            return None
+        if os.path.getsize(full) > 262144:
+            return None
+        with open(full, encoding="utf-8",
+                  errors="replace") as handle:
+            return handle.read()
+    except (OSError, ValueError):
+        return None
+
+
+def _scan_lines(text, claim, check, depth, seen):
+    """True when any non-comment line presents tests."""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", "//")):
+            continue
+        # Trailing shell/python comments are not commands.
+        stripped = re.split(r"\s+#", stripped)[0].strip()
+        # nox session.run("pytest", "tests/") is a command
+        # spelled as call arguments.
+        run_call = re.search(r"\.run\((.*)\)\s*$", stripped)
+        if run_call:
+            quoted = re.findall(
+                r"['\"]([^'\"]+)['\"]", run_call.group(1))
+            if quoted:
+                stripped = " ".join(quoted)
+        if stripped and _presents_tests(
+                {"command": stripped}, claim, depth + 1, seen):
+            return True
+    return False
+
+
+def _recipe_lines(text, target):
+    """Recipe/command lines for one make/just target."""
+    lines = []
+    active = False
+    for line in text.splitlines():
+        header = re.match(
+            r"^([A-Za-z0-9_.-]+)\s*:(?!=)\s*(.*)$", line)
+        if header and not line.startswith((" ", "\t")):
+            active = header.group(1) == target
+            continue
+        if active and line.startswith(("\t", "    ")):
+            lines.append(line.strip().lstrip("@-+"))
+        elif active and line.strip():
+            active = False
+    return lines
+
+
+def _wrapper_presents(program, args, claim, check, depth,
+                      seen):
+    """Inspect a wrapper command's definition in the claim
+    tree: script files, make/just recipes, tox/nox sessions,
+    npm scripts. False when nothing inspectable is found --
+    never a naming guess."""
+    if claim is None or depth > 2:
+        return False
+
+    def scan(rel_path, text=None):
+        if rel_path in seen:
+            return False
+        if text is None:
+            text = _wrapper_text(claim, check, rel_path)
+        return bool(text) and _scan_lines(
+            text, claim, check, depth, seen | {rel_path})
+
+    # Direct script, or interpreter + script.
+    script = None
+    if "/" in program or re.search(
+            r"\.(sh|bash|py|js|mjs|rb|pl)$", program):
+        script = program
+    elif program in ("bash", "sh", "zsh", "python", "python3",
+                     "node", "ruby", "php", "perl"):
+        positional = [a for a in args if not a.startswith("-")]
+        if positional and ("/" in positional[0] or re.search(
+                r"\.(sh|bash|py|js|mjs|rb|pl)$",
+                positional[0])):
+            script = positional[0]
+    if script:
+        return scan(script)
+    if program in ("make", "just"):
+        targets = [a for a in args if not a.startswith("-")
+                   and "=" not in a]
+        names = (("Makefile", "makefile", "GNUmakefile")
+                 if program == "make"
+                 else ("justfile", ".justfile", "Justfile"))
+        for name in names:
+            text = _wrapper_text(claim, check, name)
+            if text:
+                for target in targets or ["default"]:
+                    recipe = _recipe_lines(text, target)
+                    if recipe and _scan_lines(
+                            "\n".join(recipe), claim, check,
+                            depth, seen | {name}):
+                        return True
+                return False
+        return False
+    if program == "task":
+        targets = [a for a in args if not a.startswith("-")]
+        for name in ("Taskfile.yml", "Taskfile.yaml",
+                     "Taskfile.dist.yml"):
+            text = _wrapper_text(claim, check, name)
+            if text:
+                # Scan only the named task's block.
+                for target in targets:
+                    block = re.search(
+                        r"(?ms)^  " + re.escape(target)
+                        + r":\n(.*?)(?=^  \S|\Z)", text)
+                    if block and _scan_lines(
+                            block.group(1), claim, check,
+                            depth, seen | {name}):
+                        return True
+                return False
+        return False
+    if program == "tox":
+        sessions = []
+        for i, arg in enumerate(args):
+            if arg in ("-s", "-e", "--session") \
+                    and i + 1 < len(args):
+                sessions.append(args[i + 1])
+            elif arg.startswith(("-s", "-e")) and len(arg) > 2:
+                sessions.append(arg[2:])
+        text = _wrapper_text(claim, check, "tox.ini")
+        if not text:
+            return False
+        for session in sessions or ["testenv"]:
+            section = re.search(
+                r"(?ms)^\[testenv(?::" + re.escape(session)
+                + r")?\]\s*\n(.*?)(?=^\[|\Z)", text)
+            if section:
+                commands = re.search(
+                    r"(?ms)^commands\s*=\s*\n?(.*?)(?=^\S|\Z)",
+                    section.group(1))
+                body = commands.group(1) if commands else ""
+                if _scan_lines(body, claim, check, depth,
+                               seen | {"tox.ini"}):
+                    return True
+        return False
+    if program == "nox":
+        sessions = []
+        for i, arg in enumerate(args):
+            if arg in ("-s", "--session") and i + 1 < len(args):
+                sessions.append(args[i + 1])
+            elif arg.startswith("-s") and len(arg) > 2:
+                sessions.append(arg[2:])
+        text = _wrapper_text(claim, check, "noxfile.py")
+        if not text:
+            return False
+        for session in sessions:
+            block = re.search(
+                r"(?ms)^def " + re.escape(session)
+                + r"\b.*?\n(.*?)(?=^def |\Z)", text)
+            if block and _scan_lines(
+                    block.group(1), claim, check, depth,
+                    seen | {"noxfile.py"}):
+                return True
+        return False
+    if program in ("npm", "yarn", "pnpm") and args[:1] == ["run"] \
+            and len(args) > 1:
+        text = _wrapper_text(claim, check, "package.json")
+        if not text:
+            return False
+        try:
+            scripts = json.loads(text).get("scripts") or {}
+        except ValueError:
+            return False
+        script_text = scripts.get(args[1])
+        return bool(script_text) and _scan_lines(
+            str(script_text), claim, check, depth,
+            seen | {"package.json"})
+    return False
+
+
+def _presents_tests(check, claim=None, depth=0,
+                    seen=frozenset()) -> bool:
+    """True when a command check presents a test run as
+    evidence, declared counts or not.
+
+    The unpinned-runner cap must not be escapable by dropping
+    min_tests_passed (that raised a claim 79 -> 93), filtering
+    named tests out, or masking the exit code: the receipt
+    still presents green over tests the claimant can edit.
+    Narrow against false positives: build/lint subcommands
+    (dotnet build, npm run lint, make build/check with no
+    test path named, tox -s lint) do not present tests.
+    A declared count bound, or a named test path in a
+    recognisable runner command, does."""
+    if (_num(check.get("min_tests_passed")) or 0) >= 1:
+        return _is_test_runner_command(check) is True
+    for _op, raw_words in _segments(check.get("command", "")):
+        words = _unwrap(raw_words)
+        if not words:
+            continue
+        program, args = _program_args(words)
+        shell_inner = _shell_inner(program, args)
+        if shell_inner is not None:
+            if shell_inner and _presents_tests(
+                    {"command": shell_inner}, claim, depth, seen):
+                return True
+            continue
+        if program in _TEST_ONLY_PROGRAMS:
+            return True
+        if program in ("python", "python3") and args[:1] == ["-m"] \
+                and len(args) > 1 \
+                and args[1] in _TEST_ONLY_PROGRAMS:
+            return True
+        if program in _TEST_SUBCOMMANDS and args[:1] and \
+                args[0] in _TEST_SUBCOMMANDS[program]:
+            return True
+        if program in ("npm", "yarn", "pnpm") and (
+                args[:1] == ["test"]
+                or args[:2] in (["run", "test"],
+                                ["run", "tests"])):
+            return True
+        if program == "make":
+            targets = [a for a in args if not a.startswith("-")
+                       and "=" not in a]
+            if "test" in targets:
+                return True
+        if program in ("tox", "nox"):
+            sessions = []
+            for i, a in enumerate(args):
+                if a in ("-s", "-e", "--session") \
+                        and i + 1 < len(args):
+                    sessions.append(args[i + 1])
+                elif a.startswith(("-s", "-e")) and len(a) > 2:
+                    sessions.append(a[2:])
+            if not sessions or any(
+                    "test" in s.lower() for s in sessions):
+                return True
+        if program in ("node", "deno", "bun") \
+                and "--test" in args:
+            return True
+        if program in ("python", "python3", "node", "ruby",
+                       "php", "deno", "bun"):
+            scripts = [a for a in args if not a.startswith("-")]
+            if scripts and re.search(
+                    r"test|spec",
+                    re.split(r"[\\/]", scripts[0])[-1],
+                    re.IGNORECASE):
+                return True
+        if _wrapper_presents(program, args, claim, check,
+                             depth, seen):
+            return True
+        # A recognisable runner naming a test path presents
+        # those tests even when its subcommand is ambiguous
+        # (make check tests/, gradle check tests/).
+        if _is_test_runner_command(check) is True and any(
+                _TEST_PATH_RE.search(
+                    a.replace("\\", "/"))
+                for a in args):
+            return True
+    return False
+
+
 # Summary-shaped literals: text a printer could emit that the
 # count parser would credit as a runner summary. Static strength
 # uses this shape scan on the command itself; the runtime gate in
@@ -8108,14 +8406,38 @@ def _path_covers(pin, ref):
 
 
 
+_SUPPORT_STEMS = {"conftest", "helper", "helpers", "fixture",
+                  "fixtures", "factory", "factories",
+                  "support", "shared", "common", "utils",
+                  "util", "mocks", "mock", "fakes", "fake",
+                  "stubs", "stub"}
+
+
+def _is_support_file(filename):
+    lower = filename.lower()
+    stem = lower.rsplit(".", 1)[0]
+    return (lower == "conftest.py" or stem in _SUPPORT_STEMS
+            or stem.startswith(("test_", "conftest"))
+            or stem.endswith(("_test", "_spec", "_helper",
+                              "_helpers", "_fixture",
+                              "_fixtures", "_factory"))
+            or ".test." in lower or ".spec." in lower)
+
+
 def _disk_test_files(claim, runner, ref_dir=None):
-    """Test files on disk under a runner directory, or [].
+    """Test and test-support files on disk under a runner
+    directory, or [].
 
     Explicit claim location only (a raw dict has no trustworthy
     root): pinning one file under tests/ must not anchor a
-    suite whose other test files -- or conftest.py -- the
-    claimant can still rewrite. Bounded walk, no symlink
-    following, caches/vendored trees skipped."""
+    suite whose other test files, conftest, helpers or
+    fixtures the claimant can still rewrite -- a tampered
+    helper manufactures the pass pinned tests then report.
+    Support is recognised by name (conftest/helper/fixture/
+    factory/...) and by import: a local module a test file
+    imports from the test tree is support whatever its name.
+    A root conftest.py loads for the whole suite and counts
+    too. Bounded walk, no symlink following."""
     base, explicit, _claim_path = _claim_location(claim)
     if not explicit:
         return []
@@ -8127,6 +8449,8 @@ def _disk_test_files(claim, runner, ref_dir=None):
     roots = [ref_dir] if ref_dir else [
         "tests", "test", "__tests__", "spec"]
     found = []
+    modules = {}  # stem -> rel path, every .py in the tree
+    test_sources = []
     for root in roots:
         start = root if os.path.isabs(root) else os.path.join(
             root_base, root)
@@ -8139,23 +8463,98 @@ def _disk_test_files(claim, runner, ref_dir=None):
                 and not os.path.islink(
                     os.path.join(dirpath, d))]
             for filename in filenames:
-                lower = filename.lower()
-                stem = lower.rsplit(".", 1)[0]
-                if not (lower == "conftest.py"
-                        or stem.startswith("test_")
-                        or stem.endswith(("_test", "_spec"))
-                        or ".test." in lower
-                        or ".spec." in lower):
+                if not filename.lower().endswith(".py"):
                     continue
                 full = os.path.join(dirpath, filename)
-                rel = os.path.relpath(full, base)
-                found.append(_norm_claim_path(rel))
+                rel = _norm_claim_path(
+                    os.path.relpath(full, base))
+                stem = filename.lower().rsplit(".", 1)[0]
+                modules.setdefault(stem, rel)
+                if _is_support_file(filename):
+                    found.append(rel)
+                    if stem.startswith("test_") or stem.endswith(
+                            ("_test", "_spec")):
+                        test_sources.append(full)
                 if len(found) >= 10000:
                     return found
+    # Import scan: local modules the tests import are support.
+    import ast as _ast
+    for full in test_sources[:200]:
+        try:
+            if os.path.getsize(full) > 262144:
+                continue
+            with open(full, encoding="utf-8",
+                      errors="replace") as handle:
+                tree = _ast.parse(handle.read())
+        except (OSError, SyntaxError, ValueError):
+            continue
+        for node in _ast.walk(tree):
+            names = []
+            if isinstance(node, _ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, _ast.ImportFrom) and node.module:
+                names = [node.module]
+            for name in names:
+                for part in name.split("."):
+                    rel = modules.get(part.lower())
+                    # Imported impl beside the tests (app.py in
+                    # a mixed runner dir) is the deliverable,
+                    # not support; support-by-import means a
+                    # module in the test tree or support-named.
+                    if rel and rel not in found and (
+                            _is_support_file(
+                                rel.rsplit("/", 1)[-1])
+                            or any(seg in ("tests", "test",
+                                           "__tests__", "spec")
+                                   for seg in rel.split("/")[:-1])):
+                        found.append(rel)
+    # Root conftest loads for every test under the root.
+    for candidate in ("conftest.py",
+                      os.path.join("tests", "conftest.py")):
+        full = os.path.join(root_base, candidate)
+        if os.path.isfile(full) and not os.path.islink(full):
+            rel = _norm_claim_path(os.path.relpath(full, base))
+            if rel not in found:
+                found.append(rel)
     return found
 
 
-def _runner_unpinned_tests(claim, checks, runner):
+def _config_tamper_files(claim, runner):
+    """Test-config files whose contents steer collection
+    (addopts ignore/deselect/filter, collect_ignore), or [].
+    A config that silently drops failing tests manufactures
+    green; pinned, it is reviewable like any test file."""
+    base, explicit, _path = _claim_location(claim)
+    if not explicit:
+        return []
+    cwd = runner.get("cwd")
+    root = base
+    if isinstance(cwd, str) and cwd:
+        root = cwd if os.path.isabs(cwd) else os.path.join(
+            base, cwd)
+    found = []
+    pattern = re.compile(
+        r"addopts[^\n]*(--ignore|--deselect|--collect-only"
+        r"|-k\s| -k=|--override-ini)|collect_ignore")
+    for name in ("pytest.ini", "setup.cfg", "pyproject.toml",
+                 "tox.ini"):
+        full = os.path.join(root, name)
+        try:
+            if os.path.islink(full) or not os.path.isfile(full) \
+                    or os.path.getsize(full) > 262144:
+                continue
+            with open(full, encoding="utf-8",
+                      errors="replace") as handle:
+                text = handle.read()
+        except OSError:
+            continue
+        if pattern.search(text):
+            found.append(_norm_claim_path(
+                os.path.relpath(full, base)))
+    return found
+
+
+def _runner_unpinned_tests_inner(claim, checks, runner):
     """Test files/refs this runner runs that nobody pinned.
 
     Empty list = pinned, the runner may anchor. Refs come
@@ -8193,6 +8592,9 @@ def _runner_unpinned_tests(claim, checks, runner):
         # directory arg are suite refs whatever they are
         # named (unittest discover -s code-task, pytest src/).
         _prev = _tokens[_index - 1] if _index else ""
+        if _prev.startswith("-") and _prev not in (
+                "-s", "--start-directory"):
+            continue  # option value (e.g. --state-dir), not a suite
         _dir_arg = _prev in ("-s", "--start-directory") or (
             "/" in norm
             and "." not in norm.rsplit("/", 1)[-1])
@@ -8234,9 +8636,17 @@ def _runner_unpinned_tests(claim, checks, runner):
             if not any(_path_covers(p, ref) for p in pinned):
                 unpinned.append(ref)
             parent = ref.rsplit("/", 1)[0] if "/" in ref else ""
+            # Support beside the named test file (conftest,
+            # helpers, fixtures) loads with it: unpinned
+            # support caps like an unpinned test file. Other
+            # test files in the directory are not run by a
+            # single-file runner and do not count here.
             for disk in _disk_test_files(
                     claim, runner, parent or None):
-                if disk.rsplit("/", 1)[-1] == "conftest.py" \
+                stem = disk.rsplit("/", 1)[-1].lower() \
+                    .rsplit(".", 1)[0]
+                if not (stem.startswith("test_")
+                        or stem.endswith(("_test", "_spec"))) \
                         and not any(_path_covers(p, disk)
                                     for p in pinned):
                     unpinned.append(disk)
@@ -8244,11 +8654,13 @@ def _runner_unpinned_tests(claim, checks, runner):
         under_checks = list(dict.fromkeys(
             [p for p in test_checks
              if p == ref or p.startswith(ref + "/")
-             or ("/" + ref + "/") in ("/" + p)]
+             or ("/" + ref + "/") in ("/" + p)
+             or (" " + ref + "/") in p]
             + _disk_test_files(claim, runner, ref)))
         under_pins = [p for p in pinned
                       if p == ref or p.startswith(ref + "/")
-                      or ("/" + ref + "/") in ("/" + p)]
+                      or ("/" + ref + "/") in ("/" + p)
+                      or (" " + ref + "/") in p]
         if not under_pins:
             unpinned.extend(under_checks or [ref + "/"])
             continue
@@ -8257,6 +8669,105 @@ def _runner_unpinned_tests(claim, checks, runner):
                 unpinned.append(path)
     return list(dict.fromkeys(unpinned))
 
+
+def _runner_unpinned_tests(claim, checks, runner):
+    """Unpinned test/support files this runner runs, plus
+    collection-steering config files nobody pinned.
+
+    A clean git check pinned to a commit identifies the
+    whole tree, test files included: rewriting them breaks
+    clean/pin visibly, so the runner is pinned by the repo
+    identity (the self-proof shape, where pinning every
+    test file individually is not the honest route)."""
+    for check in checks:
+        if check.get("type") == "git" and check.get("clean") \
+                and isinstance(check.get("contains_commit"), str) \
+                and re.fullmatch(
+                    r"[0-9a-fA-F]{7,64}",
+                    check["contains_commit"].strip()):
+            return []
+    unpinned = _runner_unpinned_tests_inner(claim, checks, runner)
+    pinned = _pinned_test_paths(claim, checks)
+    for rel in _config_tamper_files(claim, runner):
+        if not any(_path_covers(pin, rel) for pin in pinned) \
+                and rel not in unpinned:
+            unpinned.append(rel)
+    return unpinned
+
+
+
+_CODE_EXTS = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs",
+              ".cjs", ".rb", ".go", ".rs", ".java", ".kt",
+              ".c", ".h", ".cc", ".cpp", ".cs", ".php",
+              ".swift", ".sh", ".bash", ".pl", ".lua", ".r",
+              ".jl", ".ex", ".exs", ".erl", ".clj", ".hs",
+              ".ml", ".fs", ".vb", ".dart", ".groovy"}
+_TEXT_NEEDLE_RE = re.compile(
+    r"__version__|version\s*=|copyright|licen[cs]e|spdx"
+    r"|generated|do not edit|auto-generated", re.IGNORECASE)
+
+
+def source_text_gap(claim, checks=None):
+    """Names of source-text checks proving code by its text
+    with no behaviour check beside them, or [].
+
+    File-contains/grep assertions on code pass over a comment
+    carrying the needle while behaviour stays broken; beside
+    an anchor proving a different facet (a data recount) they
+    cleared the 80 gate at 93. Behaviour means a test run,
+    an entry-point command, a URL or a screenshot -- a
+    recount of output data does not prove the code facet.
+    Honest text keeps its path: needles that are themselves
+    text (version string, licence header, generated marker)
+    and checks on docs/config files never count here."""
+    if checks is None:
+        checks = _checks_of(claim)
+    checks = [c for c in checks if isinstance(c, dict)]
+    source_checks = []
+    behaviour = False
+    for index, check in enumerate(checks):
+        name = str(check.get("name")
+                   or f"{check.get('type', 'check')}#{index}")
+        ctype = check.get("type")
+        if ctype in ("url", "screenshot"):
+            behaviour = True
+        if ctype == "command":
+            if _presents_tests(check, claim):
+                behaviour = True
+            program, args = _first_program(check)
+            text = _command_text(check)
+            if program in ("grep", "rg", "egrep", "fgrep"):
+                paths = [a for a in args
+                         if os.path.splitext(a)[1].lower()
+                         in _CODE_EXTS]
+                if paths:
+                    source_checks.append(name)
+            elif program in ("python", "python3", "node",
+                             "ruby", "php", "deno", "bun",
+                             "go", "cargo", "java", "dotnet") \
+                    and any(os.path.splitext(a)[1].lower()
+                            in _CODE_EXTS for a in args) \
+                    and "-c" not in args and "-e" not in args:
+                behaviour = True  # entry-point run of the code
+            elif "/" in program and os.path.splitext(
+                    program)[1].lower() in _CODE_EXTS:
+                behaviour = True
+        if ctype in ("file", "text", "document"):
+            path = str(check.get("path") or "")
+            if os.path.splitext(path)[1].lower() not in _CODE_EXTS:
+                continue
+            needles = []
+            for field_name in ("contains", "require_text"):
+                value = check.get(field_name)
+                if isinstance(value, str):
+                    needles.append(value)
+                elif isinstance(value, list):
+                    needles.extend(
+                        n for n in value if isinstance(n, str))
+            if needles and not all(
+                    _TEXT_NEEDLE_RE.search(n) for n in needles):
+                source_checks.append(name)
+    return [] if behaviour else source_checks
 
 def independent_anchor(claim, checks=None, assessed=None):
     """Independent-anchor audit of a claim (static, claim-only).
@@ -8403,25 +8914,42 @@ def independent_anchor(claim, checks=None, assessed=None):
         if ctype != "command":
             continue
         result = assess(check)
-        if result["trivial"] or result["masked"] \
-                or result.get("negated"):
-            continue
-        if result.get("test_runner") \
-                and result.get("provenance") in (
-                    "verified", "declared-named") \
-                and (_num(check.get("min_tests_passed")) or 0) >= 1 \
-                and not result.get("weak_modes"):
+        # Anchor-eligible is strict (verified provenance,
+        # declared counts, no weak modes, unmasked). The
+        # unpinned cap is wider: any command presenting a
+        # test run over unpinned test files caps at 79, so
+        # dropping min_tests_passed, filtering named tests,
+        # or masking the exit cannot raise the score.
+        anchor_eligible = bool(
+            result.get("test_runner")
+            and result.get("provenance") in (
+                "verified", "declared-named")
+            and (_num(check.get("min_tests_passed")) or 0) >= 1
+            and not result.get("weak_modes")
+            and not result["trivial"]
+            and not result["masked"]
+            and not result.get("negated"))
+        if anchor_eligible or _presents_tests(check, claim):
             unpinned = _runner_unpinned_tests(
                 claim, checks, check)
             if unpinned:
                 # Green over rewriteable tests is own-checks:
-                # no anchor, cap 79 unless another route anchors.
+                # no anchor, and cap 79 even beside a real
+                # anchor (it cannot prove tests unedited).
                 unpinned_runner.append(name)
                 for ref in unpinned:
                     if ref not in unpinned_test_files:
                         unpinned_test_files.append(ref)
-            else:
+            elif anchor_eligible:
                 anchors.append(f"runner-provenance: {name}")
+            if anchor_eligible:
+                continue
+            # Not anchor-eligible: fall through, so a pinned
+            # make-check can still earn tool judgement and a
+            # recount-shaped command its recount. The cap
+            # above binds regardless of what follows.
+        elif result["trivial"] or result["masked"] \
+                or result.get("negated"):
             continue
         program, args = _first_program(check)
         text = _command_text(check).replace("\\", "/")
@@ -10693,7 +11221,10 @@ def proof_strength(claim) -> dict:
                      "report totals to it with consistent_values, "
                      "or recount from the seed instead of "
                      "pinning invented sample values")
-    if not anchor["has_anchor"]:
+    # An unpinned runner caps even beside a real anchor: the
+    # other route proves its own facet, never that the visible
+    # tests this claim presents were not deleted/weakened.
+    if anchor.get("unpinned_runner"):
         if score > 79:
             score = 79
             cap = {"points": 79,
@@ -10701,23 +11232,27 @@ def proof_strength(claim) -> dict:
                              "(test files not locked in "
                              "input_lock before the work; a "
                              "sha256 pin in the claim anchors "
-                             "nothing)"
-                   if anchor.get("unpinned_runner") else
-                   "no independent anchor (own checks only)"}
+                             "nothing)"}
         if score >= 75:
-            if anchor.get("unpinned_runner"):
-                suggestions.insert(
-                    0, "test-runner anchor unpinned: "
-                       + ", ".join(
-                           anchor["unpinned_test_files"][:4])
-                       + " not pinned, so strength caps at "
-                         "79 -- " + _RUNNER_PIN_FIX)
-            else:
-                suggestions.insert(
-                    0, "no independent anchor: every expected "
-                       "value here can be copied from the "
-                       "deliverable itself, so strength caps "
-                       "at 79 -- " + _ANCHOR_FIX)
+            suggestions.insert(
+                0, "test-runner anchor unpinned: "
+                   + ", ".join(
+                       anchor["unpinned_test_files"][:4])
+                   + " not pinned, so deleting/weakening "
+                     "them is invisible to this receipt and "
+                     "strength caps at 79 -- " + _RUNNER_PIN_FIX)
+    elif not anchor["has_anchor"]:
+        if score > 79:
+            score = 79
+            cap = {"points": 79,
+                   "reason": "no independent anchor "
+                             "(own checks only)"}
+        if score >= 75:
+            suggestions.insert(
+                0, "no independent anchor: every expected "
+                   "value here can be copied from the "
+                   "deliverable itself, so strength caps "
+                   "at 79 -- " + _ANCHOR_FIX)
     elif anchor["own_tests"]:
         if score > 89:
             score = 89
@@ -10736,6 +11271,28 @@ def proof_strength(claim) -> dict:
             "with no recount/source route deriving it: both "
             "copies can come from the same wrong deliverable -- "
             + _COPIED_FIX)
+    # Source-text ceiling: code proved by its text (file
+    # contains / grep) with no behaviour check beside it
+    # caps below the gate, however strong the anchor proving
+    # a different facet is. Add a test/entry check, or drop
+    # the source-text check it cannot support.
+    source_gap = source_text_gap(claim, checks)
+    if source_gap:
+        if score > 79:
+            score = 79
+            cap = {"points": 79,
+                   "reason": "source-text assertions without "
+                             "a behaviour check"}
+        if score >= 75:
+            suggestions.insert(
+                0, "source-text assertions ("
+                + ", ".join(source_gap[:4])
+                + ") prove the code by its text, not its "
+                  "behaviour -- a comment carrying the needle "
+                  "passes while behaviour stays broken, so "
+                  "strength caps at 79. Add a test-run or "
+                  "entry-point check, or drop the source-text "
+                  "check")
     # Requirements coverage ceiling (requirements.py): partial
     # coverage caps in proportion to the mapped share of 79 --
     # always below the 80 final gate however strong the mapped

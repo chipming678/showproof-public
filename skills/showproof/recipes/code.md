@@ -41,6 +41,7 @@ Feature + tests pass:
      "not_contains": ["NotImplementedError", "TODO"]},
     {"type": "file", "name": "tests assert export",
      "path": "tests/test_export.py", "min_bytes": 200,
+     "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",
      "contains": ["test_export_csv", "assert"]},
     {"type": "command", "name": "tests pass+ran", "command": "python3 -m pytest tests/ -q",
      "expect_exit": 0, "min_tests_passed": 42, "max_tests_skipped": 0,

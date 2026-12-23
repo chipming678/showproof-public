@@ -194,7 +194,7 @@ def test_lint_strong_claim_is_clean():
             {"type": "file", "path": "src/export.py", "min_bytes": 500,
              "contains": "def export_csv(rows, path):"},
             {"type": "file", "path": "tests/test_export.py",
-             "min_bytes": 400,
+             "min_bytes": 400, "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",
              "contains": "assert export_csv(rows, path) == 3"},
             {"type": "command", "command": "python3 -m pytest -q",
              "min_tests_passed": 42, "max_tests_skipped": 0,
@@ -226,7 +226,7 @@ def test_cli_explain_and_lint_exit_codes():
                             "min_bytes": 500,
                             "contains": "def export_csv(rows, path):"},
                            {"type": "file", "path": "test_export.py",
-                            "min_bytes": 400,
+                            "min_bytes": 400, "sha256": "a6c88971b9de857a2013a947e8512af12fa576a893fc1250929733578117e499",
                             "contains":
                                 "assert export_csv(rows, path) == 3"},
                            {"type": "command",
