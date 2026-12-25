@@ -168,7 +168,14 @@ it clears the light gate of 50. It does not combine with
   full route. The scan is syntactic: a formula fitted to
   the cases, a scalar-key table, a lookup wrapped in
   another expression or bound through a local first, or a
-  table built by computation still passes — showproof
+  table built by computation still passes. So does the
+  same literal-equality dispatch rewritten as a conditional
+  expression — `return 5 if a == 2 and b == 3 else 0 if
+  a == 0 and b == 0 else …` earns a LIGHT PASS over its
+  declared cases (verified 2026-12-25) while the `if`-chain
+  spelling is refused; the extra cases are author-declared,
+  not hidden inputs, so only cases the hardcoded answers
+  get wrong — or the full route — catch it. showproof
   invents no held-out inputs, and a LIGHT PASS is not
   full proof.
 - Red/green proves the declared tests detect the *pre-fix*
