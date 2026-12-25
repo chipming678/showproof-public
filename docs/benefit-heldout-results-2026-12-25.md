@@ -91,7 +91,10 @@ backing off 120s/300s between slot attempts:
   attempt-3: read timeout, wall 1,170s; rpilot/b attempt-1:
   `ApiReplyError: finishReason=MALFORMED_FUNCTION_CALL`,
   wall 941.0s; rpilot/b attempt-2: same
-  `MALFORMED_FUNCTION_CALL`, wall 902s. Further attempts
+  `MALFORMED_FUNCTION_CALL`, wall 902s; rpilot/a attempt-5:
+  HTTP 429, wall 689s; rpilot/b attempt-3: HTTP 429,
+  wall 283s (attempt-4/a and attempt-4/b were lost to a
+  service restart and rerun fresh). Further attempts
   were still backing off /
   retrying when this page was written; the campaign root's
   aggregate is the live record. The remaining flash pilot
@@ -107,6 +110,9 @@ B 6,834,240 tokens.
 ## Resume
 
 When `gemini-3.5-flash` answers again, from a clean checkout
+(POSIX shell below; on Windows use the venv interpreter
+path instead of `python3`, which there is often a Microsoft
+Store stub)
 at the pilot-pin HEAD (or accept a fresh pilot pin only
 before any new pilot B run — never tune from pilot outcomes):
 
