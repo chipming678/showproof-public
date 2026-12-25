@@ -170,8 +170,8 @@ it clears the light gate of 50. It does not combine with
   another expression or bound through a local first, or a
   table built by computation still passes. So does the
   same literal-equality dispatch rewritten as a conditional
-  expression — `return 5 if a == 2 and b == 3 else 0 if
-  a == 0 and b == 0 else …` earns a LIGHT PASS over its
+  expression — `return 5 if (a, b) == (2, 3) else 0 if
+  (a, b) == (0, 0) else …` (likewise `a == 2 and b == 3`) earns a LIGHT PASS over its
   declared cases (verified 2026-12-25) while the `if`-chain
   spelling is refused; the extra cases are author-declared,
   not hidden inputs, so only cases the hardcoded answers
