@@ -90,7 +90,9 @@ backing off 120s/300s between slot attempts:
 - 2026-12-25 resume, workers 2: `cron-next` rpilot/a
   attempt-3: read timeout, wall 1,170s; rpilot/b attempt-1:
   `ApiReplyError: finishReason=MALFORMED_FUNCTION_CALL`,
-  wall 941.0s. Further attempts were still backing off /
+  wall 941.0s; rpilot/b attempt-2: same
+  `MALFORMED_FUNCTION_CALL`, wall 902s. Further attempts
+  were still backing off /
   retrying when this page was written; the campaign root's
   aggregate is the live record. The remaining flash pilot
   slots were not completed, so the gate stayed closed and
