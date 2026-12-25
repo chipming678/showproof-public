@@ -36,7 +36,7 @@ Docs: [Install guide](docs/install.md) · [Recipes](docs/recipes.md) ·
 [Completions](docs/completions.md) · [Chain](docs/chain.md) ·
 [FAQ](docs/faq.md) · [Architecture](docs/architecture.md) ·
 [Light mode](docs/light-mode.md) ·
-[Benefit results 2026-12-22](docs/benefit-results-2026-12-22.md) ·
+[Benefit results 2026-12-22](docs/benefit-results-2026-12-22.md) · [Benefit held-out results 2026-12-25](docs/benefit-heldout-results-2026-12-25.md) ·
 [Benefit results template](docs/benefit-results-template.md) ·
 [Contributing](CONTRIBUTING.md)
 
