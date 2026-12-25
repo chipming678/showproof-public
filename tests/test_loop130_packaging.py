@@ -161,7 +161,7 @@ def test_version_single_source_across_surfaces():
     assert f'__version__ = "{version}"' in _read("src/showproof/mcp.py")
     plugin = json.loads(_read(".claude-plugin/plugin.json"))
     assert plugin["version"] == version, plugin
-    assert "rev: main" in _read("docs/integrations.md")  # no release tag yet
+    assert re.search(r"rev: [0-9a-f]{40}\b", _read("docs/integrations.md"))  # SHA pin, no release tag yet
     changelog = _read("CHANGELOG.md")
     assert changelog.index("## [Unreleased]") < changelog.index(
         f"## [{version}]")

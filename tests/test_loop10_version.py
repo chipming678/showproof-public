@@ -51,14 +51,17 @@ def _surfaces():
             _read("src", "showproof", "mcp.py")),
         ".claude-plugin/plugin.json": [plugin["version"]]
         if "version" in plugin else [],
-        # No release tag yet: examples pin main, not a vX.Y.Z tag
-        # that does not exist. Surfaces return canonical when the
-        # main-pin examples are present and no v-tag example remains.
+        # No release tag yet: examples pin a full commit SHA, not a
+        # vX.Y.Z tag that does not exist and not moving main.
+        # Surfaces return canonical when the SHA-pin examples are
+        # present and no v-tag example remains.
         ".pre-commit-hooks.yaml rev example": [_canonical()]
-            if "rev: main" in _read(".pre-commit-hooks.yaml") else [],
+            if re.search(r"rev: [0-9a-f]{40}\b",
+                         _read(".pre-commit-hooks.yaml")) else [],
         "docs/integrations.md rev/uses examples": [_canonical()]
-            if "rev: main" in integrations
-            and "showproof-public@main" in integrations else [],
+            if re.search(r"rev: [0-9a-f]{40}\b", integrations)
+            and re.search(r"showproof-public@[0-9a-f]{40}\b",
+                          integrations) else [],
         ".github/workflows/release.yml tag example": re.findall(
             r"git (?:tag|push origin) v" + VER,
             _read(".github", "workflows", "release.yml")),

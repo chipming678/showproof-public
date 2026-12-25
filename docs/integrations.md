@@ -24,7 +24,7 @@ Block commits whose proof-of-done claims fail:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/chipming678/showproof-public
-    rev: main  # no release tag yet; pin a full SHA for supply-chain use
+    rev: 70081aadb4a2371c6b56e7c8b9cd675efd1347d2  # pinned commit; no release tag yet (version 0.3.0)
     hooks:
       - id: showproof-check
 ```
@@ -121,7 +121,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: chipming678/showproof-public@main
+      - uses: chipming678/showproof-public@70081aadb4a2371c6b56e7c8b9cd675efd1347d2
         with:
           claim: claim.json
 ```
@@ -205,7 +205,7 @@ bundle upload. To inspect the outputs and decide yourself, add
 `outputs.exit-code` still carry the result:
 
 ```yaml
-      - uses: chipming678/showproof-public@main
+      - uses: chipming678/showproof-public@70081aadb4a2371c6b56e7c8b9cd675efd1347d2
         id: proof
         continue-on-error: true
         with:
@@ -318,12 +318,16 @@ verdict, exit code, and bundle are unaffected. Short of that,
 truncation keeps the verdict and the strength-gate line first:
 a gate FAIL with every check passing always states its reason.
 
-Pin the actions you use. The recipes here name release tags
-(`actions/checkout@v7`, `chipming678/showproof-public@main`) for readability;
-a tag can be moved by its owner, so for a supply-chain-sensitive
-workflow pin every `uses:` to a full commit SHA instead (that
-choice, and keeping the pins updated, is yours — showproof's own
-CI currently uses tags). Input values are passed to the action's
+Pin the actions you use. The showproof recipes here pin a full
+commit SHA (`chipming678/showproof-public@70081aadb4a2371c6b56e7c8b9cd675efd1347d2`)
+because there is no release tag yet (version 0.3.0; a `v0.3.0`
+tag does not exist, so no example invents one); `main` would
+move under you. Other actions name release tags
+(`actions/checkout@v7`) for readability; a tag can be moved by
+its owner, so for a supply-chain-sensitive workflow pin every
+`uses:` to a full commit SHA instead (that choice, and keeping
+the pins updated, is yours — showproof's own CI currently
+uses tags). Input values are passed to the action's
 shell steps through the environment, never interpolated into the
 script, so a claim path containing spaces, quotes, `$(...)`, or
 backticks is a filename, not code.
@@ -340,7 +344,7 @@ blocked, including via DNS or redirects) and file checks still
 read what they name, so keep the job token read-only as above.
 
 ```yaml
-      - uses: chipming678/showproof-public@main
+      - uses: chipming678/showproof-public@70081aadb4a2371c6b56e7c8b9cd675efd1347d2
         with:
           claim: claim.json
           no-commands: "true"
@@ -360,7 +364,7 @@ empty-results PASS upload clears old alerts):
       security-events: write
     steps:
       - uses: actions/checkout@v7
-      - uses: chipming678/showproof-public@main
+      - uses: chipming678/showproof-public@70081aadb4a2371c6b56e7c8b9cd675efd1347d2
         id: proof
         with:
           claim: claim.json
@@ -385,7 +389,7 @@ an artifact name collide on upload.
 Verify a whole folder of claims (one per agent task, say):
 
 ```yaml
-      - uses: chipming678/showproof-public@main
+      - uses: chipming678/showproof-public@70081aadb4a2371c6b56e7c8b9cd675efd1347d2
         with:
           claims-dir: claims/
           max-age-seconds: "86400"

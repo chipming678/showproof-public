@@ -237,10 +237,10 @@ def test_version_mentions_consistent():
     # uses: examples must exist in either state (not vacuous).
     refs = re.findall(
         r"(?:chipming678/showproof-public|chipming678/showproof-public)"
-        r"@(main|[0-9.]+)", integrations)
+        r"@([0-9a-f]{40}|[0-9.]+)", integrations)
     assert refs, "no showproof uses: example in integrations"
     for ref in refs:
-        assert ref in ("main", __version__), ref  # no release tag yet
-    assert "rev: main" in integrations
+        assert re.fullmatch(r"[0-9a-f]{40}", ref) or ref == __version__, ref  # SHA pin, no release tag yet
+    assert re.search(r"rev: [0-9a-f]{40}\b", integrations)
     pyproject = _read("pyproject.toml")
     assert f'version = "{__version__}"' in pyproject
